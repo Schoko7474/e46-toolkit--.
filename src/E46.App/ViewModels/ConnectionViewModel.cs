@@ -1,0 +1,310 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using E46.App.Services;
+using E46.Core;
+using E46.Core.Profiles;
+using E46.Diagnostics;
+using E46.Protocols;
+using E46.Protocols.Link;
+using E46.Simulator;
+using E46.Transport;
+
+namespace E46.App.ViewModels;
+
+public sealed record EchoOption(EchoMode Mode, string Label);
+
+public sealed record ScenarioOption(EngineScenario Scenario, string Label, string Description);
+
+/// <summary>Ergebnis der Identifikation eines Steuergeräts für die Anzeige.</summary>
+public sealed class EcuResultViewModel(EcuScanResult result)
+{
+    public string Id => result.Ecu.Id;
+
+    public string Name => result.Ecu.Name;
+
+    public string Description => result.Ecu.Description;
+
+    public string AddressText => $"{Hex.Byte(result.Ecu.Address)} · {(result.Ecu.Protocol == EcuProtocol.Ds2 ? "DS2" : "KWP2000")}";
+
+    public bool Reachable => result.Reachable;
+
+    public bool NotReachable => !result.Reachable;
+
+    public string StatusText => result.Reachable ? $"Antwort in {result.Elapsed.TotalMilliseconds:0} ms" : "keine Antwort";
+
+    public string? Error => result.Error;
+
+    public IReadOnlyList<IdentValue> Ident => result.Ident;
+
+    public string RawHex => result.RawIdentHex;
+
+    public bool Unverified => !result.Ecu.Verified;
+}
+
+public sealed partial class ConnectionViewModel : PageViewModel
+{
+    private readonly AppState _state;
+
+    public ConnectionViewModel(AppState state)
+        : base("Verbindung", "Icon.Plug")
+    {
+        _state = state;
+        _state.PropertyChanged += OnStateChanged;
+        SelectedEcho = EchoOptions[0];
+        SelectedScenario = Scenarios[1];
+        RefreshPorts();
+    }
+
+    public IReadOnlyList<EchoOption> EchoOptions { get; } =
+    [
+        new(EchoMode.Auto, "Automatisch erkennen"),
+        new(EchoMode.Expect, "Kabel liefert Echo"),
+        new(EchoMode.None, "Kabel ohne Echo"),
+    ];
+
+    public IReadOnlyList<ScenarioOption> Scenarios { get; } =
+    [
+        new(EngineScenario.IgnitionOn, "Zündung an, Motor aus", "Wie vor dem Flashen: Drehzahl 0, Batteriespannung ohne Lichtmaschine."),
+        new(EngineScenario.Idle, "Leerlauf", "Motor im Leerlauf, Kaltstart bei 15 °C."),
+        new(EngineScenario.FreeRev, "Gasstöße im Stand", "Wiederkehrende Gasstöße ohne Last."),
+        new(EngineScenario.DynoPull, "Prüfstand: Volllastzug", "1300 → 4400 1/min unter Volllast, danach Schubabschaltung."),
+        new(EngineScenario.Manual, "Fahrpedal von Hand", "Fahrpedal mit dem Schieberegler steuern (ohne Last)."),
+    ];
+
+    public ObservableCollection<SerialPortInfo> Ports { get; } = [];
+
+    public ObservableCollection<EcuResultViewModel> Results { get; } = [];
+
+    public string Disclaimer => _state.Profile.Disclaimer;
+
+    public string ProfileName => _state.Profile.Name;
+
+    public bool IsConnected => _state.IsConnected;
+
+    public bool IsDisconnected => !_state.IsConnected;
+
+    public bool IsSimulationActive => _state.IsSimulation;
+
+    public bool ShowLatencyWarning => !UseSimulator && SelectedPort?.LatencyTooHigh == true;
+
+    public bool ShowSerialSettings => !UseSimulator;
+
+    public bool IsManualScenario => SelectedScenario.Scenario == EngineScenario.Manual;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSerialSettings), nameof(ShowLatencyWarning))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
+    public partial bool UseSimulator { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLatencyWarning))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
+    public partial SerialPortInfo? SelectedPort { get; set; }
+
+    [ObservableProperty]
+    public partial EchoOption SelectedEcho { get; set; }
+
+    [ObservableProperty]
+    public partial bool Dtr { get; set; }
+
+    [ObservableProperty]
+    public partial bool Rts { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsManualScenario))]
+    public partial ScenarioOption SelectedScenario { get; set; }
+
+    [ObservableProperty]
+    public partial double ManualPedal { get; set; }
+
+    [ObservableProperty]
+    public partial int DropPercent { get; set; }
+
+    [ObservableProperty]
+    public partial int CorruptPercent { get; set; }
+
+    [ObservableProperty]
+    public partial int ExtraLatencyMs { get; set; }
+
+    [ObservableProperty]
+    public partial int PendingCount { get; set; }
+
+    [ObservableProperty]
+    public partial bool CableDisconnected { get; set; }
+
+    [ObservableProperty]
+    public partial bool EchoEnabled { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(ScanCommand), nameof(DisconnectCommand))]
+    public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    public partial string? StatusMessage { get; set; }
+
+    [ObservableProperty]
+    public partial string? ErrorMessage { get; set; }
+
+    [RelayCommand]
+    public void RefreshPorts()
+    {
+        var selected = SelectedPort?.PortName;
+        Ports.Clear();
+        foreach (var port in PortDiscovery.List())
+        {
+            Ports.Add(port);
+        }
+
+        SelectedPort = Ports.FirstOrDefault(p => p.PortName == selected) ?? Ports.FirstOrDefault();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanConnect))]
+    public async Task ConnectAsync()
+    {
+        IsBusy = true;
+        ErrorMessage = null;
+        Results.Clear();
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            if (UseSimulator)
+            {
+                await _state.ConnectSimulatorAsync(SelectedScenario.Scenario, cts.Token);
+                ApplySimulatorSettings();
+                StatusMessage = "Simulator verbunden – virtueller E46 320cd. Jetzt „Steuergeräte suchen“.";
+            }
+            else
+            {
+                var port = SelectedPort ?? throw new InvalidOperationException("Kein COM-Port ausgewählt.");
+                await _state.ConnectSerialAsync(port.PortName, new SerialOptions { Dtr = Dtr, Rts = Rts }, SelectedEcho.Mode, cts.Token);
+                StatusMessage = $"Verbunden über {port.PortName}. Nur-Lese-Modus aktiv. Zündung an? Dann „Steuergeräte suchen“.";
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or OperationCanceledException)
+        {
+            ErrorMessage = $"Verbindung fehlgeschlagen: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseConnection))]
+    public async Task DisconnectAsync()
+    {
+        IsBusy = true;
+        try
+        {
+            await _state.DisconnectAsync();
+            StatusMessage = "Getrennt.";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseConnection))]
+    public async Task ScanAsync()
+    {
+        var bus = _state.Bus;
+        if (bus is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        ErrorMessage = null;
+        Results.Clear();
+        StatusMessage = "Suche Steuergeräte …";
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            // Progress<T> stellt die Ergebnisse einzeln auf dem UI-Thread zu.
+            var progress = new Progress<EcuScanResult>(r => Results.Add(new EcuResultViewModel(r)));
+            var results = await Task.Run(() => EcuScanner.ScanAsync(bus, progress, cts.Token), cts.Token);
+            var found = results.Count(r => r.Reachable);
+            StatusMessage = $"{found} von {results.Count} Steuergeräten antworten.";
+            if (found == 0 && _state.IsLiveVehicle)
+            {
+                ErrorMessage = "Keine Antwort. Prüfen: Zündung an (Klemme 15)? Kabel-Schalter auf K-Line / Pin 7+8? " +
+                               "Richtiger COM-Port? Echo-Einstellung, ggf. DTR/RTS umschalten.";
+            }
+        }
+        catch (Exception ex) when (ex is DiagnosticException or OperationCanceledException or InvalidOperationException)
+        {
+            ErrorMessage = $"Suche fehlgeschlagen: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    partial void OnSelectedScenarioChanged(ScenarioOption value)
+    {
+        if (_state.Simulator is { } sim)
+        {
+            sim.Engine.Scenario = value.Scenario;
+        }
+    }
+
+    partial void OnManualPedalChanged(double value)
+    {
+        if (_state.Simulator is { } sim)
+        {
+            sim.Engine.ManualPedal = value;
+        }
+    }
+
+    partial void OnDropPercentChanged(int value) => ApplySimulatorSettings();
+
+    partial void OnCorruptPercentChanged(int value) => ApplySimulatorSettings();
+
+    partial void OnExtraLatencyMsChanged(int value) => ApplySimulatorSettings();
+
+    partial void OnPendingCountChanged(int value) => ApplySimulatorSettings();
+
+    partial void OnCableDisconnectedChanged(bool value) => ApplySimulatorSettings();
+
+    partial void OnEchoEnabledChanged(bool value) => ApplySimulatorSettings();
+
+    private bool CanConnect() => !IsBusy && (UseSimulator || SelectedPort is not null);
+
+    private bool CanUseConnection() => !IsBusy && _state.IsConnected;
+
+    private void ApplySimulatorSettings()
+    {
+        if (_state.Simulator is not { } sim)
+        {
+            return;
+        }
+
+        sim.Faults.DropResponsePercent = DropPercent;
+        sim.Faults.CorruptResponsePercent = CorruptPercent;
+        sim.Faults.ExtraLatencyMs = ExtraLatencyMs;
+        sim.Faults.ResponsePendingCount = PendingCount;
+        sim.Faults.CableDisconnected = CableDisconnected;
+        sim.Faults.EchoEnabled = EchoEnabled;
+        sim.Engine.Scenario = SelectedScenario.Scenario;
+        sim.Engine.ManualPedal = ManualPedal;
+    }
+
+    private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(AppState.Mode))
+        {
+            return;
+        }
+
+        OnPropertyChanged(nameof(IsConnected));
+        OnPropertyChanged(nameof(IsDisconnected));
+        OnPropertyChanged(nameof(IsSimulationActive));
+        ConnectCommand.NotifyCanExecuteChanged();
+        DisconnectCommand.NotifyCanExecuteChanged();
+        ScanCommand.NotifyCanExecuteChanged();
+    }
+}

@@ -1,0 +1,180 @@
+// Fahrzeugprofil BMW E46 320d / 320cd mit M47TU (M47D20TÜ, 150 PS)
+//
+// WICHTIG: Alles mit "verified": false ist eine ANNAHME und noch nicht am echten Fahrzeug
+// bestätigt. Der Simulator nutzt dieselben Definitionen, deshalb passt dort alles zusammen.
+// Am Fahrzeug werden Adressen, Protokoll und Messwert-Positionen in Phase 1 (Fahrzeugtest)
+// mit dem Probe-Werkzeug geprüft und hier korrigiert. Erst dann wird "verified" auf true gesetzt.
+{
+  "schemaVersion": 1,
+  "id": "e46-m47tu",
+  "name": "BMW E46 320d/320cd – M47TU (150 PS)",
+  "description": "DDE 5.0 (Bosch EDC16C1, Etikett 0281… prüfen), GM5, LSZ, Kombi. Diagnose ausschließlich über K-Line (OBD-Pin 7 und 8, Kabel auf K-Line / Pin 7+8 gebrückt).",
+  "disclaimer": "Adressen, Protokoll-Timing und Messwert-Positionen sind Annahmen (verified=false). Im Simulator konsistent, am Fahrzeug erst nach Bestätigung verlässlich.",
+
+  "lines": [
+    {
+      "id": "ds2",
+      "baudRate": 9600,
+      "parity": "Even",
+      "wakeup": "None",
+      "responseTimeoutMs": 1000,
+      "interByteTimeoutMs": 50,
+      "minRequestGapMs": 10
+    },
+    {
+      "id": "kwp",
+      "baudRate": 10400,
+      "parity": "None",
+      "wakeup": "FastInit",
+      "wakeupLowMs": 25,
+      "wakeupHighMs": 25,
+      "idleBeforeWakeupMs": 300,
+      "responseTimeoutMs": 1000,
+      "pendingTimeoutMs": 5000,
+      "interByteTimeoutMs": 50,
+      "minRequestGapMs": 55,
+      "sessionTimeoutMs": 5000,
+      "keepAliveIntervalMs": 2000
+    }
+  ],
+
+  "ecus": [
+    {
+      "id": "DDE",
+      "name": "DDE 5.0 – Motorsteuergerät",
+      "description": "Bosch EDC16C1 (beim 150-PS-M47TU üblich). Genaue Nummer vom Etikett 0281… ablesen.",
+      "protocol": "Kwp2000",
+      "address": "0x12",
+      "tester": "0xF1",
+      "line": "kwp",
+      "verified": false,
+      "source": "0x12 ist die übliche BMW-Adresse des Motorsteuergeräts. Ob die DDE 5.0 KWP2000 oder DS2 spricht, prüft das Probe-Werkzeug am Fahrzeug.",
+      "ident": {
+        "request": "1A 80",
+        "echoLength": 1,
+        "responseLength": 31,
+        "fields": [
+          { "name": "BMW-Teilenummer",        "offset": 0,  "length": 7,  "encoding": "Ascii" },
+          { "name": "Bosch-Hardware-Nr.",     "offset": 7,  "length": 10, "encoding": "Ascii" },
+          { "name": "Bosch-Software-Nr.",     "offset": 17, "length": 10, "encoding": "Ascii" },
+          { "name": "Codier-Index",           "offset": 27, "length": 1,  "encoding": "Hex" },
+          { "name": "Diagnose-Index",         "offset": 28, "length": 1,  "encoding": "Hex" },
+          { "name": "Herstelldatum (KW/Jahr)", "offset": 29, "length": 2,  "encoding": "Bcd" }
+        ]
+      },
+      "blocks": [
+        { "id": "MWB_MOTOR", "request": "21 01", "responseLength": 9,  "verified": false },
+        { "id": "MWB_LUFT",  "request": "21 02", "responseLength": 10, "verified": false },
+        { "id": "MWB_RAIL",  "request": "21 03", "responseLength": 4,  "verified": false }
+      ]
+    },
+    {
+      "id": "GM5",
+      "name": "GM5 – Grundmodul (ZKE)",
+      "description": "Zentralverriegelung, Fensterheber, Blinkerquittierung, Verriegeln beim Anfahren (Codierung ab Phase 3).",
+      "protocol": "Ds2",
+      "address": "0x00",
+      "line": "ds2",
+      "verified": false,
+      "source": "Community-Wissen E46 DS2-Adressen, am Fahrzeug bestätigen.",
+      "ident": {
+        "request": "00",
+        "responseLength": 15,
+        "fields": [
+          { "name": "BMW-Teilenummer",         "offset": 0,  "length": 7, "encoding": "Ascii" },
+          { "name": "Hardware-Index",          "offset": 7,  "length": 1, "encoding": "Hex" },
+          { "name": "Codier-Index",            "offset": 8,  "length": 1, "encoding": "Hex" },
+          { "name": "Diagnose-Index",          "offset": 9,  "length": 1, "encoding": "Hex" },
+          { "name": "Bus-Index",               "offset": 10, "length": 1, "encoding": "Hex" },
+          { "name": "Herstelldatum (KW/Jahr)", "offset": 11, "length": 2, "encoding": "Bcd" },
+          { "name": "Lieferant",               "offset": 13, "length": 1, "encoding": "Hex" },
+          { "name": "Software-Stand",          "offset": 14, "length": 1, "encoding": "Hex" }
+        ]
+      }
+    },
+    {
+      "id": "LSZ",
+      "name": "LSZ – Lichtschaltzentrum",
+      "description": "Licht-Steuerung, u. a. Tagfahrlicht (Codierung ab Phase 3).",
+      "protocol": "Ds2",
+      "address": "0xD0",
+      "line": "ds2",
+      "verified": false,
+      "source": "Community-Wissen E46 DS2-Adressen, am Fahrzeug bestätigen.",
+      "ident": {
+        "request": "00",
+        "responseLength": 15,
+        "fields": [
+          { "name": "BMW-Teilenummer",         "offset": 0,  "length": 7, "encoding": "Ascii" },
+          { "name": "Hardware-Index",          "offset": 7,  "length": 1, "encoding": "Hex" },
+          { "name": "Codier-Index",            "offset": 8,  "length": 1, "encoding": "Hex" },
+          { "name": "Diagnose-Index",          "offset": 9,  "length": 1, "encoding": "Hex" },
+          { "name": "Bus-Index",               "offset": 10, "length": 1, "encoding": "Hex" },
+          { "name": "Herstelldatum (KW/Jahr)", "offset": 11, "length": 2, "encoding": "Bcd" },
+          { "name": "Lieferant",               "offset": 13, "length": 1, "encoding": "Hex" },
+          { "name": "Software-Stand",          "offset": 14, "length": 1, "encoding": "Hex" }
+        ]
+      }
+    },
+    {
+      "id": "KOMBI",
+      "name": "Kombi – Instrumentenkombination (IKE)",
+      "description": "Tacho, Tankanzeige, Außentemperatur.",
+      "protocol": "Ds2",
+      "address": "0x80",
+      "line": "ds2",
+      "verified": false,
+      "source": "Community-Wissen E46 DS2-Adressen (Ident-Telegramm 80 04 00 84), am Fahrzeug bestätigen.",
+      "ident": {
+        "request": "00",
+        "responseLength": 15,
+        "fields": [
+          { "name": "BMW-Teilenummer",         "offset": 0,  "length": 7, "encoding": "Ascii" },
+          { "name": "Hardware-Index",          "offset": 7,  "length": 1, "encoding": "Hex" },
+          { "name": "Codier-Index",            "offset": 8,  "length": 1, "encoding": "Hex" },
+          { "name": "Diagnose-Index",          "offset": 9,  "length": 1, "encoding": "Hex" },
+          { "name": "Bus-Index",               "offset": 10, "length": 1, "encoding": "Hex" },
+          { "name": "Herstelldatum (KW/Jahr)", "offset": 11, "length": 2, "encoding": "Bcd" },
+          { "name": "Lieferant",               "offset": 13, "length": 1, "encoding": "Hex" },
+          { "name": "Software-Stand",          "offset": 14, "length": 1, "encoding": "Hex" }
+        ]
+      },
+      "blocks": [
+        { "id": "STATUS", "request": "0B", "responseLength": 4, "verified": false }
+      ]
+    }
+  ],
+
+  "charts": [
+    { "id": "boost", "title": "Ladedruck",                 "unit": "hPa" },
+    { "id": "rail",  "title": "Raildruck",                 "unit": "bar" },
+    { "id": "maf",   "title": "Luftmasse",                 "unit": "mg/Hub" },
+    { "id": "rpm",   "title": "Drehzahl",                  "unit": "1/min" },
+    { "id": "temp",  "title": "Temperaturen",              "unit": "°C" },
+    { "id": "inj",   "title": "Einspritzmenge",            "unit": "mg/Hub" },
+    { "id": "pedal", "title": "Fahrpedal",                 "unit": "%" }
+  ],
+
+  "measurements": [
+    { "id": "rpm",          "name": "Motordrehzahl",        "group": "Motor",     "chart": "rpm",   "unit": "1/min",  "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 0, "type": "U16BE", "factor": 1,    "decimals": 0, "min": 0,   "max": 5000, "sim": "rpm" },
+    { "id": "injq",         "name": "Einspritzmenge",       "group": "Motor",     "chart": "inj",   "unit": "mg/Hub", "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 2, "type": "U16BE", "factor": 0.01, "decimals": 1, "min": 0,   "max": 80,   "sim": "injq" },
+    { "id": "pedal",        "name": "Fahrpedal",            "group": "Motor",     "chart": "pedal", "unit": "%",      "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 4, "type": "U8",    "factor": 0.4,  "decimals": 0, "min": 0,   "max": 100,  "sim": "pedal" },
+    { "id": "coolant",      "name": "Kühlmitteltemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 5, "type": "U8",    "factor": 1, "add": -40, "decimals": 0, "min": -40, "max": 130, "sim": "coolant" },
+    { "id": "iat",          "name": "Ansauglufttemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 6, "type": "U8",    "factor": 1, "add": -40, "decimals": 0, "min": -40, "max": 130, "sim": "iat" },
+    { "id": "fuel_temp",    "name": "Kraftstofftemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 7, "type": "U8",    "factor": 1, "add": -40, "decimals": 0, "min": -40, "max": 130, "sim": "fuel_temp" },
+    { "id": "ubatt",        "name": "Batteriespannung",     "group": "Elektrik",                    "unit": "V",      "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 8, "type": "U8",    "factor": 0.1,  "decimals": 1, "min": 8,   "max": 16,   "sim": "ubatt" },
+
+    { "id": "boost_set",    "name": "Ladedruck Soll",       "group": "Luft",      "chart": "boost", "unit": "hPa",    "ecu": "DDE",   "block": "MWB_LUFT",  "offset": 0, "type": "U16BE", "factor": 1,    "decimals": 0, "min": 900, "max": 2800, "sim": "boost_set" },
+    { "id": "boost_act",    "name": "Ladedruck Ist",        "group": "Luft",      "chart": "boost", "unit": "hPa",    "ecu": "DDE",   "block": "MWB_LUFT",  "offset": 2, "type": "U16BE", "factor": 1,    "decimals": 0, "min": 900, "max": 2800, "sim": "boost_act" },
+    { "id": "maf_set",      "name": "Luftmasse Soll",       "group": "Luft",      "chart": "maf",   "unit": "mg/Hub", "ecu": "DDE",   "block": "MWB_LUFT",  "offset": 4, "type": "U16BE", "factor": 0.1,  "decimals": 0, "min": 0,   "max": 1400, "sim": "maf_set" },
+    { "id": "maf_act",      "name": "Luftmasse Ist",        "group": "Luft",      "chart": "maf",   "unit": "mg/Hub", "ecu": "DDE",   "block": "MWB_LUFT",  "offset": 6, "type": "U16BE", "factor": 0.1,  "decimals": 0, "min": 0,   "max": 1400, "sim": "maf_act" },
+    { "id": "patm",         "name": "Atmosphärendruck",     "group": "Luft",                        "unit": "hPa",    "ecu": "DDE",   "block": "MWB_LUFT",  "offset": 8, "type": "U16BE", "factor": 1,    "decimals": 0, "min": 700, "max": 1100, "sim": "patm" },
+
+    { "id": "rail_set",     "name": "Raildruck Soll",       "group": "Kraftstoff", "chart": "rail", "unit": "bar",    "ecu": "DDE",   "block": "MWB_RAIL",  "offset": 0, "type": "U16BE", "factor": 0.1,  "decimals": 0, "min": 0,   "max": 1800, "sim": "rail_set" },
+    { "id": "rail_act",     "name": "Raildruck Ist",        "group": "Kraftstoff", "chart": "rail", "unit": "bar",    "ecu": "DDE",   "block": "MWB_RAIL",  "offset": 2, "type": "U16BE", "factor": 0.1,  "decimals": 0, "min": 0,   "max": 1800, "sim": "rail_act" },
+
+    { "id": "speed",        "name": "Geschwindigkeit",      "group": "Kombi",                       "unit": "km/h",   "ecu": "KOMBI", "block": "STATUS",    "offset": 0, "type": "U16BE", "factor": 1,    "decimals": 0, "min": 0,   "max": 260,  "sim": "speed" },
+    { "id": "outside_temp", "name": "Außentemperatur",      "group": "Kombi",     "chart": "temp",  "unit": "°C",     "ecu": "KOMBI", "block": "STATUS",    "offset": 2, "type": "S8",    "factor": 1,    "decimals": 0, "min": -40, "max": 60,   "sim": "outside_temp" },
+    { "id": "fuel_level",   "name": "Tankinhalt",           "group": "Kombi",                       "unit": "l",      "ecu": "KOMBI", "block": "STATUS",    "offset": 3, "type": "U8",    "factor": 1,    "decimals": 0, "min": 0,   "max": 63,   "sim": "fuel_level" }
+  ]
+}

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>E46.Protocols</RootNamespace>
+    <Description>DS2- und KWP2000-Protokolle über K-Line, Diagnose-Bus mit Nur-Lese-Schutz.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\E46.Core\E46.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="E46.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,103 @@
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using E46.App.Services;
+using E46.Core.Tracing;
+
+namespace E46.App.ViewModels;
+
+/// <summary>Telegramm-Mitschnitt: alle gesendeten und empfangenen Bytes mit Zeitstempel.</summary>
+public sealed partial class TraceViewModel : PageViewModel
+{
+    private const int MaxVisible = 3000;
+
+    private readonly AppState _state;
+    private readonly ConcurrentQueue<TraceEntry> _pending = new();
+    private readonly DispatcherTimer _flushTimer;
+
+    public TraceViewModel(AppState state)
+        : base("Telegramme", "Icon.List")
+    {
+        _state = state;
+        _state.Trace.EntryAdded += e => _pending.Enqueue(e);
+        _flushTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => Flush());
+        _flushTimer.Start();
+    }
+
+    public ObservableCollection<TraceEntry> Entries { get; } = [];
+
+    [ObservableProperty]
+    public partial bool IsPaused { get; set; }
+
+    [ObservableProperty]
+    public partial string Filter { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string? StatusMessage { get; set; }
+
+    [ObservableProperty]
+    public partial int TotalCount { get; set; }
+
+    [RelayCommand]
+    public void Clear()
+    {
+        _state.Trace.Clear();
+        _pending.Clear();
+        Entries.Clear();
+        TotalCount = 0;
+        StatusMessage = null;
+    }
+
+    [RelayCommand]
+    public async Task ExportAsync()
+    {
+        var path = Path.Combine(AppFolders.Get("Mitschnitte"), $"trace_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+        var lines = _state.Trace.Snapshot().Select(e => e.ToString());
+        await File.WriteAllLinesAsync(path, lines);
+        StatusMessage = $"Gespeichert: {path}";
+    }
+
+    public void Flush()
+    {
+        if (IsPaused)
+        {
+            return;
+        }
+
+        var added = false;
+        while (_pending.TryDequeue(out var entry))
+        {
+            TotalCount++;
+            if (Matches(entry))
+            {
+                Entries.Add(entry);
+                added = true;
+            }
+        }
+
+        if (added)
+        {
+            while (Entries.Count > MaxVisible)
+            {
+                Entries.RemoveAt(0);
+            }
+        }
+    }
+
+    partial void OnFilterChanged(string value)
+    {
+        Entries.Clear();
+        foreach (var entry in _state.Trace.Snapshot().Where(Matches).TakeLast(MaxVisible))
+        {
+            Entries.Add(entry);
+        }
+    }
+
+    private bool Matches(TraceEntry entry) =>
+        string.IsNullOrWhiteSpace(Filter) ||
+        entry.Channel.Contains(Filter, StringComparison.OrdinalIgnoreCase) ||
+        entry.HexData.Contains(Filter, StringComparison.OrdinalIgnoreCase) ||
+        (entry.Note?.Contains(Filter, StringComparison.OrdinalIgnoreCase) ?? false);
+}

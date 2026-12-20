@@ -1,0 +1,24 @@
+# Build-Ausgaben
+bin/
+obj/
+artifacts/
+publish/
+TestResults/
+
+# IDEs
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Laufzeitdaten der App (Aufzeichnungen, Traces, Backups gehören NICHT ins Repo)
+recordings/
+traces/
+backups/
+*.trc
+*.log
+
+# Betriebssystem
+Thumbs.db
+.DS_Store
