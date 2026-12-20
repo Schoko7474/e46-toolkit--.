@@ -22,10 +22,25 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
       AVALONIA_TELEMETRY_OPTOUT: "1"
+    # Der Repository-Name endet auf einen Punkt. Windows entfernt Punkte am Ende von
+    # Ordnernamen, daher funktioniert der Standard-Arbeitsordner (und actions/checkout)
+    # nicht. Der Code wird deshalb selbst nach C:\e46 geholt.
+    defaults:
+      run:
+        working-directory: C:\e46
 
     steps:
       - name: Quellcode holen
-        uses: actions/checkout@v4
+        working-directory: C:\
+        shell: pwsh
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet C:\e46
+          git -C C:\e46 remote add origin "https://x-access-token:$env:TOKEN@github.com/${{ github.repository }}.git"
+          git -C C:\e46 fetch --quiet --depth 1 origin "${{ github.sha }}"
+          git -C C:\e46 checkout --quiet FETCH_HEAD
+          git -C C:\e46 log -1 --oneline
 
       - name: .NET 10 einrichten
         uses: actions/setup-dotnet@v4
@@ -46,7 +61,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Testergebnisse
-          path: TestResults
+          path: C:\e46\TestResults
           if-no-files-found: ignore
 
       - name: EXE über START.bat bauen (wie auf deinem PC)
@@ -57,7 +72,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: E46Toolkit-win-x64
-          path: app/E46Toolkit.exe
+          path: C:\e46\app\E46Toolkit.exe
           if-no-files-found: error
 
       - name: ZIP erstellen
@@ -69,6 +84,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release delete aktuell --yes --cleanup-tag || true
           gh release create aktuell E46Toolkit-win-x64.zip \
