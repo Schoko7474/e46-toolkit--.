@@ -151,13 +151,14 @@
     { "id": "maf",   "title": "Luftmasse",                 "unit": "mg/Hub" },
     { "id": "rpm",   "title": "Drehzahl",                  "unit": "1/min" },
     { "id": "temp",  "title": "Temperaturen",              "unit": "°C" },
-    { "id": "inj",   "title": "Einspritzmenge / Fahrpedal", "unit": "mg/Hub · %" }
+    { "id": "inj",   "title": "Einspritzmenge",            "unit": "mg/Hub" },
+    { "id": "pedal", "title": "Fahrpedal",                 "unit": "%" }
   ],
 
   "measurements": [
     { "id": "rpm",          "name": "Motordrehzahl",        "group": "Motor",     "chart": "rpm",   "unit": "1/min",  "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 0, "type": "U16BE", "factor": 1,    "decimals": 0, "min": 0,   "max": 5000, "sim": "rpm" },
     { "id": "injq",         "name": "Einspritzmenge",       "group": "Motor",     "chart": "inj",   "unit": "mg/Hub", "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 2, "type": "U16BE", "factor": 0.01, "decimals": 1, "min": 0,   "max": 80,   "sim": "injq" },
-    { "id": "pedal",        "name": "Fahrpedal",            "group": "Motor",     "chart": "inj",   "unit": "%",      "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 4, "type": "U8",    "factor": 0.4,  "decimals": 0, "min": 0,   "max": 100,  "sim": "pedal" },
+    { "id": "pedal",        "name": "Fahrpedal",            "group": "Motor",     "chart": "pedal", "unit": "%",      "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 4, "type": "U8",    "factor": 0.4,  "decimals": 0, "min": 0,   "max": 100,  "sim": "pedal" },
     { "id": "coolant",      "name": "Kühlmitteltemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 5, "type": "U8",    "factor": 1, "add": -40, "decimals": 0, "min": -40, "max": 130, "sim": "coolant" },
     { "id": "iat",          "name": "Ansauglufttemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 6, "type": "U8",    "factor": 1, "add": -40, "decimals": 0, "min": -40, "max": 130, "sim": "iat" },
     { "id": "fuel_temp",    "name": "Kraftstofftemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 7, "type": "U8",    "factor": 1, "add": -40, "decimals": 0, "min": -40, "max": 130, "sim": "fuel_temp" },

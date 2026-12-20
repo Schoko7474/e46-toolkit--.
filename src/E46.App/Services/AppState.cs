@@ -1,0 +1,115 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using E46.Core.Profiles;
+using E46.Core.Tracing;
+using E46.Core.Transport;
+using E46.Protocols.Bus;
+using E46.Protocols.Link;
+using E46.Simulator;
+using E46.Transport;
+
+namespace E46.App.Services;
+
+public enum ConnectionMode
+{
+    Disconnected,
+    Simulation,
+    LiveVehicle,
+}
+
+/// <summary>
+/// Gemeinsamer Zustand der App: Fahrzeugprofil, Telegramm-Mitschnitt und die aktuelle
+/// Verbindung (Simulator oder echtes Kabel). Alle Seiten arbeiten mit derselben Instanz.
+/// </summary>
+public sealed partial class AppState : ObservableObject
+{
+    public AppState(VehicleProfile? profile = null, SimulatorOptions? simulatorOptions = null)
+    {
+        Profile = profile ?? ProfileLoader.LoadDefault();
+        SimulatorOptions = simulatorOptions ?? new SimulatorOptions();
+    }
+
+    public VehicleProfile Profile { get; }
+
+    public SimulatorOptions SimulatorOptions { get; }
+
+    /// <summary>Telegramm-Mitschnitt der laufenden Sitzung.</summary>
+    public TraceBuffer Trace { get; } = new(20_000);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsConnected), nameof(IsSimulation), nameof(IsLiveVehicle))]
+    public partial ConnectionMode Mode { get; private set; } = ConnectionMode.Disconnected;
+
+    public DiagnosticBus? Bus { get; private set; }
+
+    /// <summary>Nur im Simulationsmodus gesetzt.</summary>
+    public VirtualKLineBus? Simulator { get; private set; }
+
+    public bool IsConnected => Mode != ConnectionMode.Disconnected;
+
+    public bool IsSimulation => Mode == ConnectionMode.Simulation;
+
+    public bool IsLiveVehicle => Mode == ConnectionMode.LiveVehicle;
+
+    /// <summary>Wird vor dem Trennen ausgelöst, damit laufende Abfragen sauber stoppen können.</summary>
+    public event Func<Task>? Disconnecting;
+
+    public async Task ConnectSimulatorAsync(EngineScenario scenario, CancellationToken cancellationToken)
+    {
+        await DisconnectAsync();
+        var simulator = SimulatedVehicle.Create(Profile, SimulatorOptions with { InitialScenario = scenario });
+        await ConnectAsync(simulator, EchoMode.Auto, cancellationToken);
+        Simulator = simulator;
+        Mode = ConnectionMode.Simulation;
+    }
+
+    public async Task ConnectSerialAsync(string portName, SerialOptions serialOptions, EchoMode echoMode, CancellationToken cancellationToken)
+    {
+        await DisconnectAsync();
+        var transport = new SerialKLineTransport(portName, serialOptions);
+        await ConnectAsync(transport, echoMode, cancellationToken);
+        Mode = ConnectionMode.LiveVehicle;
+    }
+
+    public async Task DisconnectAsync()
+    {
+        if (Bus is null)
+        {
+            return;
+        }
+
+        if (Disconnecting is { } handlers)
+        {
+            foreach (var handler in handlers.GetInvocationList().Cast<Func<Task>>())
+            {
+                await handler();
+            }
+        }
+
+        var bus = Bus;
+        Bus = null;
+        Simulator = null;
+        await bus.DisposeAsync();
+        await bus.Transport.DisposeAsync();
+        Mode = ConnectionMode.Disconnected;
+    }
+
+    private async Task ConnectAsync(IKLineTransport transport, EchoMode echoMode, CancellationToken cancellationToken)
+    {
+        var bus = new DiagnosticBus(
+            transport,
+            Profile,
+            Trace,
+            new BusOptions { EchoMode = echoMode, Policy = RequestPolicy.ReadOnly, KeepAlive = true });
+        try
+        {
+            await bus.ConnectAsync(cancellationToken);
+        }
+        catch
+        {
+            await transport.DisposeAsync();
+            throw;
+        }
+
+        Bus = bus;
+    }
+}

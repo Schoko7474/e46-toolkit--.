@@ -1,0 +1,119 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:E46.App.ViewModels"
+             x:Class="E46.App.Views.LiveDataView"
+             x:DataType="vm:LiveDataViewModel">
+
+    <Grid RowDefinitions="Auto,Auto,*" Margin="24,20,24,16">
+
+        <!-- Werkzeugleiste -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Live-Daten" Classes="h1" />
+                <TextBlock Text="{Binding StatusText}" Classes="muted mono" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ComboBox ItemsSource="{Binding Intervals}" SelectedItem="{Binding SelectedInterval}" Width="190"
+                          ToolTip.Tip="Abfrageintervall">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:IntervalOption">
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <ComboBox ItemsSource="{Binding Windows}" SelectedItem="{Binding WindowSeconds}" Width="110"
+                          ToolTip.Tip="Sichtbares Zeitfenster der Diagramme">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="x:Int32">
+                            <TextBlock Text="{Binding StringFormat={}{0} s}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <ToggleButton Content="CSV aufzeichnen" IsChecked="{Binding IsRecording}" />
+                <Button x:Name="StartButton" Classes="accent" Content="Start" Command="{Binding StartCommand}" MinWidth="80" />
+                <Button Content="Stopp" Command="{Binding StopCommand}" MinWidth="80" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Hinweise -->
+        <StackPanel Grid.Row="1" Spacing="8" Margin="0,12,0,0">
+            <Border Classes="notice info" IsVisible="{Binding ShowNotConnectedHint}">
+                <TextBlock TextWrapping="Wrap" Text="Nicht verbunden. Unter „Verbindung“ den Simulator oder das K+DCAN-Kabel verbinden, dann hier „Start“." />
+            </Border>
+            <Border Classes="notice warn" IsVisible="{Binding ShowUnverifiedWarning}">
+                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}"
+                           Text="Ausgewählte Messwerte sind mit „unbestätigt“ markiert: Position und Umrechnung stammen aus der Literatur und sind an deiner DDE noch nicht geprüft. Werte erst mit INPA/Prüfstand plausibilisieren." />
+            </Border>
+            <Border Classes="notice danger" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" />
+            </Border>
+            <TextBlock Text="{Binding RecordingText}" Classes="muted mono" TextWrapping="Wrap"
+                       IsVisible="{Binding RecordingText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+
+        <Grid Grid.Row="2" ColumnDefinitions="250,*" Margin="0,12,0,0">
+
+            <!-- Messwert-Auswahl -->
+            <Border Classes="card" Padding="12">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
+                        <TextBlock Text="MESSWERTE" Classes="caption" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="Kern" Command="{Binding SelectCoreCommand}" Padding="10,3" FontSize="12" />
+                            <Button Content="Alle" Command="{Binding SelectAllCommand}" Padding="10,3" FontSize="12" />
+                            <Button Content="Keine" Command="{Binding SelectNoneCommand}" Padding="10,3" FontSize="12" />
+                        </StackPanel>
+                    </StackPanel>
+                    <ScrollViewer>
+                        <ItemsControl ItemsSource="{Binding Measurements}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MeasurementItemViewModel">
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                                        <CheckBox IsChecked="{Binding IsSelected}" ToolTip.Tip="{Binding Group}">
+                                            <TextBlock>
+                                                <Run Text="{Binding Name}" /><Run Text="{Binding Unit, StringFormat={} [{0}]}" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                            </TextBlock>
+                                        </CheckBox>
+                                        <Border Grid.Column="1" Classes="badge warn" IsVisible="{Binding Unverified}"
+                                                ToolTip.Tip="Noch nicht am echten Fahrzeug bestätigt">
+                                            <TextBlock Text="?" />
+                                        </Border>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- Kacheln + Diagramme -->
+            <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="16,0,0,0">
+                <ItemsControl ItemsSource="{Binding Measurements}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MeasurementItemViewModel">
+                            <Border Classes="tile" IsVisible="{Binding IsSelected}" ToolTip.Tip="{Binding ErrorText}">
+                                <StackPanel Spacing="1">
+                                    <TextBlock Text="{Binding Name}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="{Binding ValueText}" FontSize="22" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Unit}" Classes="muted" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding RangeText}" Classes="muted" FontSize="10" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <ScrollViewer Grid.Row="1" Margin="0,4,0,0">
+                    <UniformGrid x:Name="ChartHost" Columns="3" />
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

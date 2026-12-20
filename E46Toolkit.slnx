@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/E46.App/E46.App.csproj" />
     <Project Path="src/E46.Cli/E46.Cli.csproj" />
     <Project Path="src/E46.Core/E46.Core.csproj" />
     <Project Path="src/E46.Diagnostics/E46.Diagnostics.csproj" />
@@ -8,6 +9,7 @@
     <Project Path="src/E46.Transport/E46.Transport.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/E46.App.Tests/E46.App.Tests.csproj" />
     <Project Path="tests/E46.Tests/E46.Tests.csproj" />
   </Folder>
 </Solution>
