@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>E46.Core</RootNamespace>
+    <Description>Domänenmodell, Fahrzeugprofil, Transport-Schnittstelle und Trace.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Profiles\e46_m47tu.json" LogicalName="E46.Core.Profiles.e46_m47tu.json" />
+  </ItemGroup>
+</Project>

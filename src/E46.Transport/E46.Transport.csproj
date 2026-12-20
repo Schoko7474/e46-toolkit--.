@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>E46.Transport</RootNamespace>
+    <Description>Echte Hardware: K+DCAN-Kabel (FTDI) über virtuellen COM-Port.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\E46.Core\E46.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" />
+  </ItemGroup>
+</Project>

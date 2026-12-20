@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>E46.Cli</RootNamespace>
+    <AssemblyName>e46</AssemblyName>
+    <Description>Kommandozeile: Ports, Steuergeräte-Scan, Live-Daten, Probe (nur lesend).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\E46.Core\E46.Core.csproj" />
+    <ProjectReference Include="..\E46.Protocols\E46.Protocols.csproj" />
+    <ProjectReference Include="..\E46.Transport\E46.Transport.csproj" />
+    <ProjectReference Include="..\E46.Simulator\E46.Simulator.csproj" />
+    <ProjectReference Include="..\E46.Diagnostics\E46.Diagnostics.csproj" />
+  </ItemGroup>
+</Project>

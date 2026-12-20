@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>E46.Simulator</RootNamespace>
+    <Description>Virtuelles Fahrzeug: K-Line-Bus auf Byte-Ebene, DDE 5.0, GM5, LSZ, Kombi, Motormodell, Fehlerinjektion.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\E46.Core\E46.Core.csproj" />
+    <ProjectReference Include="..\E46.Protocols\E46.Protocols.csproj" />
+  </ItemGroup>
+</Project>
