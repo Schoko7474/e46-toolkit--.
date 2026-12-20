@@ -1,0 +1,78 @@
+name: Windows-Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Bauen, testen, EXE erzeugen
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      AVALONIA_TELEMETRY_OPTOUT: "1"
+
+    steps:
+      - name: Quellcode holen
+        uses: actions/checkout@v4
+
+      - name: .NET 10 einrichten
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Abhängigkeiten laden
+        run: dotnet restore E46Toolkit.slnx
+
+      - name: Bauen (Release)
+        run: dotnet build E46Toolkit.slnx -c Release --no-restore
+
+      - name: Tests
+        run: dotnet test E46Toolkit.slnx -c Release --no-build --logger "trx;LogFilePrefix=tests" --results-directory TestResults
+
+      - name: Testergebnisse sichern
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Testergebnisse
+          path: TestResults
+          if-no-files-found: ignore
+
+      - name: EXE über START.bat bauen (wie auf deinem PC)
+        shell: cmd
+        run: call START.bat /nurbauen
+
+      - name: EXE als Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: E46Toolkit-win-x64
+          path: app/E46Toolkit.exe
+          if-no-files-found: error
+
+      - name: ZIP erstellen
+        shell: pwsh
+        run: Compress-Archive -Path app/E46Toolkit.exe -DestinationPath E46Toolkit-win-x64.zip -Force
+
+      - name: Download-Seite "aktuell" aktualisieren
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete aktuell --yes --cleanup-tag || true
+          gh release create aktuell E46Toolkit-win-x64.zip \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "E46 Toolkit – aktueller Stand" \
+            --notes "Automatisch gebaut aus Commit ${GITHUB_SHA::7}. ZIP entpacken und E46Toolkit.exe per Doppelklick starten (kein .NET nötig). Nur für Testfahrzeuge auf abgesperrtem Gelände."

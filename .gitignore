@@ -3,6 +3,8 @@ bin/
 obj/
 artifacts/
 publish/
+# Ausgabe von START.bat (fertige EXE)
+/app/
 TestResults/
 
 # IDEs
