@@ -30,6 +30,9 @@ public sealed class SoftwareRenderer
     private readonly List<GlowSplat> _splats = [];
     private int _jobCount;
     private float[] _depth = [];
+    private byte[] _mirrorMask = [];
+    private bool _hasMirror;
+    private int _mirrorFrom;
     private (int[] Pixels, float[] Depth, int Width, int Height)? _spare;
 
     private RenderFrame _frame = null!;
@@ -96,11 +99,13 @@ public sealed class SoftwareRenderer
         // (1) Bauteile sammeln und parallel aufbereiten.
         _jobCount = 0;
         var env = Environment(frame.Scene, frame.Car);
-        foreach (var item in env.Parts)
-        {
-            AddJob(item.Part, item.Motion, item.Period, item.Pivot, item.Axis);
-        }
 
+        // Reihenfolge: Fahrzeug, dann sein Spiegelbild im glänzenden Boden, dann die Umgebung. Das
+        // Spiegelbild liegt „unter“ dem Boden: Was das Fahrzeug verdeckt, fällt schon beim Tiefentest
+        // weg, der Boden mischt sich danach darüber. Die Kopie übernimmt die Farben des echten
+        // Fahrzeugs (keine zweite Schattierung) und zeigt nur Vorderseiten.
+        _hasMirror = env.Reflective;
+        var carFrom = _jobCount;
         foreach (var part in frame.Car.Parts)
         {
             if (frame.Scene == CarScene.Dyno && part.GroundLit)
@@ -109,6 +114,25 @@ public sealed class SoftwareRenderer
             }
 
             AddJob(part, EnvMotion.None, 0, part.Pivot, part.SpinAxis);
+        }
+
+        _mirrorFrom = _jobCount;
+        if (_hasMirror)
+        {
+            for (int c = carFrom, end = _jobCount; c < end; c++)
+            {
+                var source = _jobs[c];
+                if (!source.Part.GroundLit)
+                {
+                    AddJob(source.Part, EnvMotion.None, 0, source.Part.Pivot, source.Part.SpinAxis);
+                    _jobs[_jobCount - 1].Source = source;
+                }
+            }
+        }
+
+        foreach (var item in env.Parts)
+        {
+            AddJob(item.Part, item.Motion, item.Period, item.Pivot, item.Axis);
         }
 
         var options = new ParallelOptions { MaxDegreeOfParallelism = MaxThreads, CancellationToken = cancel };
@@ -182,6 +206,11 @@ public sealed class SoftwareRenderer
             _depth = new float[width * height];
         }
 
+        if (_mirrorMask.Length < width * height)
+        {
+            _mirrorMask = new byte[width * height];
+        }
+
         Width = width;
         Height = height;
     }
@@ -200,6 +229,7 @@ public sealed class SoftwareRenderer
         }
 
         var job = _jobs[_jobCount++];
+        job.Source = null;
         job.Part = part;
         job.Motion = motion;
         job.Period = period;
@@ -233,6 +263,7 @@ public sealed class SoftwareRenderer
 
                 var chunk = _chunks[_chunkCount++];
                 chunk.Reset(job, from, Math.Min(triangles, from + ChunkTriangles));
+                chunk.JobIndex = j;
             }
         }
     }
@@ -249,6 +280,10 @@ public sealed class SoftwareRenderer
             var color = Pack(_light.Sky(dir.Y));
             Array.Fill(Pixels, color, y * Width, Width);
             Array.Fill(_depth, float.MaxValue, y * Width, Width);
+            if (_hasMirror)
+            {
+                Array.Clear(_mirrorMask, y * Width, Width);
+            }
         }
     }
 
@@ -300,6 +335,26 @@ public sealed class SoftwareRenderer
         var spinning = job.Spinning;
         var lampLevel = job.LampLevel;
         var colors = part.Colors;
+        if (job.Source is not null)
+        {
+            // Spiegelbild: nur Lage (an y = 0 gespiegelt), Farben kommen vom echten Bauteil.
+            for (var i = from; i < to; i++)
+            {
+                var p = part.Positions[i];
+                if (spinning)
+                {
+                    p = Vector3.Transform(p, transform);
+                }
+
+                p += translate;
+                p.Y = -p.Y;
+                world[i] = p;
+                clip[i] = Vector4.Transform(new Vector4(p, 1), _viewProj);
+            }
+
+            return;
+        }
+
         for (var i = from; i < to; i++)
         {
             var p = part.Positions[i];
@@ -545,6 +600,13 @@ public sealed class SoftwareRenderer
         public Vector3 C0, C1, C2;
         public float Inv;
         public int MinX, MaxX, MinY, MaxY;
+
+        /// <summary>
+        /// 0 = normal (auch das Fahrzeug, das vor dem Spiegelbild gezeichnet wird), 1 = Spiegelbild,
+        /// 2 = spiegelnder Boden (mischt mit dem Spiegelbild), 3 = Umgebung (verdeckt das Spiegelbild).
+        /// </summary>
+        public byte Mode;
+        public float Blend;
     }
 
     private void SetupTriangle(TriangleChunk chunk, int a, int b, int c, bool oneSided, Span<ClipVertex> polyIn, Span<ClipVertex> polyOut)
@@ -571,7 +633,18 @@ public sealed class SoftwareRenderer
             return;
         }
 
-        var colors = facing ? job.Front : job.Back;
+        // Spiegelbild: Umlaufsinn ist durch die Spiegelung umgekehrt; Rückseiten entfallen.
+        var source = job.Source ?? job;
+        if (job.Source is not null)
+        {
+            facing = !facing;
+            if (!facing)
+            {
+                return;
+            }
+        }
+
+        var colors = facing ? source.Front : source.Back;
         var inA = ca.Z >= 0;
         var inB = cb.Z >= 0;
         var inC = cc.Z >= 0;
@@ -680,6 +753,11 @@ public sealed class SoftwareRenderer
         tri.MaxX = maxX;
         tri.MinY = minY;
         tri.MaxY = maxY;
+        var reflectivity = chunk.Job.Part.Reflectivity;
+        tri.Mode = !_hasMirror || chunk.JobIndex < _mirrorFrom ? (byte)0
+            : chunk.Job.Source is not null ? (byte)1
+            : reflectivity > 0 ? (byte)2 : (byte)3;
+        tri.Blend = reflectivity;
     }
 
     private void RasterBand(int y0, int y1, CancellationToken cancel)
@@ -702,7 +780,14 @@ public sealed class SoftwareRenderer
                     continue;
                 }
 
-                Raster(in tri, Math.Max(tri.MinY, y0), Math.Min(tri.MaxY, y1));
+                if (tri.Mode != 0)
+                {
+                    RasterMirrored(in tri, Math.Max(tri.MinY, y0), Math.Min(tri.MaxY, y1));
+                }
+                else
+                {
+                    Raster(in tri, Math.Max(tri.MinY, y0), Math.Min(tri.MaxY, y1));
+                }
             }
         }
     }
@@ -786,6 +871,94 @@ public sealed class SoftwareRenderer
         }
     }
 
+    /// <summary>
+    /// Rastern mit Spiegelbild: Pixel des Spiegelbilds sind markiert. Echte Flächen ersetzen sie ohne
+    /// Tiefenvergleich (das Spiegelbild liegt „unter“ dem Boden), der glänzende Boden mischt sich darüber.
+    /// </summary>
+    private void RasterMirrored(in ScreenTriangle tri, int fromY, int toY)
+    {
+        var w = Width;
+        var x0 = tri.X0;
+        var y0 = tri.Y0;
+        var x1 = tri.X1;
+        var y1 = tri.Y1;
+        var x2 = tri.X2;
+        var y2 = tri.Y2;
+        var inv = tri.Inv;
+        var minX = tri.MinX;
+        var maxX = tri.MaxX;
+        var dx0 = -(y2 - y1);
+        var dx1 = -(y0 - y2);
+        var dx2 = -(y1 - y0);
+        var pixels = Pixels;
+        var depth = _depth;
+        var mask = _mirrorMask;
+        var mode = tri.Mode;
+        var keep = tri.Blend;
+        var take = 1 - keep;
+
+        for (var y = fromY; y <= toY; y++)
+        {
+            var py = y + 0.5f;
+            var px = minX + 0.5f;
+            var e0 = ((x2 - x1) * (py - y1)) - ((y2 - y1) * (px - x1));
+            var e1 = ((x0 - x2) * (py - y2)) - ((y0 - y2) * (px - x2));
+            var e2 = ((x1 - x0) * (py - y0)) - ((y1 - y0) * (px - x0));
+            var start = minX;
+            var end = maxX;
+            if (!Span(e0, dx0, minX, ref start, ref end) || !Span(e1, dx1, minX, ref start, ref end) || !Span(e2, dx2, minX, ref start, ref end))
+            {
+                continue;
+            }
+
+            var skip = start - minX;
+            e0 += dx0 * skip;
+            e1 += dx1 * skip;
+            e2 += dx2 * skip;
+            var row = y * w;
+            var inside = false;
+            for (var x = start; x <= end; x++, e0 += dx0, e1 += dx1, e2 += dx2)
+            {
+                if (e0 < 0 || e1 < 0 || e2 < 0)
+                {
+                    if (inside)
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                inside = true;
+                var b0 = e0 * inv;
+                var b1 = e1 * inv;
+                var b2 = e2 * inv;
+                var z = (b0 * tri.Z0) + (b1 * tri.Z1) + (b2 * tri.Z2);
+                var index = row + x;
+                var mirrored = mask[index] != 0;
+                if (z > 1 || (z >= depth[index] && (mode == 1 || !mirrored)))
+                {
+                    continue;
+                }
+
+                var r = (b0 * tri.C0.X) + (b1 * tri.C1.X) + (b2 * tri.C2.X);
+                var g = (b0 * tri.C0.Y) + (b1 * tri.C1.Y) + (b2 * tri.C2.Y);
+                var bl = (b0 * tri.C0.Z) + (b1 * tri.C1.Z) + (b2 * tri.C2.Z);
+                if (mode == 2 && mirrored)
+                {
+                    var old = pixels[index];
+                    r = (r * take) + (((old >> 16) & 0xFF) * keep);
+                    g = (g * take) + (((old >> 8) & 0xFF) * keep);
+                    bl = (bl * take) + ((old & 0xFF) * keep);
+                }
+
+                depth[index] = z;
+                mask[index] = mode == 1 ? (byte)1 : (byte)0;
+                pixels[index] = unchecked((int)0xFF000000) | ((int)r << 16) | ((int)g << 8) | (int)bl;
+            }
+        }
+    }
+
     /// <summary>Schränkt die Spalten ein, in denen <c>e + d·(x − minX) ≥ 0</c> gelten kann.</summary>
     private static bool Span(float e, float d, int minX, ref int start, ref int end)
     {
@@ -817,6 +990,9 @@ public sealed class SoftwareRenderer
     private sealed class PartJob
     {
         public MeshPart Part = null!;
+
+        /// <summary>Gesetzt: diese Aufgabe ist das Spiegelbild von <see cref="Source"/>.</summary>
+        public PartJob? Source;
         public EnvMotion Motion;
         public float Period;
         public Vector3 Pivot;
@@ -846,6 +1022,7 @@ public sealed class SoftwareRenderer
     private sealed class TriangleChunk
     {
         public PartJob Job = null!;
+        public int JobIndex;
         public int From;
         public int To;
         public ScreenTriangle[] Tris = [];

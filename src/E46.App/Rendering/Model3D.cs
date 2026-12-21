@@ -77,6 +77,9 @@ public sealed class MeshPart
     /// <summary>Unbeleuchtet: Farbe wird direkt gezeigt.</summary>
     public bool Unlit { get; set; }
 
+    /// <summary>Glänzender Boden: so stark spiegelt sich das Fahrzeug darin (0 = gar nicht).</summary>
+    public float Reflectivity { get; set; }
+
     public int TriangleCount => Indices.Length / 3;
 
     /// <summary>Eckpunkte mit einer Matrix umrechnen (Import: Achsen und Größe).</summary>

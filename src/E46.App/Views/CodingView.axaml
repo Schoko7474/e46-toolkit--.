@@ -129,29 +129,33 @@
                                             IsVisible="{Binding PreviewCluster}" Margin="20,56,20,44"
                                             HorizontalAlignment="Center" VerticalAlignment="Center" />
 
-                        <Border Classes="overlay" VerticalAlignment="Top" HorizontalAlignment="Left">
-                            <TextBlock x:Name="StatusLine" Text="{Binding StatusLine}" FontSize="12" FontWeight="SemiBold" />
-                        </Border>
-
-                        <StackPanel VerticalAlignment="Top" HorizontalAlignment="Right" Margin="12" Spacing="8" Orientation="Horizontal">
-                            <Border Classes="overlay" Margin="0" Padding="4" IsVisible="{Binding PreviewIs3D}">
-                                <StackPanel Orientation="Horizontal" Spacing="2">
-                                    <RadioButton x:Name="SceneStudioRadio" GroupName="CarScene" Content="Studio" IsChecked="{Binding SceneStudio}" FontSize="12" />
-                                    <RadioButton x:Name="SceneRoadRadio" GroupName="CarScene" Content="Straße" IsChecked="{Binding SceneRoad}" FontSize="12" />
-                                </StackPanel>
+                        <!-- Kopfzeile: Zustand links (kürzt sich), Umschalter rechts – nichts überdeckt sich. -->
+                        <Grid VerticalAlignment="Top" ColumnDefinitions="*,Auto">
+                            <Border Classes="overlay" HorizontalAlignment="Left" MinWidth="0">
+                                <TextBlock x:Name="StatusLine" Text="{Binding StatusLine}" FontSize="12" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusLine}" />
                             </Border>
-                            <Button x:Name="PreviewSwitchButton" Command="{Binding TogglePreviewCommand}"
-                                    ToolTip.Tip="Ansicht wechseln: 3D-Fahrzeug / Kombiinstrument">
-                                <StackPanel Orientation="Horizontal" Spacing="2">
-                                    <Border Classes="segment" Classes.active="{Binding PreviewIs3D}">
-                                        <TextBlock Text="3D-Fahrzeug" />
-                                    </Border>
-                                    <Border Classes="segment" Classes.active="{Binding PreviewCluster}">
-                                        <TextBlock Text="Kombiinstrument" />
-                                    </Border>
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
+
+                            <StackPanel Grid.Column="1" Margin="0,12,12,0" Spacing="8" Orientation="Horizontal">
+                                <Border Classes="overlay" Margin="0" Padding="4" IsVisible="{Binding PreviewIs3D}">
+                                    <StackPanel Orientation="Horizontal" Spacing="2">
+                                        <RadioButton x:Name="SceneStudioRadio" GroupName="CarScene" Content="Studio" IsChecked="{Binding SceneStudio}" FontSize="12" />
+                                        <RadioButton x:Name="SceneRoadRadio" GroupName="CarScene" Content="Straße" IsChecked="{Binding SceneRoad}" FontSize="12" />
+                                    </StackPanel>
+                                </Border>
+                                <Button x:Name="PreviewSwitchButton" Command="{Binding TogglePreviewCommand}"
+                                        ToolTip.Tip="Ansicht wechseln: 3D-Fahrzeug / Kombiinstrument">
+                                    <StackPanel Orientation="Horizontal" Spacing="2">
+                                        <Border Classes="segment" Classes.active="{Binding PreviewIs3D}">
+                                            <TextBlock Text="3D-Fahrzeug" />
+                                        </Border>
+                                        <Border Classes="segment" Classes.active="{Binding PreviewCluster}">
+                                            <TextBlock Text="Kombiinstrument" />
+                                        </Border>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
 
                         <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="12" Spacing="4" Orientation="Horizontal">
                             <Button x:Name="PreviewSmallerButton" Classes="overlayButton" Content="−" Click="OnPreviewSmaller" ToolTip.Tip="Vorschau kleiner" />
