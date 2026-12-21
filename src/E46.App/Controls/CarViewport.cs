@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using E46.App.Rendering;
+using E46.App.Services;
 using E46.Simulator;
 
 namespace E46.App.Controls;
@@ -15,7 +16,15 @@ namespace E46.App.Controls;
 /// <summary>
 /// Interaktive 3D-Ansicht des Fahrzeugs: Maus links ziehen = drehen, rechts/mittig ziehen = verschieben,
 /// Mausrad = zoomen, Doppelklick = Ansicht zurücksetzen. Räder drehen mit der Geschwindigkeit,
-/// Leuchten folgen dem Fahrzeugzustand. Gerendert wird im Hintergrund (Software-Rasterizer).
+/// Leuchten folgen dem Fahrzeugzustand.
+/// <para>
+/// Bildtakt: Die Animation läuft im Takt des Bildschirms (<see cref="TopLevel.RequestAnimationFrame"/>),
+/// gerendert wird immer im Hintergrund (paralleler Software-Rasterizer), nie auf dem UI-Thread.
+/// Höchstens ein Bild ist in Arbeit; ist es fertig, wird es in den zweiten Bildpuffer kopiert und
+/// angezeigt (Doppelpuffer). In Bewegung passt sich die Auflösung an die gemessene Renderzeit an
+/// (Ziel ≈ 60 Bilder/s); steht alles still, folgt ein scharfes Standbild, das bei der nächsten
+/// Bewegung sofort abgebrochen wird. Ohne Änderung wird nichts gerechnet.
+/// </para>
 /// </summary>
 public sealed class CarViewport : Control
 {
@@ -34,19 +43,39 @@ public sealed class CarViewport : Control
     public static readonly StyledProperty<bool> DrivingLightsProperty =
         AvaloniaProperty.Register<CarViewport, bool>(nameof(DrivingLights));
 
-    private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(33);
+    public static readonly StyledProperty<CarLights?> LightsOverrideProperty =
+        AvaloniaProperty.Register<CarViewport, CarLights?>(nameof(LightsOverride));
+
+    /// <summary>
+    /// Ist ein Bild schneller fertig, startet das nächste erst mit dem nächsten Bildschirmtakt;
+    /// dauert es länger, startet es sofort (kein Warten auf den Takt).
+    /// </summary>
+    private const double MinFrameSeconds = 1 / 75.0;
+
+    /// <summary>Zielzeit für ein Bild in Bewegung; darüber sinkt die Auflösung.</summary>
+    private const double MotionBudgetMs = 12;
+
+    private const double StillQuality = 1.6;
+    private const double StillDelaySeconds = 0.25;
+    private const double MotionPixelCap = 1_500_000;
+    private const double StillPixelCap = 3_200_000;
 
     private readonly SoftwareRenderer _renderer = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private DispatcherTimer? _timer;
     private WriteableBitmap? _bitmap;
+    private WriteableBitmap? _backBitmap;
+    private WriteableBitmap? _retiredBitmap;
     private OrbitCamera _camera = OrbitCamera.Default(CarScene.Showroom);
     private CarScene _cameraScene = CarScene.Showroom;
     private bool _cameraMoved;
     private Point? _dragStart;
     private bool _panning;
-    private double _lastTick;
+    private bool _attached;
+    private bool _frameRequested;
+    private double _lastStep;
+    private double _lastStart = double.NegativeInfinity;
     private double _idleSince;
+    private double _motionScale = 1;
     private float _speed;
     private float _distance;
     private float _frontAngle;
@@ -55,7 +84,12 @@ public sealed class CarViewport : Control
     private bool _dirty = true;
     private bool _highQualityDone;
     private bool _rendering;
+    private bool _renderingStill;
+    private int _generation;
+    private Task<bool>? _renderTask;
+    private CancellationTokenSource? _stillCancel;
     private RenderFrame? _lastFrame;
+    private int _failures;
 
     static CarViewport()
     {
@@ -102,6 +136,13 @@ public sealed class CarViewport : Control
         set => SetValue(DrivingLightsProperty, value);
     }
 
+    /// <summary>Leuchten fest vorgeben (Lichtshow) – ersetzt die Leuchten aus <see cref="Snapshot"/>.</summary>
+    public CarLights? LightsOverride
+    {
+        get => GetValue(LightsOverrideProperty);
+        set => SetValue(LightsOverrideProperty, value);
+    }
+
     /// <summary>Bilder seit dem Start (für Tests).</summary>
     internal int FramesRendered { get; private set; }
 
@@ -109,6 +150,13 @@ public sealed class CarViewport : Control
     internal (int[] Pixels, int Width, int Height) LastImage => (_renderer.Pixels, _renderer.Width, _renderer.Height);
 
     internal OrbitCamera Camera => _camera;
+
+    /// <summary>Rechenzeit des letzten Bilds (ms) und aktuelle Auflösung (für Tests und Diagnose).</summary>
+    internal (double Milliseconds, int Width, int Height, double Scale) RenderStats =>
+        (_renderer.LastRenderMilliseconds, _renderer.Width, _renderer.Height, _motionScale);
+
+    /// <summary>Rendert gerade im Hintergrund (für Tests).</summary>
+    internal bool IsRendering => _rendering;
 
     internal Model3D EffectiveModel => Model ?? E46CoupeModel.Instance;
 
@@ -124,26 +172,38 @@ public sealed class CarViewport : Control
         Invalidate();
     }
 
-    /// <summary>Sofort (synchron) ein Bild rendern – für Tests und das erste Bild.</summary>
+    /// <summary>
+    /// Sofort ein Bild rendern und anzeigen (für Tests). Wartet ein laufendes Hintergrundbild ab;
+    /// im normalen Betrieb rendert ausschließlich der Hintergrund.
+    /// </summary>
     public void RenderNow(double quality = 1.5)
     {
         if (_rendering)
         {
-            _dirty = true;
-            return;
+            _stillCancel?.Cancel();
+            try
+            {
+                _renderTask?.Wait();
+            }
+            catch (AggregateException)
+            {
+                // Abgebrochenes oder fehlerhaftes Hintergrundbild: wird unten ersetzt.
+            }
+
+            // Das Ergebnis des Hintergrundbilds verwerfen (es ist älter als dieses).
+            _generation++;
         }
 
-        var frame = CreateFrame();
-        var (w, h) = PixelSize(quality);
+        var (w, h) = PixelSize(quality, StillPixelCap);
         if (w < 8 || h < 8)
         {
             return;
         }
 
+        var frame = CreateFrame();
+        _lastFrame = frame;
         _renderer.Render(frame, w, h);
-        CopyToBitmap();
-        FramesRendered++;
-        InvalidateVisual();
+        Present();
     }
 
     /// <summary>Für Tests: Animation um <paramref name="seconds"/> weiterrechnen.</summary>
@@ -163,36 +223,36 @@ public sealed class CarViewport : Control
 
             Invalidate();
         }
-        else if (change.Property == SnapshotProperty || change.Property == ModelProperty || change.Property == DrivingLightsProperty)
+        else if (change.Property == ModelProperty || change.Property == DrivingLightsProperty || change.Property == LightsOverrideProperty)
         {
             Invalidate();
+        }
+        else if (change.Property == SnapshotProperty || change.Property == SpeedKmhProperty || change.Property == IsVisibleProperty)
+        {
+            // Neuer Zustand: Ob ein Bild nötig ist (Licht, Tempo), entscheidet der nächste Takt.
+            EnsureLoop();
         }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        _timer = new DispatcherTimer(FrameInterval, DispatcherPriority.Background, OnTick);
-        _timer.Start();
-        _lastTick = _clock.Elapsed.TotalSeconds;
+        _attached = true;
+        _lastStep = _clock.Elapsed.TotalSeconds;
         Invalidate();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        _timer?.Stop();
-        _timer = null;
+        _attached = false;
+        _stillCancel?.Cancel();
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
         Invalidate();
-        if (_bitmap is null && e.NewSize.Width > 8 && e.NewSize.Height > 8)
-        {
-            RenderNow();
-        }
     }
 
     public override void Render(DrawingContext context)
@@ -205,6 +265,12 @@ public sealed class CarViewport : Control
         else
         {
             context.FillRectangle(new SolidColorBrush(Color.Parse("#14171D")), bounds);
+        }
+
+        // Wieder sichtbar geworden (z. B. Ansicht umgeschaltet) und noch Arbeit offen?
+        if ((_dirty || !_highQualityDone) && !_frameRequested && !_rendering)
+        {
+            Dispatcher.UIThread.Post(EnsureLoop, DispatcherPriority.Background);
         }
     }
 
@@ -305,12 +371,54 @@ public sealed class CarViewport : Control
         e.Handled = true;
     }
 
-    // ---------------- Animation ----------------
+    // ---------------- Animation & Bildtakt ----------------
 
     private void Invalidate()
     {
         _dirty = true;
         _highQualityDone = false;
+        if (_renderingStill)
+        {
+            // Scharfes Standbild nicht abwarten – die Bewegung hat Vorrang.
+            _stillCancel?.Cancel();
+        }
+
+        EnsureLoop();
+    }
+
+    private void EnsureLoop()
+    {
+        if (!_attached || _rendering)
+        {
+            // Ein fertiges Bild stößt den nächsten Takt selbst an.
+            return;
+        }
+
+        RequestFrame();
+    }
+
+    private void RequestFrame()
+    {
+        if (_frameRequested || !_attached)
+        {
+            return;
+        }
+
+        _frameRequested = true;
+        if (TopLevel.GetTopLevel(this) is { } top)
+        {
+            top.RequestAnimationFrame(_ => OnAnimationFrame());
+        }
+        else
+        {
+            DispatcherTimer.RunOnce(OnAnimationFrame, TimeSpan.FromMilliseconds(16), DispatcherPriority.Render);
+        }
+    }
+
+    private void OnAnimationFrame()
+    {
+        _frameRequested = false;
+        Pump(fromAnimationFrame: true);
     }
 
     private float TargetSpeedMps() => (float)((Snapshot?.SpeedKmh ?? SpeedKmh) / 3.6);
@@ -344,38 +452,59 @@ public sealed class CarViewport : Control
         }
     }
 
-    private void OnTick(object? sender, EventArgs e)
+    /// <summary>Ein Takt: Animation weiterrechnen und – wenn nötig und der Renderer frei ist – ein Bild anstoßen.</summary>
+    private void Pump(bool fromAnimationFrame = false)
     {
-        var now = _clock.Elapsed.TotalSeconds;
-        var dt = (float)(now - _lastTick);
-        _lastTick = now;
-        if (!IsEffectivelyVisible || Bounds.Width < 8 || Bounds.Height < 8)
+        if (!_attached || _rendering)
         {
             return;
         }
 
-        Step(dt);
-        var moving = _speed > 0.02f || TargetSpeedMps() > 0.02f || Scene == CarScene.Dyno && (Snapshot?.EngineRunning ?? SpeedKmh > 0);
+        var now = _clock.Elapsed.TotalSeconds;
+        if (!IsEffectivelyVisible || Bounds.Width < 8 || Bounds.Height < 8)
+        {
+            // Unsichtbar: nichts rechnen. Render() bzw. eine Eigenschaft weckt den Takt wieder.
+            _lastStep = now;
+            return;
+        }
+
+        Step((float)(now - _lastStep));
+        _lastStep = now;
         var frame = CreateFrame();
         var lightsChanged = _lastFrame is null || _lastFrame.Lights != frame.Lights;
-        if (moving || _dirty || lightsChanged || _dragStart is not null)
+        var moving = _speed > 0.02f || TargetSpeedMps() > 0.02f;
+        if (moving || _dirty || lightsChanged)
         {
             _idleSince = now;
             _highQualityDone = false;
-            StartRender(frame, 1.0);
+            if (!fromAnimationFrame && now - _lastStart < MinFrameSeconds)
+            {
+                // Bild war schneller fertig als der Bildschirm: auf seinen nächsten Takt warten.
+                RequestFrame();
+                return;
+            }
+
             _dirty = false;
+            StartRender(frame, _motionScale, MotionPixelCap, still: false);
         }
-        else if (!_highQualityDone && now - _idleSince > 0.3)
+        else if (!_highQualityDone)
         {
-            _highQualityDone = true;
-            StartRender(frame, 2.0);
+            if (now - _idleSince >= StillDelaySeconds && _dragStart is null)
+            {
+                _highQualityDone = true;
+                StartRender(frame, StillQuality, StillPixelCap, still: true);
+            }
+            else
+            {
+                RequestFrame();
+            }
         }
     }
 
     private RenderFrame CreateFrame()
     {
         var snapshot = Snapshot;
-        var lights = snapshot is not null ? CarLights.FromSnapshot(snapshot) : DrivingLights ? CarLights.Driving : default;
+        var lights = LightsOverride ?? (snapshot is not null ? CarLights.FromSnapshot(snapshot) : DrivingLights ? CarLights.Driving : default);
         var load = snapshot is not null ? (float)(snapshot.Pedal / 100) : 0.5f;
         return new RenderFrame(
             EffectiveModel,
@@ -391,57 +520,92 @@ public sealed class CarViewport : Control
             load);
     }
 
-    private (int Width, int Height) PixelSize(double quality)
+    private (int Width, int Height) PixelSize(double quality, double pixelCap)
     {
         var scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        var factor = Math.Clamp(quality * Math.Min(scaling, 1.5), 0.75, 2.5);
+        var factor = Math.Clamp(quality * Math.Min(scaling, 1.5), 0.4, 2.5);
 
         // Obergrenze, damit große Fenster flüssig bleiben.
         var pixels = Bounds.Width * Bounds.Height * factor * factor;
-        if (pixels > 2_600_000)
+        if (pixels > pixelCap)
         {
-            factor *= Math.Sqrt(2_600_000 / pixels);
+            factor *= Math.Sqrt(pixelCap / pixels);
         }
 
+        // In 5-%-Schritten, damit die Puffer nicht bei jedem Bild neu entstehen.
+        factor = Math.Max(0.2, Math.Round(factor * 20) / 20);
         return ((int)(Bounds.Width * factor), (int)(Bounds.Height * factor));
     }
 
-    private void StartRender(RenderFrame frame, double quality)
+    private void StartRender(RenderFrame frame, double quality, double pixelCap, bool still)
     {
-        if (_rendering)
-        {
-            _dirty = true;
-            return;
-        }
-
-        var (w, h) = PixelSize(quality);
+        var (w, h) = PixelSize(quality, pixelCap);
         if (w < 8 || h < 8)
         {
             return;
         }
 
         _rendering = true;
+        _renderingStill = still;
+        _lastStart = _clock.Elapsed.TotalSeconds;
         _lastFrame = frame;
-        Task.Run(() => _renderer.Render(frame, w, h)).ContinueWith(
-            task =>
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    _rendering = false;
-                    if (task.IsFaulted)
-                    {
-                        return;
-                    }
-
-                    CopyToBitmap();
-                    FramesRendered++;
-                    InvalidateVisual();
-                });
-            },
+        var generation = _generation;
+        _stillCancel?.Dispose();
+        _stillCancel = still ? new CancellationTokenSource() : null;
+        var token = _stillCancel?.Token ?? CancellationToken.None;
+        var renderer = _renderer;
+        var task = Task.Run(() => renderer.TryRender(frame, w, h, token));
+        _renderTask = task;
+        task.ContinueWith(
+            t => Dispatcher.UIThread.Post(() => OnRendered(t, generation, still), DispatcherPriority.Render),
+            CancellationToken.None,
+            TaskContinuationOptions.None,
             TaskScheduler.Default);
     }
 
-    private void CopyToBitmap()
+    private void OnRendered(Task<bool> task, int generation, bool still)
+    {
+        _rendering = false;
+        _renderingStill = false;
+        if (task.IsFaulted)
+        {
+            // Nicht endlos wiederholen, wenn ein (importiertes) Modell den Renderer stört.
+            if (_failures++ < 3)
+            {
+                AppLog.Error("3D-Ansicht", task.Exception?.GetBaseException() ?? new InvalidOperationException("Bild fehlgeschlagen"));
+            }
+        }
+        else if (task.Result && generation == _generation)
+        {
+            Present();
+            if (!still)
+            {
+                AdaptResolution(_renderer.LastRenderMilliseconds);
+            }
+        }
+        else if (still)
+        {
+            // Standbild abgebrochen: später erneut.
+            _highQualityDone = false;
+        }
+
+        Pump();
+    }
+
+    /// <summary>Auflösung in Bewegung an die Renderzeit anpassen (schnell runter, langsam rauf).</summary>
+    private void AdaptResolution(double milliseconds)
+    {
+        if (milliseconds > MotionBudgetMs * 1.15)
+        {
+            _motionScale = Math.Max(0.45, _motionScale * Math.Clamp(Math.Sqrt(MotionBudgetMs / milliseconds), 0.75, 0.95));
+        }
+        else if (milliseconds < MotionBudgetMs * 0.6)
+        {
+            _motionScale = Math.Min(1, _motionScale + 0.04);
+        }
+    }
+
+    private void Present()
     {
         var w = _renderer.Width;
         var h = _renderer.Height;
@@ -450,24 +614,35 @@ public sealed class CarViewport : Control
             return;
         }
 
-        if (_bitmap is null || _bitmap.PixelSize.Width != w || _bitmap.PixelSize.Height != h)
+        // In den gerade nicht angezeigten Puffer schreiben, dann tauschen.
+        var target = _backBitmap;
+        if (target is null || target.PixelSize.Width != w || target.PixelSize.Height != h)
         {
-            _bitmap?.Dispose();
-            _bitmap = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+            // Erst ein Bild später freigeben – der Compositor kann den alten Puffer noch zeichnen.
+            _retiredBitmap?.Dispose();
+            _retiredBitmap = target;
+            target = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
         }
 
-        using var buffer = _bitmap.Lock();
-        var pixels = _renderer.Pixels;
-        if (buffer.RowBytes == w * 4)
+        using (var buffer = target.Lock())
         {
-            Marshal.Copy(pixels, 0, buffer.Address, w * h);
-        }
-        else
-        {
-            for (var y = 0; y < h; y++)
+            var pixels = _renderer.Pixels;
+            if (buffer.RowBytes == w * 4)
             {
-                Marshal.Copy(pixels, y * w, buffer.Address + (y * buffer.RowBytes), w);
+                Marshal.Copy(pixels, 0, buffer.Address, w * h);
+            }
+            else
+            {
+                for (var y = 0; y < h; y++)
+                {
+                    Marshal.Copy(pixels, y * w, buffer.Address + (y * buffer.RowBytes), w);
+                }
             }
         }
+
+        _backBitmap = _bitmap;
+        _bitmap = target;
+        FramesRendered++;
+        InvalidateVisual();
     }
 }

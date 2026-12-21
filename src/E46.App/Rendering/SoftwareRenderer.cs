@@ -6,25 +6,39 @@ namespace E46.App.Rendering;
 /// Kleiner Software-Rasterizer (Z-Puffer, Gouraud-Schattierung, Umgebungsspiegelung, Leuchten-Glühen).
 /// Läuft ohne Grafikkarte und ohne zusätzliche Bibliothek – auch im Headless-Test.
 /// Ausgabe: BGRA-Pixel (32 Bit, deckend).
+/// <para>
+/// Ablauf je Bild: (1) Eckpunkte aller Bauteile parallel transformieren und schattieren, Dreiecke
+/// aufsetzen; (2) das Bild in waagrechte Streifen teilen und die Streifen parallel rastern
+/// (jeder Streifen gehört genau einem Kern – kein Sperren, gleiches Ergebnis wie einfädig);
+/// (3) Leuchten-Glühen ebenfalls je Streifen. Ein Bild kann abgebrochen werden.
+/// </para>
 /// </summary>
 public sealed class SoftwareRenderer
 {
     private const float Near = 0.12f;
     private const float Far = 700f;
+    private const int MinBandRows = 12;
 
     private readonly Dictionary<(CarScene, Model3D), SceneEnvironment> _environments = [];
+    private const int ChunkTriangles = 2048;
+    private const int ChunkVertices = 4096;
+
+    private readonly List<PartJob> _jobs = [];
+    private readonly List<TriangleChunk> _chunks = [];
+    private readonly List<(PartJob Job, int From, int To)> _vertexChunks = [];
+    private int _chunkCount;
+    private readonly List<GlowSplat> _splats = [];
+    private int _jobCount;
     private float[] _depth = [];
-    private Vector4[] _clip = [];
-    private Vector3[] _world = [];
-    private Vector3[] _front = [];
-    private Vector3[] _back = [];
-    private readonly ClipVertex[] _polyIn = new ClipVertex[4];
-    private readonly ClipVertex[] _polyOut = new ClipVertex[5];
+    private (int[] Pixels, float[] Depth, int Width, int Height)? _spare;
 
     private RenderFrame _frame = null!;
     private SceneLight _light = SceneLight.For(CarScene.Showroom);
     private Vector3 _camera;
     private Matrix4x4 _viewProj;
+    private Vector3 _bgForward;
+    private Vector3 _bgUp;
+    private float _bgTanHalf;
     private float _focal;
 
     public int Width { get; private set; }
@@ -37,22 +51,34 @@ public sealed class SoftwareRenderer
     /// <summary>Gezeichnete Dreiecke im letzten Bild (für Tests).</summary>
     public int TrianglesDrawn { get; private set; }
 
-    public void Render(RenderFrame frame, int width, int height)
+    /// <summary>Rechenzeit des letzten fertigen Bilds in Millisekunden.</summary>
+    public double LastRenderMilliseconds { get; private set; }
+
+    /// <summary>Zeit für Aufbereiten und Rastern im letzten Bild (Diagnose).</summary>
+    internal (double Prepare, double Raster) LastStageMilliseconds { get; private set; }
+
+    /// <summary>
+    /// Wie viele Kerne höchstens mitrechnen. Standard: alle bis auf einen – der bleibt für
+    /// UI-Thread und Compositor frei, damit die Oberfläche auch beim Rendern flüssig bleibt.
+    /// </summary>
+    public int MaxThreads { get; set; } = System.Environment.ProcessorCount > 2 ? System.Environment.ProcessorCount - 1 : System.Environment.ProcessorCount;
+
+    public void Render(RenderFrame frame, int width, int height) => TryRender(frame, width, height, CancellationToken.None);
+
+    /// <summary>Ein Bild rendern. <c>false</c>, wenn es abgebrochen wurde (Pixel sind dann unvollständig).</summary>
+    public bool TryRender(RenderFrame frame, int width, int height, CancellationToken cancel)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         width = Math.Max(width, 8);
         height = Math.Max(height, 8);
         if (width != Width || height != Height)
         {
-            Width = width;
-            Height = height;
-            Pixels = new int[width * height];
-            _depth = new float[width * height];
+            Resize(width, height);
         }
 
         _frame = frame;
         _light = SceneLight.For(frame.Scene);
-        TrianglesDrawn = 0;
 
         var cam = frame.Camera;
         _camera = cam.Position;
@@ -63,14 +89,16 @@ public sealed class SoftwareRenderer
         var proj = Matrix4x4.CreatePerspectiveFieldOfView(fov, width / (float)height, Near, Far);
         _viewProj = view * proj;
         _focal = height / (2 * MathF.Tan(fov / 2));
+        _bgForward = -new Vector3(view.M13, view.M23, view.M33);
+        _bgUp = new Vector3(view.M12, view.M22, view.M32);
+        _bgTanHalf = MathF.Tan(fov / 2);
 
-        DrawBackground(view, fov);
-        Array.Fill(_depth, float.MaxValue);
-
+        // (1) Bauteile sammeln und parallel aufbereiten.
+        _jobCount = 0;
         var env = Environment(frame.Scene, frame.Car);
         foreach (var item in env.Parts)
         {
-            DrawPart(item.Part, item.Motion, item.Period, item.Pivot, item.Axis);
+            AddJob(item.Part, item.Motion, item.Period, item.Pivot, item.Axis);
         }
 
         foreach (var part in frame.Car.Parts)
@@ -80,78 +108,199 @@ public sealed class SoftwareRenderer
                 continue;
             }
 
-            DrawPart(part, EnvMotion.None, 0, part.Pivot, part.SpinAxis);
+            AddJob(part, EnvMotion.None, 0, part.Pivot, part.SpinAxis);
         }
 
-        DrawGlows();
+        var options = new ParallelOptions { MaxDegreeOfParallelism = MaxThreads, CancellationToken = cancel };
+        try
+        {
+            // Große Bauteile (Karosserie, Boden) in Stücke teilen, damit alle Kerne gleich viel tun.
+            BuildChunks();
+            Parallel.For(0, _vertexChunks.Count, options, i =>
+            {
+                var (job, from, to) = _vertexChunks[i];
+                ShadeVertices(job, from, to);
+            });
+            Parallel.For(0, _chunkCount, options, i => SetupTriangles(_chunks[i]));
+            var prepared = System.Diagnostics.Stopwatch.GetTimestamp();
+            var drawn = 0;
+            for (var i = 0; i < _chunkCount; i++)
+            {
+                drawn += _chunks[i].TriCount;
+            }
+
+            TrianglesDrawn = drawn;
+
+            // (2) Streifen parallel rastern.
+            var bands = BandCount(height);
+            Parallel.For(0, bands, options, b =>
+            {
+                var (y0, y1) = BandRows(b, bands, height);
+                RasterBand(y0, y1, cancel);
+            });
+
+            // (3) Glühen der Leuchten (Verdeckung braucht den fertigen Z-Puffer).
+            var rastered = System.Diagnostics.Stopwatch.GetTimestamp();
+            LastStageMilliseconds = (
+                System.Diagnostics.Stopwatch.GetElapsedTime(started, prepared).TotalMilliseconds,
+                System.Diagnostics.Stopwatch.GetElapsedTime(prepared, rastered).TotalMilliseconds);
+            CollectGlows();
+            if (_splats.Count > 0)
+            {
+                Parallel.For(0, bands, options, b =>
+                {
+                    var (y0, y1) = BandRows(b, bands, height);
+                    foreach (var splat in _splats)
+                    {
+                        Splat(splat, y0, y1);
+                    }
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+
+        LastRenderMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        return true;
+    }
+
+    private void Resize(int width, int height)
+    {
+        // Zwei Größen im Wechsel (bewegt/ruhend) ohne neue Puffer.
+        if (_spare is { } spare && spare.Width == width && spare.Height == height)
+        {
+            _spare = Width > 0 ? (Pixels, _depth, Width, Height) : null;
+            Pixels = spare.Pixels;
+            _depth = spare.Depth;
+        }
+        else
+        {
+            _spare = Width > 0 ? (Pixels, _depth, Width, Height) : _spare;
+            Pixels = new int[width * height];
+            _depth = new float[width * height];
+        }
+
+        Width = width;
+        Height = height;
+    }
+
+    private int BandCount(int height) =>
+        Math.Clamp(height / MinBandRows, 1, Math.Max(1, MaxThreads * 4));
+
+    private static (int Y0, int Y1) BandRows(int band, int bands, int height) =>
+        (band * height / bands, ((band + 1) * height / bands) - 1);
+
+    private void AddJob(MeshPart part, EnvMotion motion, float period, Vector3 pivot, Vector3 axis)
+    {
+        if (_jobCount == _jobs.Count)
+        {
+            _jobs.Add(new PartJob());
+        }
+
+        var job = _jobs[_jobCount++];
+        job.Part = part;
+        job.Motion = motion;
+        job.Period = period;
+        job.Pivot = pivot;
+        job.Axis = axis;
+    }
+
+    private void BuildChunks()
+    {
+        _vertexChunks.Clear();
+        _chunkCount = 0;
+        for (var j = 0; j < _jobCount; j++)
+        {
+            var job = _jobs[j];
+            var part = job.Part;
+            var vertices = part.Positions.Length;
+            job.Ensure(vertices);
+            PrepareMotion(job);
+            for (var from = 0; from < vertices; from += ChunkVertices)
+            {
+                _vertexChunks.Add((job, from, Math.Min(vertices, from + ChunkVertices)));
+            }
+
+            var triangles = part.Indices.Length / 3;
+            for (var from = 0; from < triangles; from += ChunkTriangles)
+            {
+                if (_chunkCount == _chunks.Count)
+                {
+                    _chunks.Add(new TriangleChunk());
+                }
+
+                var chunk = _chunks[_chunkCount++];
+                chunk.Reset(job, from, Math.Min(triangles, from + ChunkTriangles));
+            }
+        }
     }
 
     // ---------------- Hintergrund ----------------
 
-    private void DrawBackground(Matrix4x4 view, float fov)
+    private void DrawBackgroundRows(int y0, int y1)
     {
         // Blickrichtung je Zeile → Höhenwinkel → Himmels-/Raumfarbe.
-        var forward = -new Vector3(view.M13, view.M23, view.M33);
-        var up = new Vector3(view.M12, view.M22, view.M32);
-        var tanHalf = MathF.Tan(fov / 2);
-        for (var y = 0; y < Height; y++)
+        for (var y = y0; y <= y1; y++)
         {
             var ndc = 1 - (2 * (y + 0.5f) / Height);
-            var dir = Vector3.Normalize(forward + (up * ndc * tanHalf));
+            var dir = Vector3.Normalize(_bgForward + (_bgUp * ndc * _bgTanHalf));
             var color = Pack(_light.Sky(dir.Y));
             Array.Fill(Pixels, color, y * Width, Width);
+            Array.Fill(_depth, float.MaxValue, y * Width, Width);
         }
     }
 
     // ---------------- Teile ----------------
 
-    private void DrawPart(MeshPart part, EnvMotion motion, float period, Vector3 pivot, Vector3 axis)
+    /// <summary>Bewegung des Bauteils in diesem Bild (Rad, Rolle, Lüfter, Straße).</summary>
+    private void PrepareMotion(PartJob job)
     {
-        var count = part.Positions.Length;
-        if (_clip.Length < count)
-        {
-            var size = Math.Max(count, _clip.Length * 2);
-            _clip = new Vector4[size];
-            _world = new Vector3[size];
-            _front = new Vector3[size];
-            _back = new Vector3[size];
-        }
-
-        var transform = Matrix4x4.Identity;
-        var translate = Vector3.Zero;
-        var spinning = false;
-        switch (motion)
+        var part = job.Part;
+        job.Transform = Matrix4x4.Identity;
+        job.Translate = Vector3.Zero;
+        job.Spinning = false;
+        switch (job.Motion)
         {
             case EnvMotion.Scroll:
-                translate = new Vector3(0, 0, -(_frame.Distance % period));
+                job.Translate = new Vector3(0, 0, -(_frame.Distance % job.Period));
                 break;
             case EnvMotion.Roller:
-                transform = Rotation(axis, -_frame.RollerAngle, pivot);
-                spinning = true;
+                job.Transform = Rotation(job.Axis, -_frame.RollerAngle, job.Pivot);
+                job.Spinning = true;
                 break;
             case EnvMotion.Fan:
-                transform = Rotation(axis, _frame.Time * Math.Min(_frame.SpeedMps, 30f) * 0.9f, pivot);
-                spinning = true;
+                job.Transform = Rotation(job.Axis, _frame.Time * Math.Min(_frame.SpeedMps, 30f) * 0.9f, job.Pivot);
+                job.Spinning = true;
                 break;
             default:
                 if (part.Wheel >= 0)
                 {
                     var angle = part.Wheel < 2 ? _frame.FrontWheelAngle : _frame.RearWheelAngle;
-                    transform = Rotation(axis, angle, pivot);
-                    spinning = true;
+                    job.Transform = Rotation(job.Axis, angle, job.Pivot);
+                    job.Spinning = true;
                 }
 
                 break;
         }
 
-        var lampLevel = 0f;
-        if (part.Lamp != LampKind.None)
-        {
-            lampLevel = _frame.Lights.Level(part.Lamp, part.Pivot.X);
-        }
+        job.LampLevel = part.Lamp != LampKind.None ? _frame.Lights.Level(part.Lamp, part.Pivot.X) : 0;
+    }
 
+    private void ShadeVertices(PartJob job, int from, int to)
+    {
+        var part = job.Part;
+        var clip = job.Clip;
+        var world = job.World;
+        var frontColors = job.Front;
+        var backColors = job.Back;
+        var transform = job.Transform;
+        var translate = job.Translate;
+        var spinning = job.Spinning;
+        var lampLevel = job.LampLevel;
         var colors = part.Colors;
-        for (var i = 0; i < count; i++)
+        for (var i = from; i < to; i++)
         {
             var p = part.Positions[i];
             var n = part.Normals[i];
@@ -162,27 +311,27 @@ public sealed class SoftwareRenderer
             }
 
             p += translate;
-            _world[i] = p;
-            _clip[i] = Vector4.Transform(new Vector4(p, 1), _viewProj);
+            world[i] = p;
+            clip[i] = Vector4.Transform(new Vector4(p, 1), _viewProj);
             var albedo = colors is null ? part.Color : colors[i];
             if (part.GroundLit)
             {
                 var g = Fog(Ground(albedo, p), p);
-                _front[i] = g;
-                _back[i] = g;
+                frontColors[i] = g;
+                backColors[i] = g;
                 continue;
             }
 
             if (part.Unlit)
             {
                 var u = Fog(albedo, p);
-                _front[i] = u;
-                _back[i] = u;
+                frontColors[i] = u;
+                backColors[i] = u;
                 continue;
             }
 
             var front = Shade(part, albedo, p, n);
-            var back = Shade(part, albedo, p, -n);
+            var back = ShadeBack(albedo, -n);
             if (lampLevel > 0)
             {
                 var emissive = part.LampColor * lampLevel;
@@ -196,15 +345,21 @@ public sealed class SoftwareRenderer
                 back += part.Emission;
             }
 
-            _front[i] = Fog(front, p);
-            _back[i] = Fog(back, p);
+            frontColors[i] = Fog(front, p);
+            backColors[i] = Fog(back, p);
         }
+    }
 
-        var indices = part.Indices;
-        var oneSided = motion == EnvMotion.OneSided;
-        for (var t = 0; t + 2 < indices.Length; t += 3)
+    private void SetupTriangles(TriangleChunk chunk)
+    {
+        var job = chunk.Job;
+        var indices = job.Part.Indices;
+        var oneSided = job.Motion == EnvMotion.OneSided;
+        Span<ClipVertex> polyIn = stackalloc ClipVertex[3];
+        Span<ClipVertex> polyOut = stackalloc ClipVertex[4];
+        for (var t = chunk.From * 3; t < chunk.To * 3; t += 3)
         {
-            DrawTriangle(indices[t], indices[t + 1], indices[t + 2], oneSided);
+            SetupTriangle(chunk, indices[t], indices[t + 1], indices[t + 2], oneSided, polyIn, polyOut);
         }
     }
 
@@ -244,6 +399,26 @@ public sealed class SoftwareRenderer
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Rückseite (Innenflächen, die durch Scheiben/Radhäuser sichtbar sind): nur Umgebungs- und
+    /// Streulicht, ohne Glanz – spart den teuren Teil der Schattierung für die Hälfte der Flächen.
+    /// </summary>
+    private Vector3 ShadeBack(Vector3 albedo, Vector3 n)
+    {
+        var hemi = (n.Y * 0.5f) + 0.5f;
+        var light = Vector3.Lerp(_light.AmbientGround, _light.AmbientSky, hemi);
+        foreach (var (dir, color) in _light.Lights)
+        {
+            var d = Vector3.Dot(n, dir);
+            if (d > 0)
+            {
+                light += color * d;
+            }
+        }
+
+        return albedo * light;
     }
 
     /// <summary>Boden: Grundfarbe × Umgebungslicht × Schatten + Lichtkegel der Leuchten.</summary>
@@ -363,11 +538,22 @@ public sealed class SoftwareRenderer
         public Vector3 Color;
     }
 
-    private void DrawTriangle(int a, int b, int c, bool oneSided)
+    /// <summary>Aufgesetztes Dreieck in Bildkoordinaten (Farben 0…255, Umlauf positiv).</summary>
+    private struct ScreenTriangle
     {
-        var ca = _clip[a];
-        var cb = _clip[b];
-        var cc = _clip[c];
+        public float X0, Y0, Z0, X1, Y1, Z1, X2, Y2, Z2;
+        public Vector3 C0, C1, C2;
+        public float Inv;
+        public int MinX, MaxX, MinY, MaxY;
+    }
+
+    private void SetupTriangle(TriangleChunk chunk, int a, int b, int c, bool oneSided, Span<ClipVertex> polyIn, Span<ClipVertex> polyOut)
+    {
+        var job = chunk.Job;
+        var clip = job.Clip;
+        var ca = clip[a];
+        var cb = clip[b];
+        var cc = clip[c];
 
         // Grobe Sichtprüfung (alle drei Punkte außerhalb derselben Seite).
         if ((ca.X > ca.W && cb.X > cb.W && cc.X > cc.W) || (ca.X < -ca.W && cb.X < -cb.W && cc.X < -cc.W)
@@ -376,21 +562,22 @@ public sealed class SoftwareRenderer
             return;
         }
 
-        var wa = _world[a];
-        var n = Vector3.Cross(_world[b] - wa, _world[c] - wa);
+        var world = job.World;
+        var wa = world[a];
+        var n = Vector3.Cross(world[b] - wa, world[c] - wa);
         var facing = Vector3.Dot(n, _camera - wa) >= 0;
         if (oneSided && !facing)
         {
             return;
         }
 
-        var colors = facing ? _front : _back;
+        var colors = facing ? job.Front : job.Back;
         var inA = ca.Z >= 0;
         var inB = cb.Z >= 0;
         var inC = cc.Z >= 0;
         if (inA && inB && inC)
         {
-            Raster(ca, colors[a], cb, colors[b], cc, colors[c]);
+            AddScreenTriangle(chunk, ca, colors[a], cb, colors[b], cc, colors[c]);
             return;
         }
 
@@ -400,25 +587,25 @@ public sealed class SoftwareRenderer
         }
 
         // An der Nahebene abschneiden (Sutherland-Hodgman, eine Ebene).
-        _polyIn[0] = new ClipVertex { Clip = ca, Color = colors[a] };
-        _polyIn[1] = new ClipVertex { Clip = cb, Color = colors[b] };
-        _polyIn[2] = new ClipVertex { Clip = cc, Color = colors[c] };
+        polyIn[0] = new ClipVertex { Clip = ca, Color = colors[a] };
+        polyIn[1] = new ClipVertex { Clip = cb, Color = colors[b] };
+        polyIn[2] = new ClipVertex { Clip = cc, Color = colors[c] };
         var outCount = 0;
         for (var i = 0; i < 3; i++)
         {
-            var cur = _polyIn[i];
-            var next = _polyIn[(i + 1) % 3];
+            var cur = polyIn[i];
+            var next = polyIn[(i + 1) % 3];
             var curIn = cur.Clip.Z >= 0;
             var nextIn = next.Clip.Z >= 0;
             if (curIn)
             {
-                _polyOut[outCount++] = cur;
+                polyOut[outCount++] = cur;
             }
 
             if (curIn != nextIn)
             {
                 var t = cur.Clip.Z / (cur.Clip.Z - next.Clip.Z);
-                _polyOut[outCount++] = new ClipVertex
+                polyOut[outCount++] = new ClipVertex
                 {
                     Clip = Vector4.Lerp(cur.Clip, next.Clip, t),
                     Color = Vector3.Lerp(cur.Color, next.Color, t),
@@ -428,11 +615,11 @@ public sealed class SoftwareRenderer
 
         for (var i = 1; i + 1 < outCount; i++)
         {
-            Raster(_polyOut[0].Clip, _polyOut[0].Color, _polyOut[i].Clip, _polyOut[i].Color, _polyOut[i + 1].Clip, _polyOut[i + 1].Color);
+            AddScreenTriangle(chunk, polyOut[0].Clip, polyOut[0].Color, polyOut[i].Clip, polyOut[i].Color, polyOut[i + 1].Clip, polyOut[i + 1].Color);
         }
     }
 
-    private void Raster(Vector4 c0, Vector3 col0, Vector4 c1, Vector3 col1, Vector4 c2, Vector3 col2)
+    private void AddScreenTriangle(TriangleChunk chunk, Vector4 c0, Vector3 col0, Vector4 c1, Vector3 col1, Vector4 c2, Vector3 col2)
     {
         if (c0.W <= 1e-6f || c1.W <= 1e-6f || c2.W <= 1e-6f)
         {
@@ -475,27 +662,99 @@ public sealed class SoftwareRenderer
             return;
         }
 
-        TrianglesDrawn++;
-        var inv = 1 / area;
+        ref var tri = ref chunk.Next();
+        tri.X0 = x0;
+        tri.Y0 = y0;
+        tri.Z0 = z0;
+        tri.X1 = x1;
+        tri.Y1 = y1;
+        tri.Z1 = z1;
+        tri.X2 = x2;
+        tri.Y2 = y2;
+        tri.Z2 = z2;
+        tri.C0 = Vector3.Clamp(col0, Vector3.Zero, Vector3.One) * 255;
+        tri.C1 = Vector3.Clamp(col1, Vector3.Zero, Vector3.One) * 255;
+        tri.C2 = Vector3.Clamp(col2, Vector3.Zero, Vector3.One) * 255;
+        tri.Inv = 1 / area;
+        tri.MinX = minX;
+        tri.MaxX = maxX;
+        tri.MinY = minY;
+        tri.MaxY = maxY;
+    }
+
+    private void RasterBand(int y0, int y1, CancellationToken cancel)
+    {
+        DrawBackgroundRows(y0, y1);
+        for (var j = 0; j < _chunkCount; j++)
+        {
+            if (cancel.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var chunk = _chunks[j];
+            var tris = chunk.Tris;
+            for (var t = 0; t < chunk.TriCount; t++)
+            {
+                ref readonly var tri = ref tris[t];
+                if (tri.MaxY < y0 || tri.MinY > y1)
+                {
+                    continue;
+                }
+
+                Raster(in tri, Math.Max(tri.MinY, y0), Math.Min(tri.MaxY, y1));
+            }
+        }
+    }
+
+    private void Raster(in ScreenTriangle tri, int fromY, int toY)
+    {
+        var w = Width;
+        var x0 = tri.X0;
+        var y0 = tri.Y0;
+        var x1 = tri.X1;
+        var y1 = tri.Y1;
+        var x2 = tri.X2;
+        var y2 = tri.Y2;
+        var z0 = tri.Z0;
+        var z1 = tri.Z1;
+        var z2 = tri.Z2;
+        var col0 = tri.C0;
+        var col1 = tri.C1;
+        var col2 = tri.C2;
+        var inv = tri.Inv;
+        var minX = tri.MinX;
+        var maxX = tri.MaxX;
         var dx0 = -(y2 - y1);
         var dx1 = -(y0 - y2);
         var dx2 = -(y1 - y0);
-        col0 = Vector3.Clamp(col0, Vector3.Zero, Vector3.One) * 255;
-        col1 = Vector3.Clamp(col1, Vector3.Zero, Vector3.One) * 255;
-        col2 = Vector3.Clamp(col2, Vector3.Zero, Vector3.One) * 255;
         var pixels = Pixels;
         var depth = _depth;
 
-        for (var y = minY; y <= maxY; y++)
+        for (var y = fromY; y <= toY; y++)
         {
             var py = y + 0.5f;
             var px = minX + 0.5f;
             var e0 = ((x2 - x1) * (py - y1)) - ((y2 - y1) * (px - x1));
             var e1 = ((x0 - x2) * (py - y2)) - ((y0 - y2) * (px - x2));
             var e2 = ((x1 - x0) * (py - y0)) - ((y1 - y0) * (px - x0));
+
+            // Spanne der Zeile direkt aus den Kantenfunktionen (großzügig gerundet), statt das
+            // ganze Rechteck abzulaufen.
+            var start = minX;
+            var end = maxX;
+            if (!Span(e0, dx0, minX, ref start, ref end) || !Span(e1, dx1, minX, ref start, ref end) || !Span(e2, dx2, minX, ref start, ref end))
+            {
+                continue;
+            }
+
+            var skip = start - minX;
+            e0 += dx0 * skip;
+            e1 += dx1 * skip;
+            e2 += dx2 * skip;
             var row = y * w;
             var inside = false;
-            for (var x = minX; x <= maxX; x++, e0 += dx0, e1 += dx1, e2 += dx2)
+            for (var x = start; x <= end; x++, e0 += dx0, e1 += dx1, e2 += dx2)
             {
                 if (e0 < 0 || e1 < 0 || e2 < 0)
                 {
@@ -527,10 +786,102 @@ public sealed class SoftwareRenderer
         }
     }
 
-    // ---------------- Glühen ----------------
-
-    private void DrawGlows()
+    /// <summary>Schränkt die Spalten ein, in denen <c>e + d·(x − minX) ≥ 0</c> gelten kann.</summary>
+    private static bool Span(float e, float d, int minX, ref int start, ref int end)
     {
+        if (d > 0)
+        {
+            if (e < 0)
+            {
+                start = Math.Max(start, minX + (int)(-e / d) - 1);
+            }
+        }
+        else if (d < 0)
+        {
+            if (e < 0)
+            {
+                return false;
+            }
+
+            end = Math.Min(end, minX + (int)(e / -d) + 1);
+        }
+        else if (e < 0)
+        {
+            return false;
+        }
+
+        return start <= end;
+    }
+
+    /// <summary>Arbeitsspeicher eines Bauteils (wird über Bilder hinweg wiederverwendet).</summary>
+    private sealed class PartJob
+    {
+        public MeshPart Part = null!;
+        public EnvMotion Motion;
+        public float Period;
+        public Vector3 Pivot;
+        public Vector3 Axis;
+        public Matrix4x4 Transform;
+        public Vector3 Translate;
+        public bool Spinning;
+        public float LampLevel;
+        public Vector4[] Clip = [];
+        public Vector3[] World = [];
+        public Vector3[] Front = [];
+        public Vector3[] Back = [];
+
+        public void Ensure(int vertices)
+        {
+            if (Clip.Length < vertices)
+            {
+                Clip = new Vector4[vertices];
+                World = new Vector3[vertices];
+                Front = new Vector3[vertices];
+                Back = new Vector3[vertices];
+            }
+        }
+    }
+
+    /// <summary>Bis zu <see cref="ChunkTriangles"/> Dreiecke eines Bauteils, fertig aufgesetzt.</summary>
+    private sealed class TriangleChunk
+    {
+        public PartJob Job = null!;
+        public int From;
+        public int To;
+        public ScreenTriangle[] Tris = [];
+        public int TriCount;
+
+        public void Reset(PartJob job, int from, int to)
+        {
+            Job = job;
+            From = from;
+            To = to;
+            TriCount = 0;
+
+            // Nahebene kann aus einem Dreieck zwei machen.
+            var needed = to - from + 8;
+            if (Tris.Length < needed)
+            {
+                Tris = new ScreenTriangle[needed + (needed / 4)];
+            }
+        }
+
+        public ref ScreenTriangle Next()
+        {
+            if (TriCount == Tris.Length)
+            {
+                Array.Resize(ref Tris, Tris.Length * 2);
+            }
+
+            return ref Tris[TriCount++];
+        }
+    }
+
+    private readonly record struct GlowSplat(float X, float Y, float Radius, Vector3 Color);
+
+    private void CollectGlows()
+    {
+        _splats.Clear();
         var lights = _frame.Lights;
         foreach (var lamp in _frame.Car.Lamps)
         {
@@ -588,8 +939,7 @@ public sealed class SoftwareRenderer
                 continue;
             }
 
-            var color = LampGlowColor(lamp.Kind) * (strength * visible * level);
-            Splat(sx, sy, radius, color);
+            _splats.Add(new GlowSplat(sx, sy, radius, LampGlowColor(lamp.Kind) * (strength * visible * level)));
         }
     }
 
@@ -605,13 +955,16 @@ public sealed class SoftwareRenderer
         _ => new Vector3(1, 1, 1),
     };
 
-    private void Splat(float sx, float sy, float radius, Vector3 color)
+    private void Splat(GlowSplat splat, int bandY0, int bandY1)
     {
+        var (sx, sy, radius, color) = splat;
         var minX = Math.Max(0, (int)(sx - radius));
         var maxX = Math.Min(Width - 1, (int)(sx + radius));
-        var minY = Math.Max(0, (int)(sy - radius));
-        var maxY = Math.Min(Height - 1, (int)(sy + radius));
+        var minY = Math.Max(bandY0, (int)(sy - radius));
+        var maxY = Math.Min(bandY1, (int)(sy + radius));
         var inv = 1 / radius;
+        var white = MathF.Min(color.Length(), 1) * 255;
+        var pixels = Pixels;
         for (var y = minY; y <= maxY; y++)
         {
             var dy = (y + 0.5f - sy) * inv;
@@ -626,14 +979,14 @@ public sealed class SoftwareRenderer
 
                 var d = MathF.Sqrt(d2);
                 var falloff = MathF.Pow(1 - d, 2.4f);
-                var core = d < 0.16f ? (1 - (d / 0.16f)) * 0.9f : 0;
-                var add = (color * falloff * 255) + (new Vector3(255, 255, 255) * core * MathF.Min(color.Length(), 1));
+                var core = d < 0.16f ? (1 - (d / 0.16f)) * 0.9f * white : 0;
+                var add = (color * (falloff * 255)) + new Vector3(core);
                 var index = (y * Width) + x;
-                var p = Pixels[index];
+                var p = pixels[index];
                 var r = Math.Min(255, ((p >> 16) & 0xFF) + (int)add.X);
                 var g = Math.Min(255, ((p >> 8) & 0xFF) + (int)add.Y);
                 var b = Math.Min(255, (p & 0xFF) + (int)add.Z);
-                Pixels[index] = unchecked((int)0xFF000000) | (r << 16) | (g << 8) | b;
+                pixels[index] = unchecked((int)0xFF000000) | (r << 16) | (g << 8) | b;
             }
         }
     }

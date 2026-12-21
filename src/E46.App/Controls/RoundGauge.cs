@@ -11,6 +11,8 @@ namespace E46.App.Controls;
 /// Schiene darunter ist ein dunkler Ton desselben Blaus; Warn- und Grenzbereiche sind als dünner
 /// Außenring markiert. Ein optionaler Sollwert erscheint als Dreieck am Rand. Zustände stehen
 /// zusätzlich als Text unter dem Wert (nie nur Farbe).
+/// Der Zeiger läuft dem Messwert im Bildschirmtakt weich nach; Zahl und Zustand zeigen immer den
+/// echten Wert.
 /// </summary>
 public sealed class RoundGauge : Control
 {
@@ -51,17 +53,28 @@ public sealed class RoundGauge : Control
     private const double SweepAngle = 270;
 
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-    private static readonly IBrush Track = new ImmutableSolidColorBrush(Color.Parse("#1D3550"));
-    private static readonly IBrush Accent = new ImmutableSolidColorBrush(Color.Parse("#4C9AFF"));
-    private static readonly IBrush Warn = new ImmutableSolidColorBrush(Color.Parse("#F5A524"));
-    private static readonly IBrush Danger = new ImmutableSolidColorBrush(Color.Parse("#E5484D"));
-    private static readonly IBrush Ink = new ImmutableSolidColorBrush(Color.Parse("#E7E9EC"));
-    private static readonly IBrush Muted = new ImmutableSolidColorBrush(Color.Parse("#98A1AD"));
-    private static readonly IBrush TickInk = new ImmutableSolidColorBrush(Color.Parse("#4A515C"));
-    private static readonly IBrush Needle = new ImmutableSolidColorBrush(Color.Parse("#F2F4F7"));
-    private static readonly IBrush Hub = new ImmutableSolidColorBrush(Color.Parse("#2A2F38"));
+    private static readonly IImmutableBrush Track = new ImmutableSolidColorBrush(Color.Parse("#1D3550"));
+    private static readonly IImmutableBrush Accent = new ImmutableSolidColorBrush(Color.Parse("#4C9AFF"));
+    private static readonly IImmutableBrush Warn = new ImmutableSolidColorBrush(Color.Parse("#F5A524"));
+    private static readonly IImmutableBrush Danger = new ImmutableSolidColorBrush(Color.Parse("#E5484D"));
+    private static readonly IImmutableBrush Ink = new ImmutableSolidColorBrush(Color.Parse("#E7E9EC"));
+    private static readonly IImmutableBrush Muted = new ImmutableSolidColorBrush(Color.Parse("#98A1AD"));
+    private static readonly IImmutableBrush TickInk = new ImmutableSolidColorBrush(Color.Parse("#4A515C"));
+    private static readonly IImmutableBrush Needle = new ImmutableSolidColorBrush(Color.Parse("#F2F4F7"));
+    private static readonly IImmutableBrush Hub = new ImmutableSolidColorBrush(Color.Parse("#2A2F38"));
+    private static readonly IPen MinorTickPen = new ImmutablePen(TickInk, 1);
+    private static readonly IPen MajorTickPen = new ImmutablePen(Muted, 1.2);
+    private static readonly IPen HubPen = new ImmutablePen(TickInk, 1);
     private static readonly Typeface Face = new(FontFamily.Default);
     private static readonly Typeface FaceBold = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
+
+    private readonly NeedleAnimator _needle;
+    private readonly StaticLayer _staticLayer = new();
+
+    public RoundGauge()
+    {
+        _needle = new NeedleAnimator(this, 1, 0.11);
+    }
 
     static RoundGauge()
     {
@@ -143,6 +156,26 @@ public sealed class RoundGauge : Control
         : (warnFrom is { } w && value >= w) || (lowWarnBelow is { } l && value < l) ? GaugeState.Warn
         : GaugeState.Normal;
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ValueProperty || change.Property == MessageProperty)
+        {
+            var hadValue = change.Property == ValueProperty
+                ? change.OldValue is double old && !double.IsNaN(old)
+                : Value is { } && Message is null;
+            var value = Value ?? Minimum;
+            _needle.SetEpsilon(0, Math.Max(Maximum - Minimum, 1e-6) * 0.0004);
+
+            // Erster Wert (oder nach einem Hinweis): direkt hinspringen statt vom Anschlag zu laufen.
+            _needle.SetTarget(0, double.IsNaN(value) ? Minimum : value, snap: !hadValue || Message is not null);
+        }
+        else if (change.Property == MinimumProperty || change.Property == MaximumProperty)
+        {
+            _needle.SetTarget(0, Value ?? Minimum, snap: true);
+        }
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         var side = Math.Min(
@@ -166,21 +199,21 @@ public sealed class RoundGauge : Control
         var min = Minimum;
         var max = Maximum > Minimum ? Maximum : Minimum + 1;
 
-        // Grenzbereiche als dünner Außenring
-        DrawZone(context, center, radius - 1.5, min, max, LowWarnBelow is { } low ? (min, low) : null, Warn);
-        DrawZone(context, center, radius - 1.5, min, max, WarnFrom is { } wf ? (wf, DangerFrom ?? max) : null, Warn);
-        DrawZone(context, center, radius - 1.5, min, max, DangerFrom is { } df ? (df, max) : null, Danger);
-
-        // Schiene + Skalenstriche
-        DrawArc(context, center, arcRadius, StartAngle, SweepAngle, new Pen(Track, thickness, lineCap: PenLineCap.Round));
-        DrawTicks(context, center, arcRadius - (thickness / 2) - 4, min, max, size);
+        // Zifferblatt (Grenzbereiche, Schiene, Skala, Titel) als zwischengespeichertes Bild.
+        _staticLayer.Draw(
+            context,
+            this,
+            Bounds.Size,
+            (min, max, LowWarnBelow, WarnFrom, DangerFrom, Title),
+            layer => DrawDial(layer, center, radius, thickness, arcRadius, min, max, size));
 
         var hasValue = Message is null && Value is { } && !double.IsNaN(Value.Value);
         var value = hasValue ? Value!.Value : min;
+        var shown = hasValue ? _needle[0] : min;
         var state = hasValue ? StateOf(value, WarnFrom, DangerFrom, LowWarnBelow) : GaugeState.Normal;
         if (hasValue)
         {
-            var fraction = Math.Clamp((value - min) / (max - min), 0, 1);
+            var fraction = Math.Clamp((shown - min) / (max - min), 0, 1);
             if (fraction > 0.002)
             {
                 var fill = state switch
@@ -215,22 +248,15 @@ public sealed class RoundGauge : Control
         // Zeiger
         if (hasValue)
         {
-            var angle = AngleOf(value, min, max);
+            var angle = AngleOf(shown, min, max);
             var needleEnd = Polar(center, arcRadius - (thickness / 2) - 2, angle);
             var needleBack = Polar(center, size * 0.06, angle + 180);
             context.DrawLine(new Pen(Needle, Math.Max(2, size * 0.012), lineCap: PenLineCap.Round), needleBack, needleEnd);
         }
 
-        context.DrawEllipse(Hub, new Pen(TickInk, 1), center, size * 0.045, size * 0.045);
+        context.DrawEllipse(Hub, HubPen, center, size * 0.045, size * 0.045);
 
         // Texte
-        // Titel nur, wenn er nicht außerhalb (z. B. als Kartenkopf) steht: oberhalb der Nabe,
-        // innerhalb der Skalenbeschriftung.
-        if (!string.IsNullOrEmpty(Title))
-        {
-            DrawCentered(context, Title, size * 0.055, Muted, Face, new Point(center.X, center.Y - (size * 0.16)));
-        }
-
         if (hasValue)
         {
             DrawCentered(context, Format(value, Decimals), size * 0.13, Ink, FaceBold, new Point(center.X, center.Y + (size * 0.19)));
@@ -260,6 +286,25 @@ public sealed class RoundGauge : Control
         }
     }
 
+    private void DrawDial(DrawingContext context, Point center, double radius, double thickness, double arcRadius, double min, double max, double size)
+    {
+        // Grenzbereiche als dünner Außenring
+        DrawZone(context, center, radius - 1.5, min, max, LowWarnBelow is { } low ? (min, low) : null, Warn);
+        DrawZone(context, center, radius - 1.5, min, max, WarnFrom is { } wf ? (wf, DangerFrom ?? max) : null, Warn);
+        DrawZone(context, center, radius - 1.5, min, max, DangerFrom is { } df ? (df, max) : null, Danger);
+
+        // Schiene + Skalenstriche
+        DrawArc(context, center, arcRadius, StartAngle, SweepAngle, new Pen(Track, thickness, lineCap: PenLineCap.Round));
+        DrawTicks(context, center, arcRadius - (thickness / 2) - 4, min, max, size);
+
+        // Titel nur, wenn er nicht außerhalb (z. B. als Kartenkopf) steht: oberhalb der Nabe,
+        // innerhalb der Skalenbeschriftung.
+        if (!string.IsNullOrEmpty(Title))
+        {
+            DrawCentered(context, Title, size * 0.055, Muted, Face, new Point(center.X, center.Y - (size * 0.16)));
+        }
+    }
+
     private static string Format(double value, int decimals) =>
         value.ToString("N" + decimals.ToString(CultureInfo.InvariantCulture), German);
 
@@ -272,7 +317,7 @@ public sealed class RoundGauge : Control
         return new Point(center.X + (radius * Math.Cos(rad)), center.Y + (radius * Math.Sin(rad)));
     }
 
-    private static void DrawArc(DrawingContext context, Point center, double radius, double start, double sweep, Pen pen)
+    private static void DrawArc(DrawingContext context, Point center, double radius, double start, double sweep, IPen pen)
     {
         if (sweep <= 0.01)
         {
@@ -308,8 +353,8 @@ public sealed class RoundGauge : Control
     {
         var step = NiceStep((max - min) / 5);
         var minor = step / 5;
-        var pen = new Pen(TickInk, 1);
-        var majorPen = new Pen(Muted, 1.2);
+        var pen = MinorTickPen;
+        var majorPen = MajorTickPen;
         var first = Math.Ceiling(min / minor) * minor;
         for (var v = first; v <= max + (minor / 2); v += minor)
         {
@@ -323,7 +368,7 @@ public sealed class RoundGauge : Control
             if (isMajor && !nearEnd)
             {
                 var label = Polar(center, radius - 17 - (size * 0.02), angle);
-                DrawCentered(context, FormatTick(v, step), size * 0.048, Muted, Face, label, verticalCenter: true);
+                DrawCentered(context, FormatTick(v, step), size * 0.048, Muted, Face, label);
             }
         }
     }
@@ -357,17 +402,8 @@ public sealed class RoundGauge : Control
         return nice * exp;
     }
 
-    private static void DrawCentered(DrawingContext context, string text, double fontSize, IBrush brush, Typeface face, Point anchor, bool verticalCenter = false)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return;
-        }
-
-        var formatted = new FormattedText(text, German, FlowDirection.LeftToRight, face, Math.Max(8, fontSize), brush);
-        var y = verticalCenter ? anchor.Y - (formatted.Height / 2) : anchor.Y - (formatted.Height / 2);
-        context.DrawText(formatted, new Point(anchor.X - (formatted.Width / 2), y));
-    }
+    private static void DrawCentered(DrawingContext context, string text, double fontSize, IBrush brush, Typeface face, Point anchor) =>
+        GaugeText.DrawCentered(context, text, Math.Max(8, fontSize), brush, face, anchor);
 }
 
 public enum GaugeState

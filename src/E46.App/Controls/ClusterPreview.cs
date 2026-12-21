@@ -11,12 +11,22 @@ namespace E46.App.Controls;
 /// Kombiinstrument im Stil des E46 (Diesel): links klein die Tankanzeige, großer Tacho bis 240 km/h,
 /// großer Drehzahlmesser 0–6000 1/min mit variablem Vorwarnfeld ab 4500 (kalt früher) und rotem Bereich
 /// ab 4750, unten im Drehzahlmesser die Verbrauchsanzeige (l/100 km), rechts klein die Kühlmitteltemperatur.
-/// Orange Beleuchtung bei eingeschalteter Zündung.
+/// Orange Beleuchtung bei eingeschalteter Zündung. Skalen und Farben kommen aus <see cref="Style"/>
+/// (je Fahrzeugprofil); die Zeiger laufen den Werten im Bildschirmtakt weich nach.
 /// </summary>
 public sealed class ClusterPreview : Control
 {
     public static readonly StyledProperty<BodySnapshot?> SnapshotProperty =
         AvaloniaProperty.Register<ClusterPreview, BodySnapshot?>(nameof(Snapshot));
+
+    public static readonly StyledProperty<ClusterStyle> StyleProperty =
+        AvaloniaProperty.Register<ClusterPreview, ClusterStyle>(nameof(Style), ClusterStyle.E46Diesel);
+
+    private const int SpeedChannel = 0;
+    private const int RpmChannel = 1;
+    private const int EcoChannel = 2;
+    private const int FuelChannel = 3;
+    private const int CoolantChannel = 4;
 
     public const double TachMaxRpm = 6000;
     public const double TachWarnRpm = 4500;
@@ -32,14 +42,17 @@ public sealed class ClusterPreview : Control
     private static readonly Point CoolantCenter = new(720, 205);
     private const double BigRadius = 126;
     private const double SmallRadius = 54;
+    private const double SmallStart = 200;
+    private const double SmallSweep = 140;
+    private const double EcoRadius = 40;
+    private const double EcoStart = 228;
+    private const double EcoSweep = 92;
+    private static readonly Point EcoCenter = new(TachCenter.X + 6, TachCenter.Y + 92);
+    private static readonly Rect LcdRect = new(SpeedCenter.X - 54, SpeedCenter.Y + 62, 108, 30);
+    private static readonly IPen LcdPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#2A1A0C")), 1);
 
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-    private static readonly Color Orange = Color.Parse("#FF8C2A");
-    private static readonly IImmutableBrush Lit = new ImmutableSolidColorBrush(Orange);
-    private static readonly IImmutableBrush LitSoft = new ImmutableSolidColorBrush(Color.Parse("#B8682A"));
     private static readonly IImmutableBrush Unlit = new ImmutableSolidColorBrush(Color.Parse("#4A3A2C"));
-    private static readonly IImmutableBrush NeedleBrush = new ImmutableSolidColorBrush(Color.Parse("#FF4A10"));
-    private static readonly IImmutableBrush NeedleGlow = new ImmutableSolidColorBrush(Color.Parse("#55FF4A10"));
     private static readonly IImmutableBrush RedZone = new ImmutableSolidColorBrush(Color.Parse("#E5302A"));
     private static readonly IImmutableBrush RedDim = new ImmutableSolidColorBrush(Color.Parse("#5A1E1C"));
     private static readonly IImmutableBrush Housing = new ImmutableLinearGradientBrush(
@@ -63,9 +76,22 @@ public sealed class ClusterPreview : Control
     private static readonly Typeface Font = new(FontFamily.Default);
     private static readonly Typeface FontBold = new(FontFamily.Default, FontStyle.Normal, FontWeight.Bold);
 
+    private readonly NeedleAnimator _needles;
+    private readonly StaticLayer _staticLayer = new();
+
     static ClusterPreview()
     {
-        AffectsRender<ClusterPreview>(SnapshotProperty);
+        AffectsRender<ClusterPreview>(SnapshotProperty, StyleProperty);
+    }
+
+    public ClusterPreview()
+    {
+        _needles = new NeedleAnimator(this, 5, 0.085);
+        _needles.SetEpsilon(SpeedChannel, 0.05);
+        _needles.SetEpsilon(RpmChannel, 0.002);
+        _needles.SetEpsilon(EcoChannel, 0.02);
+        _needles.SetEpsilon(FuelChannel, 0.0005);
+        _needles.SetEpsilon(CoolantChannel, 0.0005);
     }
 
     public BodySnapshot? Snapshot
@@ -74,9 +100,40 @@ public sealed class ClusterPreview : Control
         set => SetValue(SnapshotProperty, value);
     }
 
+    /// <summary>Skalen und Beleuchtung des Fahrzeugs.</summary>
+    public ClusterStyle Style
+    {
+        get => GetValue(StyleProperty);
+        set => SetValue(StyleProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == SnapshotProperty || change.Property == StyleProperty)
+        {
+            var s = Snapshot ?? new BodySnapshot();
+            var style = Style;
+            var lit = s.Ignition;
+            var snap = change.Property == StyleProperty || change.OldValue is null;
+            _needles.SetTarget(SpeedChannel, lit ? Math.Clamp(s.SpeedKmh, 0, style.SpeedMax) : 0, snap);
+            _needles.SetTarget(RpmChannel, lit ? Math.Clamp(s.Rpm / 1000, 0, style.TachMaxRpm / 1000) : 0, snap);
+            _needles.SetTarget(EcoChannel, lit ? ConsumptionReading(s) : 0, snap);
+            _needles.SetTarget(FuelChannel, lit ? Math.Clamp(s.FuelLiters / style.FuelCapacityLiters, 0, 1) : 0, snap);
+            _needles.SetTarget(CoolantChannel, lit ? Math.Clamp((s.CoolantC - 50) / 80, 0, 1) : 0, snap);
+        }
+    }
+
     /// <summary>Beginn des Vorwarnfelds: bei kaltem Motor früher (variables Vorwarnfeld).</summary>
-    public static double WarnStartRpm(double coolantC) =>
-        coolantC >= 70 ? TachWarnRpm : coolantC <= 30 ? 3000 : 3000 + ((TachWarnRpm - 3000) * (coolantC - 30) / 40);
+    public static double WarnStartRpm(double coolantC) => WarnStartRpm(ClusterStyle.E46Diesel, coolantC);
+
+    /// <summary>Beginn des Vorwarnfelds für ein Kombi.</summary>
+    public static double WarnStartRpm(ClusterStyle style, double coolantC)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        var cold = style.TachWarnRpm - 1500;
+        return coolantC >= 70 ? style.TachWarnRpm : coolantC <= 30 ? cold : cold + ((style.TachWarnRpm - cold) * (coolantC - 30) / 40);
+    }
 
     /// <summary>Stellung der Verbrauchsnadel (l/100 km, 0–30): steht das Auto mit laufendem Motor, am Anschlag.</summary>
     public static double ConsumptionReading(BodySnapshot s)
@@ -100,63 +157,33 @@ public sealed class ClusterPreview : Control
     {
         var scale = Math.Min(Bounds.Width / DesignWidth, Bounds.Height / DesignHeight);
         var offsetX = (Bounds.Width - (DesignWidth * scale)) / 2;
-        using var transform = context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offsetX, 0));
+        var placement = Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offsetX, 0);
         var s = Snapshot ?? new BodySnapshot();
+        var style = Style;
         var lit = s.Ignition;
-        var ink = lit ? Lit : Unlit;
+        var palette = Palette.For(style);
 
-        context.DrawGeometry(Housing, HousingPen, new RectangleGeometry(new Rect(4, 6, 792, 298), 70, 70));
+        // Vorwarnfeld in Segmentschritten: Das Zifferblatt wird beim Warmlaufen nur selten neu gezeichnet.
+        var warnStart = Math.Round(WarnStartRpm(style, s.CoolantC) / 125) * 0.125;
+        _staticLayer.Draw(context, this, Bounds.Size, (style, lit, warnStart), layer =>
+        {
+            using var t = layer.PushTransform(placement);
+            DrawDials(layer, style, palette, lit, warnStart);
+        });
 
-        // ---- Tank (klein, links) ----
-        DrawSmallDial(context, FuelCenter, lit, Math.Clamp(s.FuelLiters / 63, 0, 1), redBelow: 0.13, redAbove: null, ["0", "1/2", "1/1"], "TANK");
-
-        // ---- Tacho 0–240 km/h ----
-        DrawFace(context, SpeedCenter, BigRadius);
-        DrawScale(context, SpeedCenter, BigRadius, 0, SpeedMax, 10, 20, v => v.ToString("0", German), ink, null, null, null);
-        DrawCentered(context, "km/h", 12, ink, Font, new Point(SpeedCenter.X, SpeedCenter.Y + 40));
-        var lcd = new Rect(SpeedCenter.X - 54, SpeedCenter.Y + 62, 108, 30);
-        context.DrawGeometry(LcdBg, new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#2A1A0C")), 1), new RectangleGeometry(lcd, 4, 4));
+        using var transform = context.PushTransform(placement);
+        var lcd = LcdRect;
         if (lit)
         {
             var text = s.ClusterText ?? string.Create(German, $"{s.OdometerKm:N0} km");
-            DrawCentered(context, text, s.ClusterText is null ? 13 : 16, Lit, FontBold, lcd.Center);
+            DrawCentered(context, text, s.ClusterText is null ? 13 : 16, palette.Lit, FontBold, lcd.Center);
         }
 
-        DrawNeedle(context, SpeedCenter, BigRadius - 10, Angle(lit ? s.SpeedKmh : 0, 0, SpeedMax), lit, 3.2);
-
-        // ---- Drehzahlmesser 0–6 ×1000, Vorwarnfeld und roter Bereich ----
-        DrawFace(context, TachCenter, BigRadius);
-        var warnStart = WarnStartRpm(s.CoolantC) / 1000;
-        DrawScale(context, TachCenter, BigRadius, 0, TachMaxRpm / 1000, 0.5, 1, v => v.ToString("0", German), ink,
-            TachRedRpm / 1000, warnStart, lit);
-        DrawCentered(context, "1/min ×1000", 11, ink, Font, new Point(TachCenter.X, TachCenter.Y - 44));
-
-        // Verbrauchsanzeige unten im Drehzahlmesser.
-        var ecoCenter = new Point(TachCenter.X + 6, TachCenter.Y + 92);
-        const double ecoRadius = 40;
-        const double ecoStart = 228;
-        const double ecoSweep = 92;
-        var arcPen = new ImmutablePen(ink, 1.5);
-        for (var v = 0; v <= 30; v += 5)
-        {
-            var a = ecoStart + (ecoSweep * v / 30.0);
-            var major = v % 10 == 0;
-            context.DrawLine(new ImmutablePen(ink, major ? 2 : 1), Polar(ecoCenter, ecoRadius, a), Polar(ecoCenter, ecoRadius - (major ? 9 : 5), a));
-            if (major)
-            {
-                DrawCentered(context, v.ToString(German), 9, ink, Font, Polar(ecoCenter, ecoRadius + 8, a));
-            }
-        }
-
-        context.DrawGeometry(null, arcPen, Arc(ecoCenter, ecoRadius, ecoStart, ecoSweep));
-        DrawCentered(context, "l/100 km", 8, ink, Font, new Point(ecoCenter.X, ecoCenter.Y - 14));
-        var consumption = lit ? ConsumptionReading(s) : 0;
-        DrawNeedle(context, ecoCenter, ecoRadius - 4, ecoStart + (ecoSweep * consumption / 30), lit, 2, hub: 4);
-
-        DrawNeedle(context, TachCenter, BigRadius - 10, Angle(lit ? s.Rpm / 1000 : 0, 0, TachMaxRpm / 1000), lit, 3.2);
-
-        // ---- Kühlmittel (klein, rechts) ----
-        DrawSmallDial(context, CoolantCenter, lit, Math.Clamp((s.CoolantC - 50) / 80, 0, 1), redBelow: null, redAbove: 0.875, ["50", "90", "130"], "°C");
+        DrawNeedle(context, FuelCenter, SmallRadius - 8, SmallStart + (SmallSweep * _needles[FuelChannel]), lit, 2.4, palette, hub: 6);
+        DrawNeedle(context, SpeedCenter, BigRadius - 10, Angle(_needles[SpeedChannel], 0, style.SpeedMax), lit, 3.2, palette);
+        DrawNeedle(context, EcoCenter, EcoRadius - 4, EcoStart + (EcoSweep * _needles[EcoChannel] / 30), lit, 2, palette, hub: 4);
+        DrawNeedle(context, TachCenter, BigRadius - 10, Angle(_needles[RpmChannel], 0, style.TachMaxRpm / 1000), lit, 3.2, palette);
+        DrawNeedle(context, CoolantCenter, SmallRadius - 8, SmallStart + (SmallSweep * _needles[CoolantChannel]), lit, 2.4, palette, hub: 6);
 
         // ---- Blinkerpfeile oben in der Mitte ----
         DrawArrow(context, new Point(382, 34), -1, lit && s.IndicatorLeft);
@@ -171,7 +198,52 @@ public sealed class ClusterPreview : Control
         // Außentemperatur.
         if (lit)
         {
-            DrawCentered(context, string.Create(German, $"{s.OutsideC:0} °C"), 11, LitSoft, FontBold, new Point(400, 292));
+            DrawCentered(context, string.Create(German, $"{s.OutsideC:0} °C"), 11, palette.LitSoft, FontBold, new Point(400, 292));
+        }
+    }
+
+    /// <summary>Unveränderliche Teile: Gehäuse, Zifferblätter, Skalen, Beschriftung.</summary>
+    private static void DrawDials(DrawingContext context, ClusterStyle style, Palette palette, bool lit, double warnStart)
+    {
+        var ink = lit ? palette.Lit : Unlit;
+        context.DrawGeometry(Housing, HousingPen, new RectangleGeometry(new Rect(4, 6, 792, 298), 70, 70));
+
+        // ---- Tank (klein, links) ----
+        DrawSmallDial(context, FuelCenter, lit, palette, redBelow: 0.13, redAbove: null, ["0", "1/2", "1/1"], "TANK");
+
+        // ---- Tacho ----
+        DrawFace(context, SpeedCenter, BigRadius);
+        DrawScale(context, SpeedCenter, BigRadius, 0, style.SpeedMax, style.SpeedMinor, style.SpeedLabelStep, v => v.ToString("0", German), ink, null, null, null, palette, style);
+        DrawCentered(context, "km/h", 12, ink, Font, new Point(SpeedCenter.X, SpeedCenter.Y + 40));
+        context.DrawGeometry(LcdBg, LcdPen, new RectangleGeometry(LcdRect, 4, 4));
+
+        // ---- Drehzahlmesser ×1000, Vorwarnfeld und roter Bereich ----
+        DrawFace(context, TachCenter, BigRadius);
+        DrawScale(context, TachCenter, BigRadius, 0, style.TachMaxRpm / 1000, 0.5, 1, v => v.ToString("0", German), ink,
+            style.TachRedRpm / 1000, warnStart, lit, palette, style);
+        DrawCentered(context, "1/min ×1000", 11, ink, Font, new Point(TachCenter.X, TachCenter.Y - 44));
+
+        // Verbrauchsanzeige unten im Drehzahlmesser.
+        for (var v = 0; v <= 30; v += 5)
+        {
+            var a = EcoStart + (EcoSweep * v / 30.0);
+            var major = v % 10 == 0;
+            context.DrawLine(new ImmutablePen(ink, major ? 2 : 1), Polar(EcoCenter, EcoRadius, a), Polar(EcoCenter, EcoRadius - (major ? 9 : 5), a));
+            if (major)
+            {
+                DrawCentered(context, v.ToString(German), 9, ink, Font, Polar(EcoCenter, EcoRadius + 8, a));
+            }
+        }
+
+        context.DrawGeometry(null, new ImmutablePen(ink, 1.5), Arc(EcoCenter, EcoRadius, EcoStart, EcoSweep));
+        DrawCentered(context, "l/100 km", 8, ink, Font, new Point(EcoCenter.X, EcoCenter.Y - 14));
+
+        // ---- Kühlmittel (klein, rechts) ----
+        DrawSmallDial(context, CoolantCenter, lit, palette, redBelow: null, redAbove: 0.875, ["50", "90", "130"], "°C");
+
+        if (style.Caption is { Length: > 0 } caption)
+        {
+            DrawCentered(context, caption, 9, LampText, Font, new Point(400, 16));
         }
     }
 
@@ -208,7 +280,9 @@ public sealed class ClusterPreview : Control
         IImmutableBrush ink,
         double? redFrom,
         double? warnFrom,
-        bool? lit)
+        bool? lit,
+        Palette palette,
+        ClusterStyle style)
     {
         // Roter Bereich als Band, Vorwarnfeld als gestrichelte Segmente (wie die LED-Felder im E46).
         if (redFrom is { } red)
@@ -227,7 +301,7 @@ public sealed class ClusterPreview : Control
                 var v1 = Math.Min(v0 + 0.08, redStart);
                 var a0 = Angle(v0, min, max);
                 var a1 = Angle(v1, min, max);
-                var brush = lit == true ? (v0 < TachWarnRpm / 1000 ? Amber : Lit) : Unlit;
+                var brush = lit == true ? (v0 < style.TachWarnRpm / 1000 ? Amber : palette.Lit) : Unlit;
                 context.DrawGeometry(null, new ImmutablePen(brush, 7), Arc(center, radius - 9, a0, a1 - a0));
             }
         }
@@ -241,19 +315,20 @@ public sealed class ClusterPreview : Control
             context.DrawLine(new ImmutablePen(brush, isLabel ? 3 : 1.5), Polar(center, radius - 5, a), Polar(center, radius - (isLabel ? 20 : 13), a));
             if (isLabel)
             {
-                DrawCentered(context, label(v), isLabel && max <= 10 ? 19 : 15, brush, FontBold, Polar(center, radius - 36, a));
+                var fontSize = max <= 10 ? 19 : max / labelStep > 13 ? 13 : 15;
+                DrawCentered(context, label(v), fontSize, brush, FontBold, Polar(center, radius - 36, a));
             }
         }
     }
 
-    private static void DrawNeedle(DrawingContext context, Point center, double length, double angle, bool lit, double width, double hub = 9)
+    private static void DrawNeedle(DrawingContext context, Point center, double length, double angle, bool lit, double width, Palette palette, double hub = 9)
     {
         if (lit)
         {
-            context.DrawLine(new ImmutablePen(NeedleGlow, width + 5, lineCap: PenLineCap.Round), Polar(center, -12, angle), Polar(center, length, angle));
+            context.DrawLine(new ImmutablePen(palette.NeedleGlow, width + 5, lineCap: PenLineCap.Round), Polar(center, -12, angle), Polar(center, length, angle));
         }
 
-        context.DrawLine(new ImmutablePen(lit ? NeedleBrush : Unlit, width, lineCap: PenLineCap.Round), Polar(center, -12, angle), Polar(center, length, angle));
+        context.DrawLine(new ImmutablePen(lit ? palette.Needle : Unlit, width, lineCap: PenLineCap.Round), Polar(center, -12, angle), Polar(center, length, angle));
         context.DrawEllipse(Dark, new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#30343B")), 1.5), center, hub, hub);
     }
 
@@ -261,16 +336,16 @@ public sealed class ClusterPreview : Control
         DrawingContext context,
         Point center,
         bool lit,
-        double fraction,
+        Palette palette,
         double? redBelow,
         double? redAbove,
         string[] labels,
         string caption)
     {
-        const double start = 200;
-        const double sweep = 140;
+        const double start = SmallStart;
+        const double sweep = SmallSweep;
         DrawFace(context, center, SmallRadius);
-        var ink = lit ? Lit : Unlit;
+        var ink = lit ? palette.Lit : Unlit;
         if (redBelow is { } below)
         {
             context.DrawGeometry(null, new ImmutablePen(lit ? RedZone : RedDim, 5), Arc(center, SmallRadius - 8, start, sweep * below));
@@ -295,7 +370,6 @@ public sealed class ClusterPreview : Control
         }
 
         DrawCentered(context, caption, 10, ink, FontBold, new Point(center.X, center.Y + 16));
-        DrawNeedle(context, center, SmallRadius - 8, start + (sweep * (lit ? fraction : 0)), lit, 2.4, hub: 6);
     }
 
     private static void DrawArrow(DrawingContext context, Point tip, int direction, bool on)
@@ -322,9 +396,52 @@ public sealed class ClusterPreview : Control
         DrawCentered(context, label, 9, on ? Dark : LampText, FontBold, rect.Center);
     }
 
-    private static void DrawCentered(DrawingContext context, string text, double size, IImmutableBrush brush, Typeface face, Point center)
+    private static void DrawCentered(DrawingContext context, string text, double size, IImmutableBrush brush, Typeface face, Point center) =>
+        GaugeText.DrawCentered(context, text, size, brush, face, center);
+
+    /// <summary>Beleuchtungsfarben eines Kombis (einmal je Stil angelegt).</summary>
+    private sealed record Palette(IImmutableBrush Lit, IImmutableBrush LitSoft, IImmutableBrush Needle, IImmutableBrush NeedleGlow)
     {
-        var formatted = new FormattedText(text, German, FlowDirection.LeftToRight, face, size, brush);
-        context.DrawText(formatted, new Point(center.X - (formatted.Width / 2), center.Y - (formatted.Height / 2)));
+        private static readonly Dictionary<ClusterStyle, Palette> Cache = [];
+
+        public static Palette For(ClusterStyle style)
+        {
+            if (!Cache.TryGetValue(style, out var palette))
+            {
+                var light = style.Light;
+                var soft = Color.FromRgb((byte)(light.R * 0.72), (byte)(light.G * 0.72), (byte)(light.B * 0.72));
+                palette = new Palette(
+                    new ImmutableSolidColorBrush(light),
+                    new ImmutableSolidColorBrush(soft),
+                    new ImmutableSolidColorBrush(style.Needle),
+                    new ImmutableSolidColorBrush(Color.FromArgb(0x55, style.Needle.R, style.Needle.G, style.Needle.B)));
+                Cache[style] = palette;
+            }
+
+            return palette;
+        }
     }
+}
+
+/// <summary>Skalen und Beleuchtung eines Kombiinstruments (je Fahrzeug).</summary>
+public sealed record ClusterStyle(
+    string Caption,
+    double TachMaxRpm,
+    double TachWarnRpm,
+    double TachRedRpm,
+    double SpeedMax,
+    double SpeedMinor,
+    double SpeedLabelStep,
+    Color Light,
+    Color Needle,
+    double FuelCapacityLiters)
+{
+    /// <summary>E46 Diesel: orange, 0–6000 1/min, 240 km/h, 63 l Tank.</summary>
+    public static ClusterStyle E46Diesel { get; } = new(string.Empty, 6000, 4500, 4750, 240, 10, 20, Color.Parse("#FF8C2A"), Color.Parse("#FF4A10"), 63);
+
+    /// <summary>E90/E91 Diesel: orange, 0–6000 1/min, 260 km/h, 51 l Tank.</summary>
+    public static ClusterStyle E9xDiesel { get; } = new("E91", 6000, 4400, 4750, 260, 10, 20, Color.Parse("#FF9A3D"), Color.Parse("#FF5A1F"), 51);
+
+    /// <summary>F06 Diesel (Black Panel): weiß, 0–6000 1/min, 300 km/h, 70 l Tank.</summary>
+    public static ClusterStyle F0xDiesel { get; } = new("F06", 6000, 4800, 5000, 300, 10, 20, Color.Parse("#E8EEF5"), Color.Parse("#FF5A2A"), 70);
 }

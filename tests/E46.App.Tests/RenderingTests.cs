@@ -31,6 +31,30 @@ public sealed class RenderingTests
     }
 
     [Fact]
+    public void Paralleles_Rendern_liefert_dasselbe_Bild_wie_einfaedig_und_laesst_sich_abbrechen()
+    {
+        var car = E46CoupeModel.Instance;
+        foreach (var scene in new[] { CarScene.Showroom, CarScene.Road, CarScene.Dyno })
+        {
+            var frame = new RenderFrame(car, scene, CarLights.Driving with { IndicatorRight = true }, OrbitCamera.Default(scene), 12, 30, 1, 1, 2, 0.5f, 0.5f);
+            var single = new SoftwareRenderer { MaxThreads = 1 };
+            var parallel = new SoftwareRenderer { MaxThreads = 8 };
+            single.Render(frame, 480, 260);
+            parallel.Render(frame, 480, 260);
+            Assert.Equal(single.TrianglesDrawn, parallel.TrianglesDrawn);
+            Assert.Equal(single.Pixels, parallel.Pixels);
+        }
+
+        // Abbruch (z. B. Standbild, wenn die Maus wieder bewegt wird).
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        var renderer = new SoftwareRenderer();
+        Assert.False(renderer.TryRender(new RenderFrame(car, CarScene.Showroom, default, OrbitCamera.Default(CarScene.Showroom), 0, 0, 0, 0, 0, 0, 0), 320, 160, cancel.Token));
+        Assert.True(renderer.TryRender(new RenderFrame(car, CarScene.Showroom, default, OrbitCamera.Default(CarScene.Showroom), 0, 0, 0, 0, 0, 0, 0), 320, 160, TestContext.Current.CancellationToken));
+        Assert.True(renderer.LastRenderMilliseconds > 0);
+    }
+
+    [Fact]
     public void Licht_an_macht_das_Bild_heller_und_Raeder_drehen_mit()
     {
         var car = E46CoupeModel.Instance;

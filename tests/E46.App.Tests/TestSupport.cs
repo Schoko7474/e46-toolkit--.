@@ -105,7 +105,18 @@ internal static class Ui
         Pump();
         var size = new PixelSize((int)Math.Ceiling(control.Bounds.Width * 2), (int)Math.Ceiling(control.Bounds.Height * 2));
         using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(size, new Vector(192, 192));
-        bitmap.Render(control);
+
+        // Zwischengespeicherte Zifferblätter in Export-Auflösung, damit das Bild scharf bleibt.
+        E46.App.Controls.StaticLayer.ScaleOverride = 2;
+        try
+        {
+            bitmap.Render(control);
+        }
+        finally
+        {
+            E46.App.Controls.StaticLayer.ScaleOverride = null;
+        }
+
         var path = Path.Combine(ScreenshotDir, name);
         bitmap.Save(path, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         return path;
