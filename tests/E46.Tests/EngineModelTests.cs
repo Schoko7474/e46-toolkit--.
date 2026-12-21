@@ -81,7 +81,8 @@ public sealed class EngineModelTests
         var speed = engine.Get("speed");
         Assert.InRange(speed, 25, 90);
         var rpm = engine.Get("rpm");
-        var expected = speed / 3.6 / EngineModel.WheelRadius * EngineModel.GearRatios[1] * EngineModel.FinalDrive * 60 / (2 * Math.PI);
+        var drive = engine.Vehicle.Drivetrain;
+        var expected = speed / 3.6 / drive.WheelRadius * drive.GearRatios[1] * drive.FinalDrive * 60 / (2 * Math.PI);
         Assert.InRange(rpm, expected - 60, expected + 60); // Kupplung geschlossen: Drehzahl folgt der Geschwindigkeit
     }
 

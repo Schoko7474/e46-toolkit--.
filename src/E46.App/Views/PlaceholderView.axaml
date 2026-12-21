@@ -15,7 +15,7 @@
         <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontSize="15" />
         <Border Classes="card">
             <StackPanel Spacing="10">
-                <TextBlock Text="GEPLANT" Classes="caption" />
+                <TextBlock Text="Geplant" Classes="caption" />
                 <ItemsControl ItemsSource="{Binding Points}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="x:String">

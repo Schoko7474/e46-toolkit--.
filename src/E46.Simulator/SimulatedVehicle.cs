@@ -1,4 +1,5 @@
 using E46.Core.Profiles;
+using E46.Core.Vehicles;
 
 namespace E46.Simulator;
 
@@ -21,7 +22,41 @@ public static class SimulatedVehicle
             ["GM5"] = Ds2Ident("6900051", "0A", "04", "12", "01", "1503", "02", "07"),
             ["LSZ"] = Ds2Ident("6900052", "05", "03", "0E", "01", "4102", "0C", "11"),
             ["KOMBI"] = Ds2Ident("6900053", "1C", "09", "2A", "02", "0903", "04", "23"),
+            ["EWS"] = Ds2Ident("6901964", "03", "02", "11", "01", "3802", "07", "15"),
+            ["IHKA"] = Ds2Ident("6902664", "0B", "05", "17", "01", "2102", "03", "0A"),
+            ["PDC"] = Ds2Ident("6907187", "02", "01", "0C", "01", "1103", "0D", "06"),
         };
+
+    /// <summary>Identifikationswerte der simulierten Steuergeräte für ein Fahrzeug.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> IdentFor(VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        return vehicle.Family switch
+        {
+            VehicleFamily.E46 => DefaultIdent,
+            VehicleFamily.E9x => new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+            {
+                ["DDE"] = DdeIdent("7811618", "0281013251", "1037SIM047", "0E", "2C", "1907"),
+                ["GM5"] = Ds2Ident("9147218", "11", "07", "2E", "03", "2407", "02", "31"),
+                ["LSZ"] = Ds2Ident("9164476", "0C", "05", "24", "03", "1807", "0C", "28"),
+                ["KOMBI"] = Ds2Ident("9187331", "21", "0B", "3A", "03", "2207", "04", "42"),
+                ["EWS"] = Ds2Ident("9147213", "07", "04", "22", "03", "1507", "07", "33"),
+                ["IHKA"] = Ds2Ident("9182301", "0D", "06", "1B", "03", "1407", "03", "12"),
+                ["PDC"] = Ds2Ident("9145372", "05", "02", "14", "03", "1307", "0D", "09"),
+            },
+            _ => new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+            {
+                ["DDE"] = DdeIdent("8517843", "0281019741", "1037SIM057", "11", "3F", "0913"),
+                ["GM5"] = Ds2Ident("9259027", "18", "0A", "4C", "04", "0613", "02", "52"),
+                ["LSZ"] = Ds2Ident("9266961", "15", "08", "47", "04", "0713", "0C", "4E"),
+                ["KOMBI"] = Ds2Ident("9283012", "2C", "0E", "61", "04", "0813", "04", "6A"),
+                ["EWS"] = Ds2Ident("9258346", "0E", "09", "3C", "04", "0513", "07", "55"),
+                ["IHKA"] = Ds2Ident("9257421", "12", "07", "33", "04", "0613", "03", "2B"),
+                ["PDC"] = Ds2Ident("9257395", "09", "04", "26", "04", "0713", "0D", "1E"),
+                ["EGS"] = Ds2Ident("8618543", "0A", "06", "35", "04", "0913", "08", "40"),
+            },
+        };
+    }
 
     public static VirtualKLineBus Create(VehicleProfile profile, SimulatorOptions? options = null, TimeProvider? time = null)
     {
@@ -30,13 +65,15 @@ public static class SimulatedVehicle
         time ??= TimeProvider.System;
 
         var engine = new EngineModel(options, time);
-        var body = new BodyModel(engine, time);
-        var signals = new SimSignalSource(profile, engine, body);
+        var body = new BodyModel(engine, time, profile.Ecus.Where(e => e.Protocol == EcuProtocol.Ds2).Select(e => e.Id));
+        var service = new ServiceModel(engine, time);
+        var signals = new SimSignalSource(profile, engine, body, service);
         var ecus = new List<VirtualEcu>();
+        var identValues = IdentFor(options.Vehicle);
         foreach (var ecu in profile.Ecus)
         {
             var line = profile.GetLine(ecu);
-            var ident = DefaultIdent.TryGetValue(ecu.Id, out var values)
+            var ident = identValues.TryGetValue(ecu.Id, out var values)
                 ? values
                 : new Dictionary<string, string>();
             ecus.Add(ecu.Protocol switch
@@ -54,8 +91,18 @@ public static class SimulatedVehicle
             });
         }
 
-        return new VirtualKLineBus(ecus, engine, body, options, time);
+        return new VirtualKLineBus(ecus, engine, body, options, time) { Service = service };
     }
+
+    private static Dictionary<string, string> DdeIdent(string part, string hw, string sw, string coding, string diag, string date) => new()
+    {
+        ["BMW-Teilenummer"] = part,
+        ["Bosch-Hardware-Nr."] = hw,
+        ["Bosch-Software-Nr."] = sw,
+        ["Codier-Index"] = coding,
+        ["Diagnose-Index"] = diag,
+        ["Herstelldatum (KW/Jahr)"] = date,
+    };
 
     private static Dictionary<string, string> Ds2Ident(
         string part,

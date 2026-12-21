@@ -79,14 +79,22 @@ public static class SimBin
     private const double LambdaScale = 1000; // λ × 1000
 
     /// <summary>Baut eine vollständige Datei aus einem Datenstand (Checksummen korrekt).</summary>
-    public static byte[] Build(TuneMap tune, string? description = null)
+    /// <summary>Software-Kennung der simulierten DDE je Motor (M47TU: 1037SIM001, N47: 1037SIM047, N57Z: 1037SIM057).</summary>
+    public static string SoftwareIdentFor(string engineCode) => engineCode switch
+    {
+        "N47" => "1037SIM047",
+        "N57Z" => "1037SIM057",
+        _ => SoftwareIdent,
+    };
+
+    public static byte[] Build(TuneMap tune, string? description = null, string? softwareIdent = null)
     {
         ArgumentNullException.ThrowIfNull(tune);
         var data = new byte[Size];
         data.AsSpan().Fill(0xFF);
         Encoding.ASCII.GetBytes(Magic).CopyTo(data, 0);
         data[Magic.Length] = 0;
-        Encoding.ASCII.GetBytes(SoftwareIdent).CopyTo(data, IdentOffset);
+        Encoding.ASCII.GetBytes(softwareIdent ?? SoftwareIdent).CopyTo(data, IdentOffset);
         BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(VersionOffset), 1);
         WriteText(data, description ?? tune.Name);
 
@@ -110,8 +118,9 @@ public static class SimBin
     }
 
     /// <summary>Prüft Format, Kennung, Kennlinien und beide Checksummen.</summary>
-    public static BinAnalysis Analyze(ReadOnlySpan<byte> data)
+    public static BinAnalysis Analyze(ReadOnlySpan<byte> data, string? expectedIdent = null)
     {
+        expectedIdent ??= SoftwareIdent;
         var sha = Convert.ToHexString(SHA256.HashData(data));
         var findings = new List<BinFinding>();
         if (data.Length != Size || !data.StartsWith(Encoding.ASCII.GetBytes(Magic)))
@@ -125,10 +134,17 @@ public static class SimBin
             return new BinAnalysis(sha, data.Length, false, null, null, false, false, null, findings);
         }
 
-        var ident = Encoding.ASCII.GetString(data.Slice(IdentOffset, SoftwareIdent.Length));
-        if (ident != SoftwareIdent)
+        var ident = Encoding.ASCII.GetString(data.Slice(IdentOffset, expectedIdent.Length));
+        if (ident != expectedIdent)
         {
-            findings.Add(new BinFinding(BinFindingLevel.Error, $"Software-Kennung '{ident}' passt nicht zur simulierten DDE ({SoftwareIdent})."));
+            var other = ident switch
+            {
+                SoftwareIdent => " – die Datei ist für den M47TU (E46 320cd)",
+                "1037SIM047" => " – die Datei ist für den N47 (E91 318d)",
+                "1037SIM057" => " – die Datei ist für den N57Z (F06 640d)",
+                _ => string.Empty,
+            };
+            findings.Add(new BinFinding(BinFindingLevel.Error, $"Software-Kennung '{ident}' passt nicht zur simulierten DDE ({expectedIdent}){other}."));
         }
 
         var description = ReadText(data);

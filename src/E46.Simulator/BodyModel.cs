@@ -52,6 +52,15 @@ public sealed record BodySnapshot
 
     public bool LowBeamRight { get; init; }
 
+    /// <summary>Nebelscheinwerfer (z. B. Begrüßungslicht).</summary>
+    public bool FogLights { get; init; }
+
+    /// <summary>Schlusslicht ohne Standlicht (Rückleuchten mit Tagfahrlicht).</summary>
+    public bool TailLights { get; init; }
+
+    /// <summary>Heimleuchten aktiv (Abblendlicht nach dem Abschließen).</summary>
+    public bool HomeLights { get; init; }
+
     /// <summary>Abblendlicht leuchtet als US-Tagfahrlicht (nicht über den Lichtschalter).</summary>
     public bool DaytimeLights { get; init; }
 
@@ -119,16 +128,28 @@ public sealed class BodyModel
     private LightSwitchPosition _lightSwitch = LightSwitchPosition.Off;
     private double _lastSpeed;
     private long _lastSpeedAt;
+    private long? _homeLightsUntil;
+    private long? _welcomeLightsUntil;
+    private long? _relockAt;
+    private long? _selectiveUnlockAt;
+    private const double HomeLightsSeconds = 30;
+    private const double WelcomeLightsSeconds = 20;
+    private const double RelockSeconds = 120;
+    private const double WelcomeTextSeconds = 3;
 
-    public BodyModel(EngineModel engine, TimeProvider? time = null)
+    public BodyModel(EngineModel engine, TimeProvider? time = null, IEnumerable<string>? ds2Ecus = null)
     {
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _time = time ?? TimeProvider.System;
         _created = _time.GetTimestamp();
         _ignitionOnAt = _created;
-        foreach (var ecu in new[] { "GM5", "LSZ", "KOMBI" })
+        foreach (var ecu in ds2Ecus ?? ["GM5", "LSZ", "KOMBI"])
         {
-            _coding[ecu] = CodingCatalog.FactoryImage(ecu).Data;
+            if (CodingCatalog.HasCoding(ecu))
+            {
+                _coding[ecu] = CodingCatalog.FactoryImage(ecu).Data;
+            }
+
             _dtc[ecu] = new DtcMemory();
         }
     }
@@ -167,10 +188,9 @@ public sealed class BodyModel
 
     public bool IsCoded(string parameterId)
     {
-        var p = CodingCatalog.Get(parameterId);
         lock (_gate)
         {
-            return (_coding[p.EcuId][p.Offset] & p.Mask) != 0;
+            return IsCodedLocked(parameterId);
         }
     }
 
@@ -222,9 +242,31 @@ public sealed class BodyModel
 
             _ignition = true;
             _ignitionOnAt = _time.GetTimestamp();
+            _relockAt = null;
+            _homeLightsUntil = null;
         }
 
         Raise("KL15", "Zündung ein (Klemme 15).");
+        var memory = new List<string>();
+        if (IsCoded(CodingCatalog.Ids.SeatHeatingMemory))
+        {
+            memory.Add("Sitzheizung Stufe 2");
+        }
+
+        if (IsCoded(CodingCatalog.Ids.AcMemory))
+        {
+            memory.Add("Klimakompressor aus (wie zuletzt)");
+        }
+
+        if (IsCoded(CodingCatalog.Ids.RecirculationMemory))
+        {
+            memory.Add("Umluft an");
+        }
+
+        if (memory.Count > 0)
+        {
+            Raise("IHKA", "Memory: " + string.Join(", ", memory) + " – wie vor dem Abstellen.");
+        }
     }
 
     /// <summary>Zündung aus. Geht jederzeit – während der Fahrt geht der Motor aus und das Fahrzeug rollt aus.</summary>
@@ -344,18 +386,42 @@ public sealed class BodyModel
 
         IgnitionOff();
         bool flash;
+        bool beep;
+        bool home;
         lock (_gate)
         {
             _locked = true;
             _autoLocked = false;
+            _relockAt = null;
+            _welcomeLightsUntil = null;
             flash = IsCodedLocked(CodingCatalog.Ids.FlashOnLock);
+            beep = IsCodedLocked(CodingCatalog.Ids.BeepOnLock);
+            home = _lightSwitch == LightSwitchPosition.Off && IsCodedLocked(CodingCatalog.Ids.HomeLights);
             if (flash)
             {
                 StartFlash(1, IndicatorSide.Both);
             }
+
+            _homeLightsUntil = home ? _time.GetTimestamp() + (long)(HomeLightsSeconds * _time.TimestampFrequency) : null;
         }
 
-        Raise("GM5", flash ? "Verriegelt – Blinkerquittierung 1×." : "Verriegelt (keine Blinkerquittierung codiert).");
+        var text = flash ? "Verriegelt – Blinkerquittierung 1×" : "Verriegelt (keine Blinkerquittierung codiert)";
+        Raise("GM5", text + (beep ? " · Quittierton." : "."));
+        if (IsCoded(CodingCatalog.Ids.ComfortClose))
+        {
+            Raise("GM5", "Komfortschließen: Taste gehalten – Fenster und Schiebedach schließen.");
+        }
+
+        if (IsCoded(CodingCatalog.Ids.MirrorFold))
+        {
+            Raise("GM5", "Außenspiegel angeklappt.");
+        }
+
+        if (home)
+        {
+            Raise("LSZ", $"Heimleuchten: Abblendlicht bleibt {HomeLightsSeconds:0} s an.");
+        }
+
         return true;
     }
 
@@ -379,18 +445,58 @@ public sealed class BodyModel
     public void Unlock()
     {
         bool flash;
+        bool beep;
+        bool welcome;
+        bool driverOnly;
+        bool allDoors;
         lock (_gate)
         {
+            var now = _time.GetTimestamp();
+            var secondPress = _selectiveUnlockAt is { } first && _time.GetElapsedTime(first, now).TotalSeconds < 10;
+            var selective = IsCodedLocked(CodingCatalog.Ids.SelectiveUnlock);
+            driverOnly = _locked && !secondPress && selective;
+            allDoors = secondPress && selective;
+            _selectiveUnlockAt = driverOnly ? now : null;
             _locked = false;
             _autoLocked = false;
+            _homeLightsUntil = null;
             flash = IsCodedLocked(CodingCatalog.Ids.FlashOnUnlock);
+            beep = IsCodedLocked(CodingCatalog.Ids.BeepOnUnlock);
+            welcome = !_ignition && IsCodedLocked(CodingCatalog.Ids.WelcomeLights);
             if (flash)
             {
                 StartFlash(2, IndicatorSide.Both);
             }
+
+            _welcomeLightsUntil = welcome ? now + (long)(WelcomeLightsSeconds * _time.TimestampFrequency) : _welcomeLightsUntil;
+            _relockAt = !_ignition && IsCodedLocked(CodingCatalog.Ids.Relock) ? now + (long)(RelockSeconds * _time.TimestampFrequency) : null;
         }
 
-        Raise("GM5", flash ? "Entriegelt – Blinkerquittierung 2×." : "Entriegelt (keine Blinkerquittierung codiert).");
+        var text = flash ? "Entriegelt – Blinkerquittierung 2×" : "Entriegelt (keine Blinkerquittierung codiert)";
+        if (driverOnly)
+        {
+            text = "Selektiv entriegelt: nur Fahrertür – erneut drücken für alle Türen" + (flash ? " · Blinkerquittierung 2×" : string.Empty);
+        }
+        else if (allDoors)
+        {
+            text = "Alle Türen und Heckklappe entriegelt" + (flash ? " · Blinkerquittierung 2×" : string.Empty);
+        }
+
+        Raise("GM5", text + (beep ? " · Quittierton." : "."));
+        if (IsCoded(CodingCatalog.Ids.ComfortOpen))
+        {
+            Raise("GM5", "Komfortöffnen: Taste gehalten – Fenster und Schiebedach öffnen.");
+        }
+
+        if (IsCoded(CodingCatalog.Ids.MirrorFold))
+        {
+            Raise("GM5", "Außenspiegel ausgeklappt.");
+        }
+
+        if (welcome)
+        {
+            Raise("LSZ", $"Begrüßungslicht: Standlichtringe und Nebelscheinwerfer {WelcomeLightsSeconds:0} s an.");
+        }
     }
 
     /// <summary>Blinkerhebel kurz antippen.</summary>
@@ -398,13 +504,15 @@ public sealed class BodyModel
     {
         bool ignition;
         bool comfort;
+        int flashes;
         lock (_gate)
         {
             ignition = _ignition;
             comfort = ignition && IsCodedLocked(CodingCatalog.Ids.ComfortIndicator);
+            flashes = !comfort ? 1 : IsCodedLocked(CodingCatalog.Ids.ComfortIndicatorFive) ? 5 : 3;
             if (ignition)
             {
-                StartFlash(comfort ? 3 : 1, side);
+                StartFlash(flashes, side);
             }
         }
 
@@ -414,7 +522,7 @@ public sealed class BodyModel
             return;
         }
 
-        Raise("LSZ", comfort ? $"Komfortblinker {Describe(side)}: 3×." : $"Blinker {Describe(side)} angetippt: 1×.");
+        Raise("LSZ", comfort ? $"Komfortblinker {Describe(side)}: {flashes}×." : $"Blinker {Describe(side)} angetippt: 1×.");
     }
 
     public void SetLightSwitch(LightSwitchPosition position)
@@ -442,6 +550,8 @@ public sealed class BodyModel
         var wheelAngle = _engine.WheelAngle;
         var onDyno = _engine.Scenario == EngineScenario.DynoPull || (_engine.Load == LoadMode.Dyno && _engine.Scenario == EngineScenario.Manual);
         var autoLockedNow = false;
+        var relockedNow = false;
+        var homeEndedNow = false;
         BodySnapshot snapshot;
         lock (_gate)
         {
@@ -458,10 +568,36 @@ public sealed class BodyModel
                 autoLockedNow = true;
             }
 
+            // GM5: automatisch wiederverriegeln, wenn nach dem Entriegeln nichts passiert.
+            if (_relockAt is { } relock && now >= relock)
+            {
+                _relockAt = null;
+                if (!_locked && !_ignition)
+                {
+                    _locked = true;
+                    relockedNow = true;
+                }
+            }
+
+            var home = _homeLightsUntil is { } homeUntil && now < homeUntil;
+            if (_homeLightsUntil is not null && !home)
+            {
+                _homeLightsUntil = null;
+                homeEndedNow = true;
+            }
+
+            var welcome = _welcomeLightsUntil is { } welcomeUntil && now < welcomeUntil;
+            if (!welcome)
+            {
+                _welcomeLightsUntil = null;
+            }
+
             var lowBeamRequested = _ignition && _lightSwitch == LightSwitchPosition.LowBeam;
-            var drl = !lowBeamRequested && running && _ignition && _lightSwitch == LightSwitchPosition.Off &&
-                      IsCodedLocked(CodingCatalog.Ids.UsDaytimeLights);
-            var lampOn = lowBeamRequested || drl;
+            var engineDay = running && _ignition && _lightSwitch == LightSwitchPosition.Off;
+            var drl = !lowBeamRequested && engineDay && IsCodedLocked(CodingCatalog.Ids.UsDaytimeLights);
+            var parkingDrl = engineDay && IsCodedLocked(CodingCatalog.Ids.ParkingDaytimeLights);
+            var tailDrl = drl && IsCodedLocked(CodingCatalog.Ids.TailWithDaytimeLights);
+            var lampOn = lowBeamRequested || drl || home;
 
             // LSZ: Lampenüberwachung (bei eingeschaltetem Licht oder mit Kaltüberwachung).
             var lsz = _dtc["LSZ"];
@@ -493,17 +629,20 @@ public sealed class BodyModel
                 FuelLiters = engine[EngineModel.FuelLevel],
                 OutsideC = engine[EngineModel.OutsideTemperature],
                 LightSwitch = _lightSwitch,
-                ParkingLights = _lightSwitch != LightSwitchPosition.Off,
+                ParkingLights = _lightSwitch != LightSwitchPosition.Off || parkingDrl || welcome,
                 LowBeamLeft = lampOn && !lowBeamFault,
                 LowBeamRight = lampOn,
                 DaytimeLights = drl,
+                FogLights = welcome,
+                TailLights = tailDrl,
+                HomeLights = home,
                 IndicatorLeft = left,
                 IndicatorRight = right,
                 LampWarning = lampWarning,
                 EngineWarning = _ignition && ddeLamp,
                 GlowLamp = _ignition && !running && sinceIgnition < 3 && engine[EngineModel.Coolant] < 60,
                 ChargeWarning = _ignition && (!running || engine[EngineModel.BatteryVoltage] < 12.6),
-                ClusterText = _ignition && IsCodedLocked(CodingCatalog.Ids.DigitalSpeed) ? $"{speed:0} km/h" : null,
+                ClusterText = ClusterDisplay(engine, speed, running, sinceIgnition),
                 OdometerKm = odometer,
                 FuelRateLph = running ? engine[EngineModel.InjectionQuantity] * 2 * engine[EngineModel.Rpm] * 60 / 1e6 / 0.835 : 0,
                 WheelAngle = wheelAngle,
@@ -520,7 +659,49 @@ public sealed class BodyModel
             Raise("GM5", $"Verriegeln beim Anfahren: Schlösser zu bei {speed:0} km/h.");
         }
 
+        if (relockedNow)
+        {
+            Raise("GM5", $"Automatisch wiederverriegelt – nach dem Entriegeln {RelockSeconds / 60:0} Minuten keine Tür geöffnet.");
+        }
+
+        if (homeEndedNow)
+        {
+            Raise("LSZ", "Heimleuchten aus.");
+        }
+
         return snapshot;
+    }
+
+    /// <summary>Text im Kombi-Display nach Codierung (Vorrang: Begrüßung, Geschwindigkeit, Verbrauch, Öltemperatur).</summary>
+    private string? ClusterDisplay(IReadOnlyDictionary<string, double> engine, double speed, bool running, double sinceIgnition)
+    {
+        if (!_ignition)
+        {
+            return null;
+        }
+
+        if (sinceIgnition < WelcomeTextSeconds && IsCodedLocked(CodingCatalog.Ids.WelcomeText))
+        {
+            return "Gute Fahrt";
+        }
+
+        if (IsCodedLocked(CodingCatalog.Ids.DigitalSpeed))
+        {
+            return $"{speed:0} km/h";
+        }
+
+        if (speed > 3 && running && IsCodedLocked(CodingCatalog.Ids.ConsumptionDisplay))
+        {
+            var lph = engine[EngineModel.InjectionQuantity] * 2 * engine[EngineModel.Rpm] * 60 / 1e6 / 0.835;
+            return string.Create(System.Globalization.CultureInfo.GetCultureInfo("de-DE"), $"{Math.Clamp(lph / speed * 100, 0, 99):0.0} l/100 km");
+        }
+
+        if (speed < 1 && running && IsCodedLocked(CodingCatalog.Ids.OilTemperatureDisplay))
+        {
+            return $"Öl {engine.GetValueOrDefault(EngineModel.OilTemperature):0} °C";
+        }
+
+        return null;
     }
 
     private static string Describe(IndicatorSide side) => side switch
@@ -549,7 +730,7 @@ public sealed class BodyModel
     private bool IsCodedLocked(string parameterId)
     {
         var p = CodingCatalog.Get(parameterId);
-        return (_coding[p.EcuId][p.Offset] & p.Mask) != 0;
+        return _coding.TryGetValue(p.EcuId, out var data) && (data[p.Offset] & p.Mask) != 0;
     }
 
     private double CurrentSpeed() => _engine.Get(EngineModel.Speed);

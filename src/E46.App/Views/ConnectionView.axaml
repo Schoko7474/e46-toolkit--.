@@ -18,11 +18,11 @@
 
                 <Border Classes="card">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="VERBINDUNGSART" Classes="caption" />
+                        <TextBlock Text="Verbindungsart" Classes="caption" />
                         <RadioButton x:Name="SimulatorRadio" GroupName="ConnectionKind" IsChecked="{Binding UseSimulator}">
                             <StackPanel>
-                                <TextBlock Text="Simulator (virtueller E46)" FontWeight="SemiBold" />
-                                <TextBlock Text="DDE 5.0, GM5, LSZ und Kombi werden auf Byte-Ebene nachgebildet." Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding SimulatorTitle}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding SimulatorDescription}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="CableRadio" GroupName="ConnectionKind" IsChecked="{Binding !UseSimulator, Mode=OneWay}">
@@ -79,7 +79,7 @@
 
                 <Border Classes="card" IsVisible="{Binding UseSimulator}">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="SIMULATOR" Classes="caption" />
+                        <TextBlock Text="Simulator" Classes="caption" />
                         <TextBlock Text="Fahrszenario" Classes="muted" FontSize="12" />
                         <ComboBox ItemsSource="{Binding Scenarios}" SelectedItem="{Binding SelectedScenario}" HorizontalAlignment="Stretch">
                             <ComboBox.ItemTemplate>
@@ -155,14 +155,14 @@
                                         <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <Border Classes="badge ok" IsVisible="{Binding Reachable}">
-                                                <TextBlock Text="ANTWORTET" />
+                                                <TextBlock Text="Antwortet" />
                                             </Border>
                                             <Border Classes="badge danger" IsVisible="{Binding NotReachable}">
-                                                <TextBlock Text="KEINE ANTWORT" />
+                                                <TextBlock Text="Keine Antwort" />
                                             </Border>
                                             <Border Classes="badge warn" IsVisible="{Binding Unverified}"
                                                     ToolTip.Tip="Adresse/Protokoll stammen aus der Literatur und sind am echten Fahrzeug noch nicht bestätigt.">
-                                                <TextBlock Text="UNBESTÄTIGT" />
+                                                <TextBlock Text="Unbestätigt" />
                                             </Border>
                                         </StackPanel>
                                         <TextBlock Text="{Binding Description}" Classes="muted" FontSize="12" TextWrapping="Wrap" />

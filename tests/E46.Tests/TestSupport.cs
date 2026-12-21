@@ -1,6 +1,7 @@
 using E46.Core.Profiles;
 using E46.Core.Tracing;
 using E46.Core.Transport;
+using E46.Core.Vehicles;
 using E46.Protocols.Bus;
 using E46.Simulator;
 
@@ -100,9 +101,9 @@ internal sealed class ManualTime : TimeProvider
 internal static class TestVehicle
 {
     /// <summary>Standardprofil mit kurzen Wartezeiten, damit Tests schnell laufen.</summary>
-    public static VehicleProfile FastProfile(int sessionTimeoutMs = 5000, int keepAliveMs = 2000)
+    public static VehicleProfile FastProfile(int sessionTimeoutMs = 5000, int keepAliveMs = 2000, VehicleSpec? vehicle = null)
     {
-        var profile = ProfileLoader.LoadDefault();
+        var profile = vehicle is null ? ProfileLoader.LoadDefault() : ProfileLoader.Load(vehicle);
         var lines = profile.Lines.ToDictionary(
             kv => kv.Key,
             kv => kv.Value with
@@ -124,8 +125,9 @@ internal static class TestVehicle
         };
     }
 
-    public static SimulatorOptions FastSimulator(EngineScenario scenario = EngineScenario.Idle) => new()
+    public static SimulatorOptions FastSimulator(EngineScenario scenario = EngineScenario.Idle, VehicleSpec? vehicle = null) => new()
     {
+        Vehicle = vehicle ?? VehicleCatalog.Default,
         SimulateWireTiming = false,
         KwpResponseLatencyMs = 2,
         Ds2ResponseLatencyMs = 2,

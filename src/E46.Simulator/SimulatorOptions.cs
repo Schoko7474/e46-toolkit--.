@@ -1,3 +1,5 @@
+using E46.Core.Vehicles;
+
 namespace E46.Simulator;
 
 /// <summary>Grundeinstellungen des virtuellen Fahrzeugs.</summary>
@@ -26,6 +28,12 @@ public sealed record SimulatorOptions
     public double AtmosphericPressure { get; init; } = 1013;
 
     public EngineScenario InitialScenario { get; init; } = EngineScenario.Idle;
+
+    /// <summary>Simuliertes Fahrzeug (Motor, Antrieb, Steuergeräte).</summary>
+    public VehicleSpec Vehicle { get; init; } = VehicleCatalog.Default;
+
+    /// <summary>Rußbeladung des Partikelfilters beim Start (g, nur Fahrzeuge mit DPF).</summary>
+    public double InitialDpfSootGrams { get; init; } = 14.5;
 }
 
 /// <summary>

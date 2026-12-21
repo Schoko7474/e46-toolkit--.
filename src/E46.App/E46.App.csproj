@@ -30,6 +30,8 @@
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets\app.ico" />
+    <AvaloniaResource Include="Assets\Fonts\*.ttf" />
+    <None Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Lizenzen\Barlow-OFL.txt" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="E46.App.Tests" />

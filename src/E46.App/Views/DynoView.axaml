@@ -38,7 +38,7 @@
             <StackPanel Spacing="12" Margin="0,0,8,0">
                 <Border Classes="card">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="TEST-MAPS (.bin)" Classes="caption" />
+                        <TextBlock Text="Test-Maps (.bin)" Classes="caption" />
                         <ItemsControl x:Name="TestMapList" ItemsSource="{Binding TestMapItems}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -86,7 +86,7 @@
                 <Border Classes="card">
                     <StackPanel Spacing="8">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="EIGENE EINSTELLUNG" Classes="caption" VerticalAlignment="Center" />
+                            <TextBlock Text="Eigene Einstellung" Classes="caption" VerticalAlignment="Center" />
                             <Button Grid.Column="1" Content="Auf Serie" Command="{Binding ResetSlidersCommand}" FontSize="11" Padding="8,2" />
                         </Grid>
                         <Button x:Name="UseSlidersButton" Content="Regler statt Test-Map verwenden" Command="{Binding UseSlidersCommand}"
@@ -112,7 +112,7 @@
                                 <TextBlock Text="Ladedruck-Obergrenze (absolut)" Classes="sliderLabel" />
                                 <TextBlock Grid.Column="1" Classes="sliderValue" Text="{Binding BoostMax, StringFormat='{}{0:0} hPa'}" />
                             </Grid>
-                            <Slider Minimum="2200" Maximum="3200" Value="{Binding BoostMax}" TickFrequency="10" IsSnapToTickEnabled="True" />
+                            <Slider Minimum="{Binding BoostMaxMinimum}" Maximum="{Binding BoostMaxMaximum}" Value="{Binding BoostMax}" TickFrequency="10" IsSnapToTickEnabled="True" />
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Text="Raildruck-Aufschlag" Classes="sliderLabel" />
                                 <TextBlock Grid.Column="1" Classes="sliderValue" Text="{Binding RailOffset, StringFormat='{}+{0:0} bar'}" />
@@ -122,7 +122,7 @@
                                 <TextBlock Text="Raildruck-Obergrenze" Classes="sliderLabel" />
                                 <TextBlock Grid.Column="1" Classes="sliderValue" Text="{Binding RailMax, StringFormat='{}{0:0} bar'}" />
                             </Grid>
-                            <Slider Minimum="1400" Maximum="1900" Value="{Binding RailMax}" TickFrequency="10" IsSnapToTickEnabled="True" />
+                            <Slider Minimum="{Binding RailMaxMinimum}" Maximum="{Binding RailMaxMaximum}" Value="{Binding RailMax}" TickFrequency="10" IsSnapToTickEnabled="True" />
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Text="Rauchbegrenzer λ min" Classes="sliderLabel" />
                                 <TextBlock Grid.Column="1" Classes="sliderValue" Text="{Binding LambdaMin, StringFormat='{}{0:0.00}'}" />
@@ -132,7 +132,7 @@
                                 <TextBlock Text="Überladeschutz (Abschaltung)" Classes="sliderLabel" />
                                 <TextBlock Grid.Column="1" Classes="sliderValue" Text="{Binding BoostLimit, StringFormat='{}{0:0} hPa'}" />
                             </Grid>
-                            <Slider Minimum="2400" Maximum="3400" Value="{Binding BoostLimit}" TickFrequency="10" IsSnapToTickEnabled="True" />
+                            <Slider Minimum="{Binding BoostLimitMinimum}" Maximum="{Binding BoostLimitMaximum}" Value="{Binding BoostLimit}" TickFrequency="10" IsSnapToTickEnabled="True" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -140,7 +140,7 @@
                 <Border Classes="card" IsVisible="{Binding UsesFile}">
                     <StackPanel Spacing="8">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="DATEI" Classes="caption" VerticalAlignment="Center" />
+                            <TextBlock Text="Datei" Classes="caption" VerticalAlignment="Center" />
                             <Button Grid.Column="1" Content="Eigene Einstellung" Command="{Binding UseSlidersCommand}" FontSize="11" Padding="8,2" />
                         </Grid>
                         <TextBlock x:Name="FileNameText" Text="{Binding FileName}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -149,10 +149,10 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:BinFindingItem">
                                     <Grid ColumnDefinitions="20,*" Margin="0,2">
-                                        <Panel>
-                                            <TextBlock Text="{Binding Icon}" Foreground="{StaticResource DangerBrush}" FontWeight="Bold" IsVisible="{Binding IsError}" />
-                                            <TextBlock Text="{Binding Icon}" Foreground="{StaticResource WarnBrush}" FontWeight="Bold" IsVisible="{Binding IsWarning}" />
-                                            <TextBlock Text="{Binding Icon}" Foreground="{StaticResource OkBrush}" FontWeight="Bold" IsVisible="{Binding IsInfo}" />
+                                        <Panel VerticalAlignment="Top" Margin="0,5,0,0" Width="8" Height="8" HorizontalAlignment="Left">
+                                            <Ellipse Fill="{StaticResource DangerBrush}" IsVisible="{Binding IsError}" />
+                                            <Ellipse Fill="{StaticResource WarnBrush}" IsVisible="{Binding IsWarning}" />
+                                            <Ellipse Fill="{StaticResource OkBrush}" IsVisible="{Binding IsInfo}" />
                                         </Panel>
                                         <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12" TextWrapping="Wrap" />
                                     </Grid>
@@ -162,7 +162,7 @@
                         <Button x:Name="FixChecksumButton" Content="Checksummen korrigieren" Command="{Binding CorrectChecksumsCommand}"
                                 Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding ChecksumsWrong}" />
                         <StackPanel Spacing="2" IsVisible="{Binding HasDiff}">
-                            <TextBlock Text="VERGLEICH MIT SERIE" Classes="caption" Margin="0,4,0,0" />
+                            <TextBlock Text="Vergleich mit Serie" Classes="caption" Margin="0,4,0,0" />
                             <ItemsControl ItemsSource="{Binding DiffLines}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="x:String">
@@ -176,7 +176,7 @@
 
                 <Border Classes="card">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="LIVE IM SIMULATOR" Classes="caption" />
+                        <TextBlock Text="Live im Simulator" Classes="caption" />
                         <TextBlock IsVisible="{Binding !IsSimulation}" Classes="muted" FontSize="12" TextWrapping="Wrap"
                                    Text="„In den Motor laden“ startet den Simulator automatisch. Dann steuert das Fahrpedal Leistung, Ladedruck, Rail, Abgastemperatur und Rauch live – die Rollen drehen mit." />
                         <StackPanel Spacing="8">
@@ -202,7 +202,7 @@
                                     <Button x:Name="LiveFullThrottle" Content="Vollgas" Command="{Binding SetLivePedalCommand}" CommandParameter="100" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                                 </UniformGrid>
                                 <TextBlock Text="{Binding LiveBrakeRpm, StringFormat='Bremse hält {0:0} 1/min'}" Classes="muted" FontSize="12" />
-                                <Slider Minimum="1500" Maximum="4750" Value="{Binding LiveBrakeRpm}" TickFrequency="50" IsSnapToTickEnabled="True" />
+                                <Slider Minimum="1500" Maximum="{Binding LiveBrakeRpmMaximum}" Value="{Binding LiveBrakeRpm}" TickFrequency="50" IsSnapToTickEnabled="True" />
                                 <ItemsControl ItemsSource="{Binding Tiles}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
@@ -231,7 +231,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                                 <Border Classes="notice danger" IsVisible="{Binding HasLiveDamage}">
-                                    <TextBlock x:Name="LiveAlarmTitle" Text="▲ ALARM – Grenze überschritten, Details rechts." FontWeight="Bold"
+                                    <TextBlock x:Name="LiveAlarmTitle" Text="Alarm: Grenze überschritten, Details rechts." FontWeight="Bold"
                                                Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" />
                                 </Border>
                             </StackPanel>
@@ -241,7 +241,7 @@
 
                 <Border Classes="card">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="SCHADENSGRENZEN" Classes="caption" />
+                        <TextBlock Text="Schadensgrenzen" Classes="caption" />
                         <ItemsControl ItemsSource="{Binding Limits}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:LimitItem">
@@ -252,10 +252,10 @@
                                         </StackPanel>
                                         <Panel Grid.Column="1" VerticalAlignment="Center">
                                             <Border Classes="badge danger" IsVisible="{Binding IsDamage}">
-                                                <TextBlock Text="SCHADEN" />
+                                                <TextBlock Text="Schaden" />
                                             </Border>
                                             <Border Classes="badge warn" IsVisible="{Binding !IsDamage}">
-                                                <TextBlock Text="WARNUNG" />
+                                                <TextBlock Text="Warnung" />
                                             </Border>
                                         </Panel>
                                     </Grid>
@@ -275,7 +275,7 @@
                 <StackPanel Spacing="2">
                     <TextBlock Text="Virtueller Prüfstand" Classes="h1" />
                     <TextBlock Classes="muted" TextWrapping="Wrap"
-                               Text="Volllast-Stufenmessung 1500–5000 1/min im 4. Gang (bis zur Abregeldrehzahl des Datenstands). Der simulierte M47TU läuft mit dem Datenstand; ein Schadensmodell bewertet Lader, Einspritzanlage, Kupplung und Kolben." />
+                               Text="{Binding MeasurementInfo}" />
                 </StackPanel>
 
                 <Border Classes="notice warn" IsVisible="{Binding IsLiveVehicle}">
@@ -339,14 +339,14 @@
                 <Border Classes="notice" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource LineBrush}" IsVisible="{Binding HasMessage}">
                     <Panel>
                         <TextBlock x:Name="DynoMessage" Text="{Binding Message}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !MessageIsError}" />
-                        <TextBlock Text="{Binding Message, StringFormat='▲ {0}'}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding MessageIsError}" />
+                        <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding MessageIsError}" />
                     </Panel>
                 </Border>
 
                 <Border x:Name="LiveDamageAlarm" Classes="notice danger" Background="#26E5484D" IsVisible="{Binding HasLiveDamage}" Padding="16,12">
                     <StackPanel Spacing="8">
                         <TextBlock FontSize="16" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap">
-                            <Run Text="▲ ALARM – Live-Prüfstand: " />
+                            <Run Text="Alarm am Live-Prüfstand: " />
                             <Run Text="{Binding LiveTuneName}" />
                         </TextBlock>
                         <ItemsControl ItemsSource="{Binding LiveDamage}">
@@ -355,10 +355,10 @@
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,4">
                                         <Panel VerticalAlignment="Top">
                                             <Border Classes="badge danger" IsVisible="{Binding IsDamage}">
-                                                <TextBlock Text="✕ SCHADEN" />
+                                                <TextBlock Text="Schaden" />
                                             </Border>
                                             <Border Classes="badge warn" IsVisible="{Binding !IsDamage}">
-                                                <TextBlock Text="▲ WARNUNG" />
+                                                <TextBlock Text="Warnung" />
                                             </Border>
                                         </Panel>
                                         <StackPanel Grid.Column="1" Spacing="2">
@@ -376,7 +376,7 @@
 
                 <Border x:Name="DamageAlarm" Classes="notice danger" Background="#26E5484D" IsVisible="{Binding HasDamage}" Padding="16,12">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="▲ ALARM – Bauteilschaden im Prüfstand" FontSize="16" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" />
+                        <TextBlock Text="Alarm: Bauteilschaden im Prüfstand" FontSize="16" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" />
                         <TextBlock Text="Mit diesem Datenstand wären am echten Motor Bauteile kaputtgegangen. Die Datei ist für das Fahrzeug gesperrt."
                                    FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
@@ -394,7 +394,7 @@
                                 <Border Classes="card" BorderBrush="#88E5484D" IsVisible="{Binding IsDamage}" Padding="14,10">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                                         <Border Classes="badge danger" VerticalAlignment="Top">
-                                            <TextBlock Text="✕ SCHADEN" />
+                                            <TextBlock Text="Schaden" />
                                         </Border>
                                         <StackPanel Grid.Column="1" Spacing="2">
                                             <TextBlock Text="{Binding Headline}" FontWeight="SemiBold" />
@@ -405,7 +405,7 @@
                                 <Border Classes="card" BorderBrush="#66F5A524" IsVisible="{Binding !IsDamage}" Padding="14,10">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                                         <Border Classes="badge warn" VerticalAlignment="Top">
-                                            <TextBlock Text="▲ WARNUNG" />
+                                            <TextBlock Text="Warnung" />
                                         </Border>
                                         <StackPanel Grid.Column="1" Spacing="2">
                                             <TextBlock Text="{Binding Headline}" FontWeight="SemiBold" />
@@ -422,7 +422,7 @@
                     <TextBlock Text="{Binding DtcText}" FontSize="12" TextWrapping="Wrap" />
                 </Border>
 
-                <TextBlock Text="WEITERE MESSGRÖSSEN" Classes="caption" Margin="4,4,0,0" IsVisible="{Binding HasResult}" />
+                <TextBlock Text="Weitere Messgrößen" Classes="caption" Margin="4,4,0,0" IsVisible="{Binding HasResult}" />
                 <UniformGrid x:Name="ChartHost" Columns="2" ColumnSpacing="10" RowSpacing="10" IsVisible="{Binding HasResult}" />
             </StackPanel>
         </ScrollViewer>

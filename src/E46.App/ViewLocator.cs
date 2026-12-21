@@ -33,6 +33,7 @@ public sealed class ViewLocator : IDataTemplate
             LiveDataViewModel => new LiveDataView(),
             FaultMemoryViewModel => new FaultMemoryView(),
             CodingViewModel => new CodingView(),
+            ServiceViewModel => new ServiceView(),
             DynoViewModel => new DynoView(),
             TraceViewModel => new TraceView(),
             PlaceholderViewModel => new PlaceholderView(),

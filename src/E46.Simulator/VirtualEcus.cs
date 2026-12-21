@@ -8,11 +8,14 @@ using E46.Protocols.Kwp;
 namespace E46.Simulator;
 
 /// <summary>Liefert die Nutzdaten eines Messwertblocks aus dem Motor- und Karosseriemodell.</summary>
-public sealed class SimSignalSource(VehicleProfile profile, EngineModel engine, BodyModel body)
+public sealed class SimSignalSource(VehicleProfile profile, EngineModel engine, BodyModel body, ServiceModel? service = null)
 {
     public EngineModel Engine { get; } = engine;
 
     public BodyModel Body { get; } = body;
+
+    /// <summary>Werkstattdaten (Kilometerstände, FIN, Service, Batterie).</summary>
+    public ServiceModel Service { get; } = service ?? new ServiceModel(engine);
 
     public byte[] BuildBlock(EcuDefinition ecu, DataBlockDefinition block)
     {
@@ -107,6 +110,11 @@ public sealed class SimDs2Ecu(
         if (FindBlock(request) is { } block)
         {
             return [Ds2Status.Ok, .. Signals.BuildBlock(Definition, block)];
+        }
+
+        if (Signals.Service.HandleDs2(Definition, request) is { } serviceReply)
+        {
+            return serviceReply;
         }
 
         var body = Signals.Body;
@@ -260,6 +268,11 @@ public sealed class SimKwpEcu(
             if (FindBlock(request) is { } block)
             {
                 return Positive(request, block.EchoLength, Signals.BuildBlock(Definition, block));
+            }
+
+            if (Signals.Service.HandleKwp(Definition, request) is { } serviceReply)
+            {
+                return serviceReply;
             }
 
             return sid is KwpCodes.ReadDataByLocalIdentifier or KwpCodes.ReadEcuIdentification

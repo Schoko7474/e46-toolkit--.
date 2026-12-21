@@ -41,7 +41,7 @@ public sealed class VirtualKLineBus : IKLineTransport
         _random = new Random(options.Seed + 1);
     }
 
-    public string Name => "Simulator (virtueller E46 320cd)";
+    public string Name => $"Simulator (virtueller {Engine.Vehicle.ShortName})";
 
     public bool IsSimulated => true;
 
@@ -55,6 +55,9 @@ public sealed class VirtualKLineBus : IKLineTransport
 
     /// <summary>Karosserie: Zündung, ZV, Licht, Blinker, Kombi, Codierdaten.</summary>
     public BodyModel Body { get; }
+
+    /// <summary>Werkstattdaten: Kilometerstände/FIN je Steuergerät, Wartungsanzeige, Batterie.</summary>
+    public ServiceModel Service { get; init; } = null!;
 
     public SimulatorFaults Faults { get; } = new();
 

@@ -62,11 +62,21 @@ public sealed partial class DynoView : UserControl
     };
 
     private DynoViewModel? _viewModel;
+    private string _stockLabel = "Serie 150 PS / 330 Nm";
 
     public DynoView()
     {
         InitializeComponent();
-        var limits = new DamageLimits();
+        BuildCharts(new DamageLimits());
+    }
+
+    private void BuildCharts(DamageLimits limits)
+    {
+        _charts.Clear();
+        ChartHost.Children.Clear();
+        PowerCard.Child = null;
+        (_powerReadout.Parent as Panel)?.Children.Remove(_powerReadout);
+        (_powerEmpty.Parent as Panel)?.Children.Remove(_powerEmpty);
         _charts.Add(CreateChart("Leistung", "PS", "0", p => p.PowerPs, null, null, null, big: true));
         _charts.Add(CreateChart("Drehmoment", "Nm", "0", p => p.TorqueNm, limits.TorqueNm, DamageSeverity.Warning, EngineModel.Torque, big: true));
         _charts.Add(CreateChart("Ladedruck relativ", "bar", "0.00", p => p.BoostRelBar, limits.BoostRelBar, DamageSeverity.Damage, DamageLimits.BoostRelSignal));
@@ -109,6 +119,9 @@ public sealed partial class DynoView : UserControl
         }
 
         _viewModel = viewModel;
+        _stockLabel = string.Create(German, $"Serie {viewModel.Vehicle.Engine.PowerPs} PS / {viewModel.Vehicle.Engine.TorqueNm} Nm");
+        _powerEmpty.Text = $"Noch keine Messung – Test-Map links wählen und „Volllast-Messung starten“. Die gestrichelte Kurve ist die {_stockLabel}.";
+        BuildCharts(viewModel.DamageLimits);
         _viewModel.ResultChanged += UpdateCharts;
         UpdateCharts();
     }
@@ -117,7 +130,7 @@ public sealed partial class DynoView : UserControl
     {
         var legend = new WrapPanel { ItemSpacing = 14, LineSpacing = 4 };
         legend.Children.Add(LegendItem("Datenstand", TuneColor, false));
-        legend.Children.Add(LegendItem("Serie 150 PS / 330 Nm", StockColor, true));
+        legend.Children.Add(LegendItem(_stockLabel, StockColor, true));
         legend.Children.Add(LegendItem(string.Create(German, $"Warngrenze Drehmoment {limits.TorqueNm:0} Nm"), WarnColor, true));
         var header = new StackPanel
         {

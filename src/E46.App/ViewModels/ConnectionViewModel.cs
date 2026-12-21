@@ -81,6 +81,11 @@ public sealed partial class ConnectionViewModel : PageViewModel
 
     public string ProfileName => _state.Profile.Name;
 
+    public string SimulatorTitle => $"Simulator (virtueller {_state.Vehicle.ShortName})";
+
+    public string SimulatorDescription =>
+        $"{string.Join(", ", _state.Profile.Ecus.Select(e => e.Label))} werden auf Byte-Ebene nachgebildet – mit Motordaten und Kennlinien des {_state.Vehicle.Engine.Code}.";
+
     public bool IsConnected => _state.IsConnected;
 
     public bool IsDisconnected => !_state.IsConnected;
@@ -173,7 +178,7 @@ public sealed partial class ConnectionViewModel : PageViewModel
             {
                 await _state.ConnectSimulatorAsync(SelectedScenario.Scenario, cts.Token);
                 ApplySimulatorSettings();
-                StatusMessage = "Simulator verbunden – virtueller E46 320cd. Jetzt „Steuergeräte suchen“.";
+                StatusMessage = $"Simulator verbunden – virtueller {_state.Vehicle.ShortName}. Jetzt „Steuergeräte suchen“.";
             }
             else
             {

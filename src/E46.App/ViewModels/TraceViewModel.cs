@@ -28,6 +28,8 @@ public sealed partial class TraceViewModel : PageViewModel
 
     public ObservableCollection<TraceEntry> Entries { get; } = [];
 
+    public override void Shutdown() => _flushTimer.Stop();
+
     [ObservableProperty]
     public partial bool IsPaused { get; set; }
 

@@ -54,9 +54,9 @@ public sealed class CauseViewModel(DtcCause cause)
 
     public string Likelihood => cause.Likelihood switch
     {
-        CauseLikelihood.Hoch => "HÄUFIG",
-        CauseLikelihood.Mittel => "MÖGLICH",
-        _ => "SELTEN",
+        CauseLikelihood.Hoch => "Häufig",
+        CauseLikelihood.Mittel => "Möglich",
+        _ => "Selten",
     };
 
     public bool IsHigh => cause.Likelihood == CauseLikelihood.Hoch;
@@ -103,9 +103,9 @@ public sealed class FaultEntryViewModel
 
     public string StateText => Entry.State switch
     {
-        DtcState.Present => "VORHANDEN",
-        DtcState.Maturing => "TRITT AUF",
-        _ => "GESPEICHERT",
+        DtcState.Present => "Vorhanden",
+        DtcState.Maturing => "Tritt auf",
+        _ => "Gespeichert",
     };
 
     public string Summary
@@ -179,6 +179,9 @@ public sealed partial class SimFaultToggleViewModel(SimFaultInfo info, Action<Si
     partial void OnIsActiveChanged(bool value) => apply(Info.Fault, value);
 }
 
+/// <summary>Testknopf „Fehler auslösen“ (Fault null = zufälliger Motorfehler).</summary>
+public sealed record FaultTriggerItem(string Label, string Code, SimFault? Fault, bool IsRandom = false);
+
 /// <summary>
 /// Fehlerspeicher mit Reparaturhilfe (Phase 2): Lesen aller Steuergeräte, Klartext, typische
 /// M47TU-Ursachen, Prüfschritte mit Live-Werten, Löschen erst nach Bestätigung (Freigabe je Anfrage),
@@ -206,7 +209,79 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
         }
 
         SimFaults = [.. SimFaultCatalog.All.Select(info => new SimFaultToggleViewModel(info, ApplySimFault))];
+        FaultTriggers =
+        [
+            Trigger("Fehler auslösen: LMM", SimFault.MafDrift),
+            Trigger("Fehler: Ladedruck", SimFault.VntVacuumLeak),
+            Trigger("Fehler: Glühkerze", SimFault.GlowPlugCylinder2),
+            Trigger("Fehler: AGR-Ventil", SimFault.EgrStuckOpen),
+            Trigger("Fehler: Raildruck", SimFault.FuelFilterClogged),
+            Trigger("Fehler: Abblendlicht links", SimFault.LowBeamLeft),
+        ];
+        RandomFaultTrigger = new($"Zufälligen {state.Vehicle.Engine.Code}-Fehler erzeugen", "DDE", null, IsRandom: true);
         _state.PropertyChanged += OnStateChanged;
+    }
+
+    private FaultTriggerItem Trigger(string label, SimFault fault)
+    {
+        var info = SimFaultCatalog.Get(fault);
+        var ecu = _state.Profile.Ecus.FirstOrDefault(e => e.Id == info.EcuId)?.Label ?? info.EcuId;
+        return new FaultTriggerItem(label, info.EcuId == "DDE" ? info.Code : $"{ecu} {info.Code}", fault);
+    }
+
+    /// <summary>Testknöpfe (Simulator): Fehler sofort ins Steuergerät schreiben.</summary>
+    public IReadOnlyList<FaultTriggerItem> FaultTriggers { get; }
+
+    public FaultTriggerItem RandomFaultTrigger { get; }
+
+    /// <summary>Zuletzt ausgelöster Fehler (für Anzeige und Tests).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFaultMessage))]
+    public partial string? FaultMessage { get; set; }
+
+    [ObservableProperty]
+    public partial SimFaultInfo? LastTriggeredFault { get; set; }
+
+    public bool HasFaultMessage => FaultMessage is not null;
+
+    /// <summary>Fehler auslösen geht ohne Verbindung (startet den Simulator) und im Simulator – nie am echten Fahrzeug.</summary>
+    public bool CanTriggerFaults => !_state.IsLiveVehicle;
+
+    /// <summary>Defekt einbauen und den Fehlercode sofort ins Steuergerät schreiben (nur Simulator).</summary>
+    [RelayCommand]
+    public async Task TriggerFaultAsync(FaultTriggerItem? item)
+    {
+        if (item is null || _state.IsLiveVehicle)
+        {
+            return;
+        }
+
+        if (_state.Simulator is null && !await _state.EnsureSimulatorAsync())
+        {
+            FaultMessage = "Simulator startet nicht – unter „Verbindung“ prüfen.";
+            return;
+        }
+
+        if (_state.Simulator is not { } sim)
+        {
+            return;
+        }
+
+        var fault = item.Fault ?? PickRandomFault(sim.Engine);
+        var info = sim.Body.TriggerFault(fault);
+        LastTriggeredFault = info;
+        SyncToggles();
+        var ecu = _state.Profile.Ecus.FirstOrDefault(e => e.Id == info.EcuId)?.Label ?? info.EcuId;
+        FaultMessage = $"{ecu} {info.Code} geschrieben: {info.Title}. Symptom: {info.Symptom}. " +
+                       "Jetzt „Alle Fehlerspeicher lesen“, Reparaturhilfe ansehen und löschen.";
+    }
+
+    private SimFault PickRandomFault(EngineModel engine)
+    {
+        var candidates = SimFaultCatalog.All.Where(f => f.EcuId == "DDE").Select(f => f.Fault).ToList();
+        var fresh = candidates.Where(f => !engine.IsFaultActive(f)).ToList();
+        var pool = fresh.Count > 0 ? fresh : candidates;
+        return pool[Random.Shared.Next(pool.Count)];
     }
 
     public ObservableCollection<EcuFaultGroupViewModel> Groups { get; } = [];
@@ -371,6 +446,7 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
         }
     }
 
+    /// <summary>Alle simulierten Defekte reparieren (gespeicherte Fehler bleiben bis zum Löschen).</summary>
     [RelayCommand]
     public void RepairAll()
     {
@@ -378,6 +454,17 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
         {
             toggle.IsActive = false;
         }
+
+        if (_state.Simulator is { } sim)
+        {
+            foreach (var fault in sim.Engine.ActiveFaults)
+            {
+                sim.Engine.SetFault(fault, false);
+            }
+        }
+
+        SyncToggles();
+        FaultMessage = "Alle Defekte repariert. Die gespeicherten Fehler bleiben, bis sie hier gelöscht werden.";
     }
 
     protected override void OnActivated()
@@ -433,7 +520,7 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
         var de = CultureInfo.GetCultureInfo("de-DE");
         var sb = new StringBuilder();
         sb.AppendLine(CultureInfo.InvariantCulture, $"E46 Toolkit – Fehlerspeicher {label}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"{DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", de)} · {(_state.IsSimulation ? "SIMULATOR" : "Fahrzeug")}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", de)} · {(_state.IsSimulation ? "Simulator" : "Fahrzeug")}");
         sb.AppendLine("Hinweis: Code-Zuordnung am echten Fahrzeug noch unbestätigt.");
         sb.AppendLine();
         foreach (var group in Groups)
@@ -529,6 +616,7 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
         OnPropertyChanged(nameof(IsLiveVehicle));
         OnPropertyChanged(nameof(CanRead));
         OnPropertyChanged(nameof(ShowNotConnectedHint));
+        OnPropertyChanged(nameof(CanTriggerFaults));
         ReadAllCommand.NotifyCanExecuteChanged();
         foreach (var group in Groups)
         {

@@ -94,12 +94,12 @@
             <StackPanel Spacing="12" Margin="8,0,0,0">
                 <Border Classes="card" IsVisible="{Binding IsSimulation}">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="FAHRPEDAL" Classes="caption" />
+                        <TextBlock Text="Fahrpedal" Classes="caption" />
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock FontSize="40" FontWeight="SemiBold"
                                        Text="{Binding Pedal, StringFormat='{}{0:0} %'}" />
                             <Border Grid.Column="1" Classes="badge danger" IsVisible="{Binding LimpMode}" VerticalAlignment="Center">
-                                <TextBlock Text="▲ NOTLAUF" />
+                                <TextBlock Text="Notlauf" />
                             </Border>
                         </Grid>
                         <Slider x:Name="PedalSlider" Minimum="0" Maximum="100" Value="{Binding Pedal}" TickFrequency="10" IsSnapToTickEnabled="False" />
@@ -109,7 +109,7 @@
                             <Button x:Name="FullThrottleButton" Content="Vollgas" Command="{Binding SetPedalCommand}" CommandParameter="100" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                         </UniformGrid>
 
-                        <TextBlock Text="LAST" Classes="caption" Margin="0,8,0,0" />
+                        <TextBlock Text="Last" Classes="caption" Margin="0,8,0,0" />
                         <ComboBox x:Name="LoadCombo" ItemsSource="{Binding LoadOptions}" SelectedItem="{Binding SelectedLoad}" HorizontalAlignment="Stretch" />
 
                         <StackPanel Spacing="6" IsVisible="{Binding IsRoad}">
@@ -134,7 +134,7 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <TextBlock Text="MOTOR" Classes="caption" Margin="0,8,0,0" />
+                        <TextBlock Text="Motor" Classes="caption" Margin="0,8,0,0" />
                         <UniformGrid Columns="2" ColumnSpacing="6">
                             <Button Content="Motor starten" Command="{Binding StartEngineCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                             <Button Content="Motor abstellen" Command="{Binding StopEngineCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
@@ -149,7 +149,7 @@
 
                 <Border Classes="card">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="SO TESTEST DU VOLLLAST" Classes="caption" />
+                        <TextBlock Text="So testest du Volllast" Classes="caption" />
                         <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
                                    Text="1. Last „Prüfstand“ wählen, Bremse „Drehzahl halten“. 2. Vollgas. 3. Bremsdrehzahl langsam von 1500 auf 4500 schieben und Ladedruck, Rail und Abgastemperatur beobachten." />
                         <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"

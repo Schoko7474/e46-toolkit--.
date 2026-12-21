@@ -276,8 +276,8 @@ public sealed class RoundGauge : Control
 
         var status = state switch
         {
-            GaugeState.Danger => "▲ GRENZE",
-            GaugeState.Warn => "▲ WARNUNG",
+            GaugeState.Danger => "Grenze",
+            GaugeState.Warn => "Warnung",
             _ => null,
         };
         if (status is not null)

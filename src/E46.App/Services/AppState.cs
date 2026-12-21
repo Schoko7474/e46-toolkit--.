@@ -3,6 +3,7 @@ using E46.Core.Faults;
 using E46.Core.Profiles;
 using E46.Core.Tracing;
 using E46.Core.Transport;
+using E46.Core.Vehicles;
 using E46.Protocols.Bus;
 using E46.Protocols.Link;
 using E46.Simulator;
@@ -24,13 +25,18 @@ public enum ConnectionMode
 /// </summary>
 public sealed partial class AppState : ObservableObject
 {
-    public AppState(VehicleProfile? profile = null, SimulatorOptions? simulatorOptions = null)
+    public AppState(VehicleProfile? profile = null, SimulatorOptions? simulatorOptions = null, VehicleSpec? vehicle = null, CarModelLibrary? carModels = null)
     {
-        Profile = profile ?? ProfileLoader.LoadDefault();
-        SimulatorOptions = simulatorOptions ?? new SimulatorOptions();
+        Vehicle = vehicle ?? simulatorOptions?.Vehicle ?? VehicleCatalog.Default;
+        Profile = profile ?? ProfileLoader.Load(Vehicle);
+        SimulatorOptions = (simulatorOptions ?? new SimulatorOptions()) with { Vehicle = Vehicle };
         Knowledge = DtcKnowledgeBase.LoadDefault(Profile.Measurements.Select(m => m.Id).ToHashSet(StringComparer.Ordinal));
         Hub = new LiveDataHub(this);
+        CarModels = carModels ?? new CarModelLibrary();
     }
+
+    /// <summary>Ausgewähltes Fahrzeug (Motor, Antrieb, Steuergeräte, Kennlinien).</summary>
+    public VehicleSpec Vehicle { get; }
 
     public VehicleProfile Profile { get; }
 
@@ -46,7 +52,7 @@ public sealed partial class AppState : ObservableObject
     private ApprovalStore? _approvals;
 
     /// <summary>3D-Modell der Fahrzeugansicht (eingebaut oder importiert).</summary>
-    public CarModelLibrary CarModels { get; } = new();
+    public CarModelLibrary CarModels { get; }
 
     public SimulatorOptions SimulatorOptions { get; }
 
@@ -75,6 +81,11 @@ public sealed partial class AppState : ObservableObject
     public event Action<Type>? NavigationRequested;
 
     public void RequestNavigation<TPage>() => NavigationRequested?.Invoke(typeof(TPage));
+
+    /// <summary>Eine Seite möchte das Fahrzeug wechseln (Auswahl im Simulator oder Prüfstand).</summary>
+    public event Action<VehicleSpec>? VehicleChangeRequested;
+
+    public void RequestVehicle(VehicleSpec vehicle) => VehicleChangeRequested?.Invoke(vehicle);
 
     /// <summary>
     /// Startet den Simulator, wenn gerade nichts verbunden ist (das virtuelle Fahrzeug ist dann sofort
@@ -118,6 +129,11 @@ public sealed partial class AppState : ObservableObject
 
     public async Task ConnectSerialAsync(string portName, SerialOptions serialOptions, EchoMode echoMode, CancellationToken cancellationToken)
     {
+        if (!Vehicle.RealVehicleSupported)
+        {
+            throw new InvalidOperationException(Vehicle.RealVehicleNote);
+        }
+
         await DisconnectAsync();
         var transport = new SerialKLineTransport(portName, serialOptions);
         await ConnectAsync(transport, echoMode, cancellationToken);

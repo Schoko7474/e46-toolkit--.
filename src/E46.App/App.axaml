@@ -14,31 +14,45 @@
         <ResourceDictionary.MergedDictionaries>
             <ResourceInclude Source="/Assets/Brand.axaml" />
         </ResourceDictionary.MergedDictionaries>
-        <!-- Farben -->
-        <Color x:Key="BgColor">#0F1115</Color>
-        <Color x:Key="SurfaceColor">#171A20</Color>
-        <Color x:Key="Surface2Color">#1E222A</Color>
-        <Color x:Key="LineColor">#2A2F38</Color>
-        <Color x:Key="TextColor">#E7E9EC</Color>
-        <Color x:Key="MutedColor">#98A1AD</Color>
-        <Color x:Key="AccentColor">#4C9AFF</Color>
-        <Color x:Key="OkColor">#2FBF71</Color>
-        <Color x:Key="WarnColor">#F5A524</Color>
-        <Color x:Key="DangerColor">#E5484D</Color>
+        <!--
+            Farben: Schiefer-Graphit (Werkstatt bei Nacht) mit der orangen Instrumentenbeleuchtung des Kombis
+            als einzigem Akzent. Cyan ist nur die Markenfarbe (Logo, Hinweise).
+        -->
+        <Color x:Key="BgColor">#121820</Color>
+        <Color x:Key="SurfaceColor">#18202A</Color>
+        <Color x:Key="Surface2Color">#202A36</Color>
+        <Color x:Key="Surface3Color">#283442</Color>
+        <Color x:Key="LineColor">#2C3846</Color>
+        <Color x:Key="TextColor">#EEF2F6</Color>
+        <Color x:Key="MutedColor">#9AA7B6</Color>
+        <Color x:Key="AccentColor">#FF8A2B</Color>
+        <Color x:Key="BrandColor">#2BC4E8</Color>
+        <Color x:Key="OkColor">#3DCB80</Color>
+        <Color x:Key="WarnColor">#F2B33D</Color>
+        <Color x:Key="DangerColor">#FF5A5F</Color>
 
         <SolidColorBrush x:Key="BgBrush" Color="{StaticResource BgColor}" />
         <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
         <SolidColorBrush x:Key="Surface2Brush" Color="{StaticResource Surface2Color}" />
+        <SolidColorBrush x:Key="Surface3Brush" Color="{StaticResource Surface3Color}" />
         <SolidColorBrush x:Key="LineBrush" Color="{StaticResource LineColor}" />
         <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextColor}" />
         <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource MutedColor}" />
         <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+        <SolidColorBrush x:Key="AccentInkBrush" Color="#1B1006" />
+        <SolidColorBrush x:Key="AccentSoftBrush" Color="#26FF8A2B" />
+        <SolidColorBrush x:Key="BrandBrush" Color="{StaticResource BrandColor}" />
         <SolidColorBrush x:Key="OkBrush" Color="{StaticResource OkColor}" />
         <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource WarnColor}" />
         <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
-        <SolidColorBrush x:Key="WarnSoftBrush" Color="#33F5A524" />
-        <SolidColorBrush x:Key="DangerSoftBrush" Color="#33E5484D" />
-        <SolidColorBrush x:Key="OkSoftBrush" Color="#262FBF71" />
+        <SolidColorBrush x:Key="WarnSoftBrush" Color="#2BF2B33D" />
+        <SolidColorBrush x:Key="DangerSoftBrush" Color="#2EFF5A5F" />
+        <SolidColorBrush x:Key="OkSoftBrush" Color="#243DCB80" />
+        <SolidColorBrush x:Key="InfoSoftBrush" Color="#1C2BC4E8" />
+
+        <!-- Schrift: Barlow (an Straßenschilder angelehnt) für Text, Barlow Semi Condensed für Titel und Messwerte. SIL OFL 1.1. -->
+        <FontFamily x:Key="UiFont">avares://Fluxbolt/Assets/Fonts#Barlow</FontFamily>
+        <FontFamily x:Key="DisplayFont">avares://Fluxbolt/Assets/Fonts#Barlow Semi Condensed</FontFamily>
 
         <conv:IconKeyConverter x:Key="IconKey" />
         <conv:TraceKindBrushConverter x:Key="TraceKindBrush" />
@@ -55,6 +69,8 @@
         <StreamGeometry x:Key="Icon.Gauge">M12,4A9,9 0 0,0 3,13C3,15.5 4,17.7 5.6,19.4L7,18A7,7 0 0,1 5,13A7,7 0 0,1 12,6A7,7 0 0,1 19,13A7,7 0 0,1 17,18L18.4,19.4C20,17.7 21,15.5 21,13A9,9 0 0,0 12,4M16,8.5L11.2,12.1A1.6,1.6 0 0,0 12,15A1.6,1.6 0 0,0 13.4,13.2Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Car">M5,11L6.5,6.5H17.5L19,11M17.5,16A1.5,1.5 0 0,1 16,14.5A1.5,1.5 0 0,1 17.5,13A1.5,1.5 0 0,1 19,14.5A1.5,1.5 0 0,1 17.5,16M6.5,16A1.5,1.5 0 0,1 5,14.5A1.5,1.5 0 0,1 6.5,13A1.5,1.5 0 0,1 8,14.5A1.5,1.5 0 0,1 6.5,16M18.92,6C18.72,5.42 18.16,5 17.5,5H6.5C5.84,5 5.28,5.42 5.08,6L3,12V20A1,1 0 0,0 4,21H5A1,1 0 0,0 6,20V19H18V20A1,1 0 0,0 19,21H20A1,1 0 0,0 21,20V12L18.92,6Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Dyno">M2,19H22V21H2V19M7,12A3,3 0 0,1 10,15A3,3 0 0,1 7,18A3,3 0 0,1 4,15A3,3 0 0,1 7,12M17,12A3,3 0 0,1 20,15A3,3 0 0,1 17,18A3,3 0 0,1 14,15A3,3 0 0,1 17,12M3,10L6,4H18L21,10H3Z</StreamGeometry>
+        <StreamGeometry x:Key="Icon.Service">M10,17L6,13L7.41,11.58L10,14.17L16.59,7.58L18,9M12,3A1,1 0 0,1 13,4A1,1 0 0,1 12,5A1,1 0 0,1 11,4A1,1 0 0,1 12,3M19,3H14.82C14.4,1.84 13.3,1 12,1C10.7,1 9.6,1.84 9.18,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3Z</StreamGeometry>
+        <StreamGeometry x:Key="Icon.Lights">M13,4.8C9,4.8 9,19.2 13,19.2C17,19.2 22,16.5 22,12C22,7.5 17,4.8 13,4.8M13.1,17.2C12.7,16.8 12,15.1 12,12C12,8.9 12.7,7.2 13.1,6.8C16,6.9 20,8.7 20,12C20,15.3 16,17.1 13.1,17.2M2,5H9.5C9.3,5.6 9,6.4 8.8,7H2V5M8.2,11C8.1,11.6 8.1,12.4 8.1,13H2V11H8.2M8.8,17C9,17.6 9.2,18.4 9.5,19H2V17H8.8Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Shield">M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9L10,17Z</StreamGeometry>
         </ResourceDictionary>
     </Application.Resources>
@@ -65,33 +81,59 @@
         <Style Selector="Window">
             <Setter Property="Background" Value="{StaticResource BgBrush}" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+        <Style Selector="UserControl">
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         </Style>
 
-        <!-- Karten und Schrift -->
+        <!-- Karten: flach, Haarlinie, keine Schatten. Radien nach Hierarchie: Karte 8, Kachel 6, Marke 3. -->
         <Style Selector="Border.card">
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Padding" Value="16" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="18,16" />
         </Style>
+        <Style Selector="Border.card.raised">
+            <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
+        </Style>
+        <Style Selector="Border.panel">
+            <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,10" />
+        </Style>
+
+        <!-- Typografie -->
         <Style Selector="TextBlock.h1">
-            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="FontSize" Value="28" />
             <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LetterSpacing" Value="0.2" />
         </Style>
         <Style Selector="TextBlock.h2">
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="FontSize" Value="19" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,0,0,10" />
         </Style>
         <Style Selector="TextBlock.muted">
             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
         </Style>
+        <!-- Kartentitel (früher Versal-Etikett): halbschmal, Satzschreibung -->
         <Style Selector="TextBlock.caption">
-            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="FontSize" Value="16" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="LetterSpacing" Value="0.6" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+        </Style>
+        <Style Selector="TextBlock.readout">
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontFeatures" Value="+tnum" />
         </Style>
         <Style Selector="TextBlock.mono">
             <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
@@ -104,14 +146,13 @@
 
         <!-- Kleine Markierungen ("unbestätigt", Phase …) -->
         <Style Selector="Border.badge">
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Padding" Value="7,2" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style Selector="Border.badge > TextBlock">
-            <Setter Property="FontSize" Value="10" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="LetterSpacing" Value="0.5" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="Border.warn">
             <Setter Property="Background" Value="{StaticResource WarnSoftBrush}" />
@@ -132,42 +173,162 @@
             <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
         </Style>
 
-        <!-- Hinweis-Leisten -->
+        <!-- Hinweis-Leisten: farbige Kante links statt Rahmen rundum -->
         <Style Selector="Border.notice">
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="12,8" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+            <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
         </Style>
         <Style Selector="Border.notice.warn">
-            <Setter Property="BorderBrush" Value="#66F5A524" />
+            <Setter Property="BorderBrush" Value="{StaticResource WarnBrush}" />
+            <Setter Property="Background" Value="{StaticResource WarnSoftBrush}" />
         </Style>
         <Style Selector="Border.notice.danger">
-            <Setter Property="BorderBrush" Value="#66E5484D" />
+            <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
+            <Setter Property="Background" Value="{StaticResource DangerSoftBrush}" />
+        </Style>
+        <Style Selector="Border.notice.ok">
+            <Setter Property="BorderBrush" Value="{StaticResource OkBrush}" />
+            <Setter Property="Background" Value="{StaticResource OkSoftBrush}" />
         </Style>
         <Style Selector="Border.notice.info">
-            <Setter Property="Background" Value="#1A4C9AFF" />
-            <Setter Property="BorderBrush" Value="#554C9AFF" />
+            <Setter Property="BorderBrush" Value="{StaticResource BrandBrush}" />
+            <Setter Property="Background" Value="{StaticResource InfoSoftBrush}" />
         </Style>
 
-        <!-- Navigation -->
+        <!-- Schaltflächen -->
+        <Style Selector="Button">
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="Button.accent">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource AccentInkBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource AccentInkBrush}" />
+        </Style>
+        <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#FFA04F" />
+            <Setter Property="Foreground" Value="{StaticResource AccentInkBrush}" />
+        </Style>
+        <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#E57414" />
+            <Setter Property="Foreground" Value="{StaticResource AccentInkBrush}" />
+        </Style>
+        <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource Surface3Brush}" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="Button.danger">
+            <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+        </Style>
+        <!-- Umschalter in Segmenten (z. B. 3D-Fahrzeug / Kombiinstrument) -->
+        <Style Selector="ToggleButton.segment">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.segment:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource AccentInkBrush}" />
+        </Style>
+
+        <!-- Navigation: aktiver Eintrag mit orangem Balken links (wie ein Schaltblitz) -->
         <Style Selector="ListBox.nav">
             <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="0" />
         </Style>
         <Style Selector="ListBox.nav ListBoxItem">
-            <Setter Property="Padding" Value="12,9" />
-            <Setter Property="Margin" Value="0,2" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="ListBox.nav ListBoxItem:selected PathIcon">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <Style Selector="TextBlock.navGroup">
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#6F7D8D" />
+            <Setter Property="Margin" Value="12,14,0,4" />
         </Style>
 
         <!-- Messwert-Kacheln -->
         <Style Selector="Border.tile">
-            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="12,8" />
             <Setter Property="Margin" Value="0,0,8,8" />
             <Setter Property="Width" Value="160" />
+        </Style>
+
+        <!-- Eingaben etwas ruhiger -->
+        <Style Selector="ComboBox">
+            <Setter Property="CornerRadius" Value="5" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="CornerRadius" Value="5" />
+        </Style>
+        <Style Selector="ProgressBar">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Background" Value="{StaticResource Surface3Brush}" />
+            <Setter Property="CornerRadius" Value="2" />
+        </Style>
+        <Style Selector="ProgressBar.warn">
+            <Setter Property="Foreground" Value="{StaticResource WarnBrush}" />
+        </Style>
+        <Style Selector="ProgressBar.danger">
+            <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+        </Style>
+        <Style Selector="TextBlock.warn">
+            <Setter Property="Foreground" Value="{StaticResource WarnBrush}" />
+        </Style>
+        <Style Selector="TextBlock.danger">
+            <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+        </Style>
+        <Style Selector="TextBlock.ok">
+            <Setter Property="Foreground" Value="{StaticResource OkBrush}" />
+        </Style>
+
+        <!-- Fahrzeugwahl in der Kopfzeile -->
+        <Style Selector="ComboBox.vehicle">
+            <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,6,8,6" />
+            <Setter Property="MinWidth" Value="380" />
+        </Style>
+        <Style Selector="Slider">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <Style Selector="GridSplitter.preview">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="GridSplitter.preview:pointerover">
+            <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
         </Style>
     </Application.Styles>
 </Application>

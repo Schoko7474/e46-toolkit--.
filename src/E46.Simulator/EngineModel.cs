@@ -1,5 +1,6 @@
 using E46.Core.Faults;
 using E46.Core.Tuning;
+using E46.Core.Vehicles;
 
 namespace E46.Simulator;
 
@@ -49,7 +50,8 @@ public enum DynoBrakeMode
 }
 
 /// <summary>
-/// Physikalisch vereinfachtes, aber in sich stimmiges Modell eines M47TU (2,0 l, 150 PS) mit
+/// Physikalisch vereinfachtes, aber in sich stimmiges Modell eines Common-Rail-Diesels (Standard: M47TU,
+/// 2,0 l, 150 PS; über <see cref="SimulatorOptions.Vehicle"/> auch N47 und N57Z) mit
 /// Drehmomentbegrenzer, Rauchbegrenzer, VNT-Lader, Common-Rail, AGR, Abgastemperatur, Ruß,
 /// Antriebsstrang (Gänge, Fahrzeugmasse, Prüfstand), typischen Defekten und der Eigendiagnose
 /// der DDE (Fehlerspeicher, Notlauf). Kein Ersatz für echte Messwerte: Es dient dazu, Abläufe,
@@ -82,24 +84,23 @@ public sealed class EngineModel
     public const string Lambda = "lambda";
     public const string GearSignal = "gear";
     public const string LoadSignal = "load";
+    public const string DpfSoot = "dpf_soot";
+    public const string DpfAsh = "dpf_ash";
+    public const string DpfPressure = "dpf_dp";
+    public const string DpfTemperature = "dpf_temp";
+    public const string DpfRegeneration = "dpf_regen";
+    public const string DpfDistance = "dpf_km";
 
-    // Fahrzeug/Antrieb (Näherungswerte E46 320cd, 5-Gang)
-    public static IReadOnlyList<double> GearRatios { get; } = [4.23, 2.52, 1.66, 1.22, 1.00];
+    /// <summary>Rußbeladung, ab der die DDE selbst eine Regeneration anfordert (g).</summary>
+    public const double DpfRegenThreshold = 24;
 
-    public const double FinalDrive = 2.35;
-    public const double WheelRadius = 0.316;
+    /// <summary>Kühlmitteltemperatur, die eine Zwangsregeneration mindestens verlangt (°C).</summary>
+    public const double DpfMinCoolant = 75;
 
-    /// <summary>Fahrgeschwindigkeit in km/h bei Drehzahl und Gang (ohne Schlupf).</summary>
-    public static double SpeedKmhAt(double rpm, int gear) =>
-        rpm * 2 * Math.PI / 60 * WheelRadius / (GearRatios[Math.Clamp(gear, 1, GearRatios.Count) - 1] * FinalDrive) * 3.6;
-    public const double VehicleMass = 1500;
     private const double DrivelineEfficiency = 0.92;
-    private const double EngineInertia = 0.22;
     private const double DynoInertia = 6.0;
-    private const double CylinderVolume = 0.4985e-3;
     private const double VolumetricEfficiency = 0.85;
     private const double FuelEnergyPerMg = 42.8;
-    private const double DynoGear = 4;
 
     /// <summary>Verzögerung beim Ausrollen ohne Antrieb (Fahrer bremst sanft), m/s².</summary>
     private const double CoastBrake = 1.2;
@@ -137,7 +138,28 @@ public sealed class EngineModel
     private double? _targetSpeed;
     private DynoBrakeMode _brakeMode = DynoBrakeMode.Load;
     private double _brakeRpm = 1300;
-    private TuneMap _tune = TuneMap.Stock;
+    private TuneMap _tune;
+    private readonly VehicleSpec _vehicle;
+    private readonly IReadOnlyList<double> _ratios;
+    private readonly double _finalDrive;
+    private readonly double _wheelRadius;
+    private readonly double _mass;
+    private readonly double _cylinderVolume;
+    private readonly double _cylinderFactor;
+    private readonly double _engineInertia;
+    private readonly double _frictionScale;
+    private readonly double _idleRpm;
+    private readonly double _maxRpm;
+    private readonly int _dynoGear;
+    private readonly double _exhaustReferenceQ;
+    private readonly double _boostReferenceQ;
+    private double _dpfSoot;
+    private double _dpfAsh;
+    private double _dpfTemp;
+    private double _dpfKm;
+    private DpfRegenerationState _dpfState;
+    private double _dpfRegenTime;
+    private int _dpfRegenerations;
 
     private double _rpm;
     private double _pedal;
@@ -159,8 +181,8 @@ public sealed class EngineModel
     private double _egt;
     private double _vehicleSpeed; // m/s
     private double _wheelAngle; // rad, für die 3D-Ansicht
-    private double _odometerKm = 187_452;
-    private double _fuelLevel = 42;
+    private double _odometerKm;
+    private double _fuelLevel;
     private bool _clutchSlipping;
     private int _autoGear = 1;
 
@@ -169,6 +191,28 @@ public sealed class EngineModel
         ArgumentNullException.ThrowIfNull(options);
         _time = time ?? TimeProvider.System;
         _noise = new Random(options.Seed);
+        _vehicle = options.Vehicle;
+        var engine = _vehicle.Engine;
+        var drive = _vehicle.Drivetrain;
+        _ratios = drive.GearRatios;
+        _finalDrive = drive.FinalDrive;
+        _wheelRadius = drive.WheelRadius;
+        _mass = drive.MassKg;
+        _cylinderVolume = engine.CylinderVolume;
+        _cylinderFactor = engine.Cylinders / 4.0;
+        _engineInertia = 0.22 * engine.DisplacementCc / 1995 * (engine.Cylinders > 4 ? 1.25 : 1.0);
+        _frictionScale = engine.DisplacementCc / 1995;
+        _idleRpm = engine.IdleRpm;
+        _maxRpm = engine.MaxRpm;
+        _dynoGear = Math.Clamp(drive.DynoGear, 1, _ratios.Count);
+        _tune = _vehicle.StockTune;
+        _exhaustReferenceQ = 0.68 * _vehicle.StockTune.TorqueLimiter.Max;
+        _boostReferenceQ = 45 * _vehicle.StockTune.TorqueLimiter.Max / 61.5;
+        _odometerKm = _vehicle.SimulatorOdometerKm;
+        _fuelLevel = Math.Round(_vehicle.FuelTankLiters * 0.66);
+        _dpfSoot = engine.HasDpf ? options.InitialDpfSootGrams : 0;
+        _dpfAsh = engine.HasDpf ? 38 + ((_odometerKm - 100_000) / 1000 * 0.12) : 0;
+        _dpfKm = engine.HasDpf ? 180 : 0;
         _ambient = options.AmbientTemperature;
         _patm = options.AtmosphericPressure;
         _coolant = options.InitialCoolant ?? _ambient;
@@ -182,7 +226,7 @@ public sealed class EngineModel
         if (_scenario != EngineScenario.IgnitionOn)
         {
             // Motor läuft bereits im Leerlauf.
-            _rpm = 800;
+            _rpm = _idleRpm;
             _injq = 4.5;
             _mafAct = _mafSet = 350;
             _railAct = _railSet = 280;
@@ -197,8 +241,28 @@ public sealed class EngineModel
         Rpm, InjectionQuantity, Pedal, Coolant, IntakeAir, FuelTemperature, BatteryVoltage, BoostSetpoint,
         BoostActual, AirMassSetpoint, AirMassActual, AtmosphericPressure, RailSetpoint, RailActual, Speed,
         OutsideTemperature, FuelLevel, OilTemperature, ExhaustTemperature, Torque, Power, Soot, Lambda,
-        GearSignal, LoadSignal,
+        GearSignal, LoadSignal, DpfSoot, DpfAsh, DpfPressure, DpfTemperature, DpfRegeneration, DpfDistance,
     ];
+
+    /// <summary>Das simulierte Fahrzeug (Motor, Antrieb, Batterie).</summary>
+    public VehicleSpec Vehicle => _vehicle;
+
+    /// <summary>Übersetzungen der Gänge.</summary>
+    public IReadOnlyList<double> GearRatios => _ratios;
+
+    /// <summary>Gang, in dem der Prüfstand fährt.</summary>
+    public int DynoGear => _dynoGear;
+
+    /// <summary>Fahrgeschwindigkeit in km/h bei Drehzahl und Gang (ohne Schlupf).</summary>
+    public double SpeedKmhAt(double rpm, int gear) => SpeedKmhAt(_vehicle, rpm, gear);
+
+    /// <summary>Fahrgeschwindigkeit in km/h bei Drehzahl und Gang (ohne Schlupf).</summary>
+    public static double SpeedKmhAt(VehicleSpec vehicle, double rpm, int gear)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        var d = vehicle.Drivetrain;
+        return rpm * 2 * Math.PI / 60 * d.WheelRadius / (d.GearRatios[Math.Clamp(gear, 1, d.GearRatios.Count) - 1] * d.FinalDrive) * 3.6;
+    }
 
     /// <summary>Fehlerspeicher der simulierten DDE.</summary>
     public DtcMemory Dtc { get; } = new();
@@ -231,11 +295,11 @@ public sealed class EngineModel
         set => Write(() => _loadMode = value);
     }
 
-    /// <summary>Eingelegter Gang 1–5 (Straße).</summary>
+    /// <summary>Eingelegter Gang (Straße), 1 bis Anzahl der Gänge.</summary>
     public int Gear
     {
         get => Read(() => _gear);
-        set => Write(() => _gear = Math.Clamp(value, 1, GearRatios.Count));
+        set => Write(() => _gear = Math.Clamp(value, 1, _ratios.Count));
     }
 
     /// <summary>Zielgeschwindigkeit im Szenario <see cref="EngineScenario.Drive"/>.</summary>
@@ -255,7 +319,7 @@ public sealed class EngineModel
     public double BrakeRpm
     {
         get => Read(() => _brakeRpm);
-        set => Write(() => _brakeRpm = Math.Clamp(value, 700, 5200));
+        set => Write(() => _brakeRpm = Math.Clamp(value, 700, _maxRpm));
     }
 
     /// <summary>Datenstand (Kennlinien) der simulierten DDE.</summary>
@@ -275,6 +339,77 @@ public sealed class EngineModel
     public bool LimpMode => Read(IsLimp);
 
     public double OdometerKm => Read(() => _odometerKm);
+
+    /// <summary>Kühlmitteltemperatur (ohne Rauschen).</summary>
+    public double CoolantTemperature => Read(() => _coolant);
+
+    /// <summary>Zustand des Dieselpartikelfilters (null = kein DPF verbaut).</summary>
+    public DpfStatus? Dpf
+    {
+        get
+        {
+            lock (_gate)
+            {
+                CatchUp();
+                return _vehicle.Engine.HasDpf ? DpfNow() : null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Zwangsregeneration anfordern (Werkstattfunktion, nur Simulator). Vorbedingungen wie im echten Ablauf:
+    /// DPF verbaut, Motor läuft im Stand, Kühlmittel über <see cref="DpfMinCoolant"/>, kein Notlauf,
+    /// keine Regeneration aktiv, Tank nicht fast leer.
+    /// </summary>
+    public DpfRequestResult RequestDpfRegeneration()
+    {
+        lock (_gate)
+        {
+            CatchUp();
+            var reasons = DpfPreconditions();
+            if (reasons.Count > 0)
+            {
+                return new DpfRequestResult(false, reasons);
+            }
+
+            _dpfState = DpfRegenerationState.Requested;
+            _dpfRegenTime = 0;
+            return new DpfRequestResult(true, []);
+        }
+    }
+
+    /// <summary>Vorbedingungen der Zwangsregeneration, die gerade nicht erfüllt sind (leer = alles erfüllt).</summary>
+    public IReadOnlyList<string> DpfRegenerationBlockers()
+    {
+        lock (_gate)
+        {
+            CatchUp();
+            return DpfPreconditions();
+        }
+    }
+
+    /// <summary>Laufende Regeneration abbrechen.</summary>
+    public void CancelDpfRegeneration() => Write(() =>
+    {
+        _dpfState = DpfRegenerationState.Off;
+        _dpfRegenTime = 0;
+    });
+
+    /// <summary>Motor sofort betriebswarm (Kühlmittel 90 °C, Öl 92 °C) – erspart im Simulator das Warmfahren.</summary>
+    public void WarmUp() => Write(() =>
+    {
+        _coolant = Math.Max(_coolant, 90);
+        _oil = Math.Max(_oil, 92);
+    });
+
+    /// <summary>Rußbeladung setzen (Simulator: z. B. viel Kurzstrecke nachbilden).</summary>
+    public void SetDpfSoot(double grams) => Write(() =>
+    {
+        if (_vehicle.Engine.HasDpf)
+        {
+            _dpfSoot = Math.Clamp(grams, 0, 60);
+        }
+    });
 
     public IReadOnlyCollection<SimFault> ActiveFaults => Read(() => (IReadOnlyCollection<SimFault>)[.. _faults]);
 
@@ -460,7 +595,8 @@ public sealed class EngineModel
         double injTarget = 0;
         if (running)
         {
-            var idleError = 800 - _rpm;
+            var idleTarget = _dpfState == DpfRegenerationState.Active && _vehicleSpeed < 0.5 ? _idleRpm + 350 : _idleRpm;
+            var idleError = idleTarget - _rpm;
             _idleIntegral = Math.Clamp(_idleIntegral + (idleError * dt * 0.01), -3, 6);
             var idleQ = Math.Clamp(4.5 + (idleError * 0.03) + _idleIntegral, 0, 18);
             var driverQ = _pedal / 100 * torqueLimit;
@@ -488,8 +624,8 @@ public sealed class EngineModel
         var lambdaNow = _injq > 0.5 ? _mafAct / (14.5 * _injq) : 9.99;
         var lambdaPenalty = 1 - (0.6 * Math.Pow(Math.Max(0, 1.25 - lambdaNow), 2));
         var eta = Efficiency(_rpm) * lambdaPenalty * (Has(SimFault.InjectorCylinder3) ? 0.97 : 1.0);
-        var indicated = _injq * (FuelEnergyPerMg / Math.PI) * eta;
-        var friction = _rpm > 1 ? 18 + (0.0045 * _rpm) : 0;
+        var indicated = _injq * (FuelEnergyPerMg / Math.PI) * _cylinderFactor * eta;
+        var friction = _rpm > 1 ? (18 + (0.0045 * _rpm)) * _frictionScale : 0;
         _torque = indicated - friction;
 
         // 4. Drehzahl und Fahrzeug
@@ -513,7 +649,9 @@ public sealed class EngineModel
             _boostSet = _patm;
         }
 
-        var capability = 2350 * Math.Clamp((_rpm - 850) / 1150, 0, 1) * Math.Clamp(Math.Pow(_injq / 45, 0.8), 0, 1.15);
+        var engineSpec = _vehicle.Engine;
+        var capability = engineSpec.BoostCapabilityHpa * Math.Clamp((_rpm - engineSpec.BoostSpoolRpm) / 1150, 0, 1) *
+                         Math.Clamp(Math.Pow(_injq / _boostReferenceQ, 0.8), 0, 1.15);
         if (Has(SimFault.VntVacuumLeak))
         {
             capability *= 0.3;
@@ -539,10 +677,10 @@ public sealed class EngineModel
             : 0;
         _egr = Has(SimFault.EgrStuckOpen) && running ? Math.Max(normalEgr, 0.24) : normalEgr;
         var chargeKelvin = _iat + 273.15;
-        var freshAir = VolumetricEfficiency * (_boostAct * 100 / (287 * chargeKelvin)) * CylinderVolume * 1e6;
+        var freshAir = VolumetricEfficiency * (_boostAct * 100 / (287 * chargeKelvin)) * _cylinderVolume * 1e6;
         var airTarget = running ? freshAir * (1 - _egr) : 0;
         _mafAct += (airTarget - _mafAct) * Lag(dt, 0.15);
-        var setAir = VolumetricEfficiency * (_boostSet * 100 / (287 * chargeKelvin)) * CylinderVolume * 1e6;
+        var setAir = VolumetricEfficiency * (_boostSet * 100 / (287 * chargeKelvin)) * _cylinderVolume * 1e6;
         _mafSet = running ? setAir * (1 - normalEgr) : 0;
 
         // 7. Raildruck (bar)
@@ -551,10 +689,10 @@ public sealed class EngineModel
             var full = _tune.RailTarget.At(_rpm);
             var railShare = Math.Pow(Math.Clamp(engineLoad, 0, 1), 0.8);
             _railSet = 230 + ((full - 230) * railShare) + (_rpm * 0.03 * (1 - railShare));
-            var pumpLimit = 1850.0;
+            var pumpLimit = engineSpec.RailPumpMaxBar;
             if (Has(SimFault.FuelFilterClogged))
             {
-                pumpLimit = Math.Max(250, 1700 - (_injq * _rpm * 0.0075));
+                pumpLimit = Math.Max(250, (engineSpec.RailPumpMaxBar - 150) - (_injq * _rpm * 0.0075 * _cylinderFactor));
             }
 
             var railTarget = Math.Min(_railSet, pumpLimit);
@@ -595,7 +733,7 @@ public sealed class EngineModel
         double egtTarget;
         if (running && _injq > 0.3)
         {
-            var exhaustShare = 0.22 + (0.10 * Math.Clamp((_injq - 42) / 40, 0, 1)) + (0.04 * _rpm / 4500);
+            var exhaustShare = 0.22 + (0.10 * Math.Clamp((_injq - _exhaustReferenceQ) / 40, 0, 1)) + (0.04 * _rpm / 4500);
             var heat = _injq * FuelEnergyPerMg * exhaustShare;
             var mass = ((_mafAct / Math.Max(0.3, 1 - _egr)) + _injq) * 1.15e-3;
             egtTarget = _iat + (heat / mass) + 40 + (0.01 * _rpm);
@@ -607,10 +745,20 @@ public sealed class EngineModel
 
         _egt += (egtTarget - _egt) * Lag(dt, running ? 1.2 : 30);
 
+        // 8b. Dieselpartikelfilter
+        if (engineSpec.HasDpf)
+        {
+            UpdateDpf(dt, running, engineLoad);
+        }
+
         // 9. Verbrauch, Kilometer
-        var fuelMgPerSecond = _injq * 2 * _rpm / 60; // 4 Zylinder, Viertakt
+        var fuelMgPerSecond = _injq * engineSpec.Cylinders / 2 * _rpm / 60; // Viertakt: jeder Zylinder jede zweite Umdrehung
         _fuelLevel = Math.Max(0, _fuelLevel - (fuelMgPerSecond * dt / 1e6 / 0.835));
         _odometerKm += _vehicleSpeed * dt / 1000;
+        if (engineSpec.HasDpf)
+        {
+            _dpfKm += _vehicleSpeed * dt / 1000;
+        }
 
         // 10. Eigendiagnose der DDE
         RunMonitors(dt, running);
@@ -624,7 +772,7 @@ public sealed class EngineModel
             // Motor aus: Drehzahl fällt sofort ab, das Fahrzeug rollt aus (Fahrer bremst sanft bis zum Stillstand).
             _rpm = Math.Max(0, _rpm - (2500 * dt));
             _clutchSlipping = false;
-            _vehicleSpeed = Math.Max(0, _vehicleSpeed - (((resistance / VehicleMass) + CoastBrake) * dt));
+            _vehicleSpeed = Math.Max(0, _vehicleSpeed - (((resistance / _mass) + CoastBrake) * dt));
             return;
         }
 
@@ -632,7 +780,7 @@ public sealed class EngineModel
         {
             case LoadMode.Dyno:
             {
-                var ratio = GearRatios[(int)DynoGear - 1] * FinalDrive;
+                var ratio = _ratios[_dynoGear - 1] * _finalDrive;
 
                 // Ohne Gas ist ausgekuppelt: Die Rollen laufen aus, das Fahrzeug steht still.
                 // Die Bremse treibt den Motor nie an – erst Gas geben kuppelt ein.
@@ -640,7 +788,7 @@ public sealed class EngineModel
                 if (!engaged)
                 {
                     _clutchSlipping = false;
-                    _rpm += _torque / EngineInertia * dt * 60 / (2 * Math.PI);
+                    _rpm += _torque / _engineInertia * dt * 60 / (2 * Math.PI);
                     _vehicleSpeed = Math.Max(0, _vehicleSpeed - (RollerCoastDown * dt));
                     break;
                 }
@@ -651,12 +799,12 @@ public sealed class EngineModel
                 }
                 else
                 {
-                    var brakeTorque = 10 + (230 * Math.Pow(_rpm / 4500, 2));
+                    var brakeTorque = (10 + (230 * Math.Pow(_rpm / 4500, 2))) * (_vehicle.Engine.TorqueNm / 330.0);
                     _rpm += (_torque - brakeTorque) / DynoInertia * dt * 60 / (2 * Math.PI);
                 }
 
                 _rpm = Math.Max(_rpm, 700);
-                var rollerSpeed = _rpm * 2 * Math.PI / 60 * WheelRadius / ratio;
+                var rollerSpeed = _rpm * 2 * Math.PI / 60 * _wheelRadius / ratio;
                 _vehicleSpeed += (rollerSpeed - _vehicleSpeed) * Lag(dt, 0.6);
                 _clutchSlipping = Math.Abs(rollerSpeed - _vehicleSpeed) > 1;
                 break;
@@ -670,32 +818,32 @@ public sealed class EngineModel
                     var overspeed = _vehicleSpeed - ((_targetSpeed ?? 0) / 3.6);
                     if (overspeed > 0.3)
                     {
-                        resistance += VehicleMass * Math.Min(3.0, overspeed * 0.8 + 0.5);
+                        resistance += _mass * Math.Min(3.0, overspeed * 0.8 + 0.5);
                     }
                 }
 
                 var gear = _scenario == EngineScenario.Drive ? _autoGear : _gear;
-                var ratio = GearRatios[gear - 1] * FinalDrive;
-                var coupledRpm = _vehicleSpeed / WheelRadius * ratio * 60 / (2 * Math.PI);
+                var ratio = _ratios[gear - 1] * _finalDrive;
+                var coupledRpm = _vehicleSpeed / _wheelRadius * ratio * 60 / (2 * Math.PI);
                 var slipRpm = 1000 + (_pedal * 8);
                 if (coupledRpm >= slipRpm || (coupledRpm >= 900 && _pedal < 5))
                 {
                     _clutchSlipping = false;
-                    var wheelForce = _torque * ratio * DrivelineEfficiency / WheelRadius;
-                    var effectiveMass = VehicleMass + (EngineInertia * Math.Pow(ratio / WheelRadius, 2));
+                    var wheelForce = _torque * ratio * DrivelineEfficiency / _wheelRadius;
+                    var effectiveMass = _mass + (_engineInertia * Math.Pow(ratio / _wheelRadius, 2));
                     _vehicleSpeed = Math.Max(0, _vehicleSpeed + ((wheelForce - resistance) / effectiveMass * dt));
-                    _rpm = _vehicleSpeed / WheelRadius * ratio * 60 / (2 * Math.PI);
+                    _rpm = _vehicleSpeed / _wheelRadius * ratio * 60 / (2 * Math.PI);
                 }
                 else
                 {
                     // Kupplung schleift (Anfahren) bzw. Fahrzeug steht und Fahrer kuppelt aus.
                     _clutchSlipping = _pedal >= 5;
-                    var target = _pedal >= 5 ? slipRpm : 800;
+                    var target = _pedal >= 5 ? slipRpm : _idleRpm;
                     _rpm += (target - _rpm) * Lag(dt, 0.3);
                     var transmitted = _clutchSlipping ? Math.Max(0, _torque) * 0.9 : 0;
-                    var wheelForce = transmitted * ratio * DrivelineEfficiency / WheelRadius;
-                    var driverBrake = _clutchSlipping ? 0 : CoastBrake * VehicleMass; // ausgekuppelt ohne Gas: Fahrer bremst bis zum Stand
-                    _vehicleSpeed = Math.Max(0, _vehicleSpeed + ((wheelForce - resistance - driverBrake) / VehicleMass * dt));
+                    var wheelForce = transmitted * ratio * DrivelineEfficiency / _wheelRadius;
+                    var driverBrake = _clutchSlipping ? 0 : CoastBrake * _mass; // ausgekuppelt ohne Gas: Fahrer bremst bis zum Stand
+                    _vehicleSpeed = Math.Max(0, _vehicleSpeed + ((wheelForce - resistance - driverBrake) / _mass * dt));
                 }
 
                 break;
@@ -703,19 +851,19 @@ public sealed class EngineModel
 
             default:
                 _clutchSlipping = false;
-                _rpm += _torque / EngineInertia * dt * 60 / (2 * Math.PI);
-                _vehicleSpeed = Math.Max(0, _vehicleSpeed - (((resistance / VehicleMass) + CoastBrake) * dt));
+                _rpm += _torque / _engineInertia * dt * 60 / (2 * Math.PI);
+                _vehicleSpeed = Math.Max(0, _vehicleSpeed - (((resistance / _mass) + CoastBrake) * dt));
                 break;
         }
 
-        _rpm = Math.Clamp(_rpm, 0, 5200);
+        _rpm = Math.Clamp(_rpm, 0, _maxRpm);
         if (_rpm < 350)
         {
             _rpm = 350; // Leerlaufregler fängt ab (kein Abwürgen im Modell)
         }
     }
 
-    private void UpdateWheels(double dt) => _wheelAngle = (_wheelAngle + (_vehicleSpeed / WheelRadius * dt)) % (2 * Math.PI);
+    private void UpdateWheels(double dt) => _wheelAngle = (_wheelAngle + (_vehicleSpeed / _wheelRadius * dt)) % (2 * Math.PI);
 
     private double CruisePedal(double dt)
     {
@@ -725,9 +873,9 @@ public sealed class EngineModel
         var pedal = target < 0.1 ? 0 : Math.Clamp((error * 12) + _cruiseIntegral, 0, 60);
 
         // Automatisch schalten: zwischen ~1100 und ~2300 1/min halten.
-        var ratio = GearRatios[_autoGear - 1] * FinalDrive;
-        var rpm = _vehicleSpeed / WheelRadius * ratio * 60 / (2 * Math.PI);
-        if (rpm > 2300 && _autoGear < GearRatios.Count)
+        var ratio = _ratios[_autoGear - 1] * _finalDrive;
+        var rpm = _vehicleSpeed / _wheelRadius * ratio * 60 / (2 * Math.PI);
+        if (rpm > 2300 && _autoGear < _ratios.Count)
         {
             _autoGear++;
         }
@@ -825,11 +973,11 @@ public sealed class EngineModel
         var gear = _scenario switch
         {
             EngineScenario.Drive => _autoGear,
-            EngineScenario.DynoPull => (int)DynoGear,
+            EngineScenario.DynoPull => _dynoGear,
             _ => _loadMode switch
             {
                 LoadMode.Road => _gear,
-                LoadMode.Dyno => (int)DynoGear,
+                LoadMode.Dyno => _dynoGear,
                 _ => 0,
             },
         };
@@ -865,7 +1013,138 @@ public sealed class EngineModel
             [Lambda] = lambda,
             [GearSignal] = gear,
             [LoadSignal] = Math.Clamp(_injq / Math.Max(1, _tune.TorqueLimiter.At(_rpm)) * 100, 0, 100),
+            [DpfSoot] = _dpfSoot,
+            [DpfAsh] = _dpfAsh,
+            [DpfPressure] = DpfDifferentialPressure() + (running && _vehicle.Engine.HasDpf ? Noise(0.6) : 0),
+            [DpfTemperature] = _vehicle.Engine.HasDpf ? _dpfTemp : 0,
+            [DpfRegeneration] = (int)_dpfState,
+            [DpfDistance] = Math.Min(1000, _dpfKm),
         };
+    }
+
+    private void UpdateDpf(double dt, bool running, double engineLoad)
+    {
+        // Rußeintrag: abhängig von Menge, Lambda (Rauch) und Drehzahl; Teil verbrennt passiv ab ~350 °C.
+        var lambda = _injq > 0.5 ? Math.Min(9.99, _mafAct / (14.5 * _injq)) : 9.99;
+        var smoke = _injq > 1 ? 0.12 + (4.0 * Math.Exp(-(lambda - 1.0) / 0.12)) : 0;
+        var exhaustFlow = running ? _rpm / 60 / 2 * _vehicle.Engine.Cylinders * _mafAct * 1e-6 : 0; // kg/s Luft (grob)
+        var sootIn = running ? (0.0006 + (smoke * 0.0012)) * exhaustFlow * 60 : 0; // g/s
+        var target = running ? _egt - 25 - (12 * (1 - Math.Clamp(engineLoad, 0, 1))) : _ambient;
+
+        switch (_dpfState)
+        {
+            case DpfRegenerationState.Requested:
+                // DDE hebt erst Leerlauf und Nacheinspritzung an; nach kurzer Aufheizphase aktiv.
+                _dpfRegenTime += dt;
+                target = Math.Max(target, 380 + (_dpfRegenTime * 25));
+                if (!running || IsLimp())
+                {
+                    _dpfState = DpfRegenerationState.Off;
+                }
+                else if (_dpfTemp > 560)
+                {
+                    _dpfState = DpfRegenerationState.Active;
+                    _dpfRegenTime = 0;
+                }
+
+                break;
+
+            case DpfRegenerationState.Active:
+                _dpfRegenTime += dt;
+                target = 625 + (8 * Math.Sin(_simTime * 0.7));
+                if (!running || IsLimp())
+                {
+                    _dpfState = DpfRegenerationState.Off;
+                    break;
+                }
+
+                if (_dpfSoot < 0.8 || _dpfRegenTime > 900)
+                {
+                    _dpfState = DpfRegenerationState.Off;
+                    _dpfRegenerations++;
+                    _dpfAsh += 0.35;
+                    _dpfKm = 0;
+                }
+
+                break;
+        }
+
+        _dpfTemp += (target - _dpfTemp) * Lag(dt, _dpfState == DpfRegenerationState.Off ? 6 : 3.5);
+        var burnRate = _dpfTemp > 560 ? (_dpfTemp - 540) / 85 * 0.35 * (0.4 + (_dpfSoot / 25)) // aktive Regeneration (O2)
+            : _dpfTemp > 330 ? (_dpfTemp - 330) / 200 * 0.00015 * _dpfSoot // passiv (NO2)
+            : 0;
+        _dpfSoot = Math.Clamp(_dpfSoot + ((sootIn - burnRate) * dt), 0, 60);
+
+        if (_dpfState == DpfRegenerationState.Off && running && _dpfSoot >= DpfRegenThreshold && _vehicleSpeed > 13 && _coolant > DpfMinCoolant)
+        {
+            _dpfState = DpfRegenerationState.Requested; // DDE startet die Regeneration im Fahrbetrieb selbst
+            _dpfRegenTime = 0;
+        }
+    }
+
+    private double DpfDifferentialPressure()
+    {
+        if (!_vehicle.Engine.HasDpf || _scenario == EngineScenario.IgnitionOn)
+        {
+            return 0;
+        }
+
+        // Volumenstrom ~ Drehzahl × Hubraum × Ladedruck; Widerstand steigt mit Ruß und Asche.
+        var flow = _rpm / 1000 * _vehicle.Engine.DisplacementCc / 2000 * (_boostAct / 1013) * (1 + ((_egt - 200) / 900));
+        var resistance = 6 + (_dpfSoot * 0.55) + (_dpfAsh * 0.045);
+        return Math.Max(0, flow * resistance);
+    }
+
+    private DpfStatus DpfNow() => new(
+        _dpfSoot,
+        _dpfAsh,
+        DpfDifferentialPressure(),
+        _dpfTemp,
+        _dpfState,
+        _dpfKm,
+        _dpfRegenerations,
+        Math.Clamp(_dpfSoot / DpfRegenThreshold * 100, 0, 250));
+
+    private List<string> DpfPreconditions()
+    {
+        var reasons = new List<string>();
+        if (!_vehicle.Engine.HasDpf)
+        {
+            reasons.Add($"{_vehicle.ShortName} hat keinen Dieselpartikelfilter.");
+            return reasons;
+        }
+
+        if (_scenario == EngineScenario.IgnitionOn)
+        {
+            reasons.Add("Motor läuft nicht – Motor starten.");
+        }
+
+        if (_coolant <= DpfMinCoolant)
+        {
+            reasons.Add(string.Create(System.Globalization.CultureInfo.GetCultureInfo("de-DE"), $"Kühlmitteltemperatur {_coolant:0} °C – mindestens {DpfMinCoolant:0} °C nötig (Motor warmfahren)."));
+        }
+
+        if (_vehicleSpeed > 0.5 || _loadMode == LoadMode.Dyno)
+        {
+            reasons.Add("Fahrzeug muss stehen (Stand-Regeneration, nicht auf dem Prüfstand).");
+        }
+
+        if (IsLimp())
+        {
+            reasons.Add("Notlauf aktiv – zuerst Fehler beheben und Fehlerspeicher löschen.");
+        }
+
+        if (_dpfState != DpfRegenerationState.Off)
+        {
+            reasons.Add("Regeneration läuft bereits.");
+        }
+
+        if (_fuelLevel < _vehicle.FuelTankLiters * 0.15)
+        {
+            reasons.Add("Tankinhalt zu gering (mindestens 1/4 Tank empfohlen).");
+        }
+
+        return reasons;
     }
 
     /// <summary>Wirkungsgrad (indiziert) über der Drehzahl.</summary>
@@ -878,8 +1157,8 @@ public sealed class EngineModel
     };
 
     /// <summary>Fahrwiderstand (Rollen + Luft) in N.</summary>
-    private static double RoadResistance(double speed) =>
-        speed < 0.05 ? 0 : (VehicleMass * 9.81 * 0.012) + (0.5 * 1.2 * 0.29 * 2.0 * speed * speed);
+    private double RoadResistance(double speed) =>
+        speed < 0.05 ? 0 : (_mass * 9.81 * 0.012) + (0.5 * 1.2 * _vehicle.Drivetrain.DragArea * speed * speed);
 
     private static double FreeRevPedal(double t) => t switch
     {
@@ -894,3 +1173,33 @@ public sealed class EngineModel
 
     private double Noise(double amplitude) => ((_noise.NextDouble() * 2) - 1) * amplitude;
 }
+
+/// <summary>Stand der Regeneration des Dieselpartikelfilters.</summary>
+public enum DpfRegenerationState
+{
+    Off = 0,
+    Requested = 1,
+    Active = 2,
+}
+
+/// <summary>Zustand des Dieselpartikelfilters.</summary>
+/// <param name="SootGrams">berechnete Rußmasse.</param>
+/// <param name="AshGrams">Aschemasse (verbrennt nicht, nimmt über die Laufleistung zu).</param>
+/// <param name="DifferentialPressureMbar">Differenzdruck über dem Filter.</param>
+/// <param name="TemperatureC">Abgastemperatur vor DPF.</param>
+/// <param name="State">Regeneration.</param>
+/// <param name="KmSinceRegeneration">Strecke seit der letzten Regeneration.</param>
+/// <param name="Regenerations">abgeschlossene Regenerationen in dieser Sitzung.</param>
+/// <param name="LoadPercent">Beladung bezogen auf die Regenerationsschwelle.</param>
+public sealed record DpfStatus(
+    double SootGrams,
+    double AshGrams,
+    double DifferentialPressureMbar,
+    double TemperatureC,
+    DpfRegenerationState State,
+    double KmSinceRegeneration,
+    int Regenerations,
+    double LoadPercent);
+
+/// <summary>Ergebnis einer Anforderung der Zwangsregeneration.</summary>
+public sealed record DpfRequestResult(bool Accepted, IReadOnlyList<string> Blockers);

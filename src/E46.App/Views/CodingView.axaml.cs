@@ -9,7 +9,25 @@ namespace E46.App.Views;
 
 public sealed partial class CodingView : UserControl
 {
+    private const double PreviewStep = 90;
+    private const double PreviewMin = 200;
+
     public CodingView() => InitializeComponent();
+
+    private void OnPreviewSmaller(object? sender, RoutedEventArgs e) => ResizePreview(-PreviewStep);
+
+    private void OnPreviewLarger(object? sender, RoutedEventArgs e) => ResizePreview(PreviewStep);
+
+    /// <summary>Vorschau in Schritten vergrößern/verkleinern (zusätzlich zum Ziehen am Splitter).</summary>
+    internal double PreviewHeight => LeftGrid.RowDefinitions[0].ActualHeight;
+
+    internal void ResizePreview(double delta)
+    {
+        var row = LeftGrid.RowDefinitions[0];
+        var current = row.ActualHeight > 0 ? row.ActualHeight : row.Height.Value;
+        var max = Math.Max(PreviewMin, LeftGrid.Bounds.Height - 130);
+        row.Height = new GridLength(Math.Clamp(current + delta, PreviewMin, max));
+    }
 
     private async void OnImportModel(object? sender, RoutedEventArgs e)
     {

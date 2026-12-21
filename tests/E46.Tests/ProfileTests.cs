@@ -11,7 +11,7 @@ public sealed class ProfileTests
         var profile = ProfileLoader.LoadDefault();
 
         Assert.Equal("e46-m47tu", profile.Id);
-        Assert.Equal(["DDE", "GM5", "LSZ", "KOMBI"], profile.Ecus.Select(e => e.Id));
+        Assert.Equal(["DDE", "GM5", "LSZ", "KOMBI", "EWS", "IHKA", "PDC"], profile.Ecus.Select(e => e.Id));
         Assert.Equal(EcuProtocol.Kwp2000, profile.GetEcu("DDE").Protocol);
         Assert.All(profile.Ecus.Where(e => e.Id != "DDE"), e => Assert.Equal(EcuProtocol.Ds2, e.Protocol));
 

@@ -29,10 +29,19 @@ public static class ProfileLoader
     };
 
     /// <summary>Das mitgelieferte Profil für den E46 320d/320cd mit M47TU.</summary>
-    public static VehicleProfile LoadDefault()
+    public static VehicleProfile LoadDefault() => LoadResource(DefaultProfileResource);
+
+    /// <summary>Das mitgelieferte Profil eines Fahrzeugs aus dem <see cref="E46.Core.Vehicles.VehicleCatalog"/>.</summary>
+    public static VehicleProfile Load(E46.Core.Vehicles.VehicleSpec vehicle)
     {
-        using var stream = typeof(ProfileLoader).Assembly.GetManifestResourceStream(DefaultProfileResource)
-                           ?? throw new InvalidOperationException($"Ressource {DefaultProfileResource} fehlt.");
+        ArgumentNullException.ThrowIfNull(vehicle);
+        return LoadResource(vehicle.ProfileResource);
+    }
+
+    private static VehicleProfile LoadResource(string resource)
+    {
+        using var stream = typeof(ProfileLoader).Assembly.GetManifestResourceStream(resource)
+                           ?? throw new InvalidOperationException($"Ressource {resource} fehlt.");
         return Load(stream);
     }
 
@@ -275,6 +284,9 @@ public static class ProfileLoader
             }
         }
 
+        var odometer = MapRecord(e.Odometer, e.Protocol, $"{prefix}: odometer", isVin: false, errors);
+        var vin = MapRecord(e.Vin, e.Protocol, $"{prefix}: vin", isVin: true, errors);
+
         if (!ok || identRequest.Length == 0)
         {
             return null;
@@ -285,6 +297,7 @@ public static class ProfileLoader
         {
             Id = e.Id,
             Name = e.Name ?? e.Id,
+            ShortName = e.ShortName ?? string.Empty,
             Description = e.Description ?? string.Empty,
             Protocol = e.Protocol,
             Address = address,
@@ -296,7 +309,46 @@ public static class ProfileLoader
             Ident = new IdentDefinition(identRequest, identEcho, e.Ident.ResponseLength, identFields),
             Blocks = blocks,
             Faults = faults,
+            Odometer = odometer,
+            Vin = vin,
         };
+    }
+
+    private static EcuRecordDefinition? MapRecord(RecordDto? r, EcuProtocol protocol, string what, bool isVin, List<string> errors)
+    {
+        if (r is null)
+        {
+            return null;
+        }
+
+        var request = TryHex(r.Request, $"{what}.request", errors);
+        if (request.Length == 0)
+        {
+            return null;
+        }
+
+        var echo = r.EchoLength ?? (protocol == EcuProtocol.Kwp2000 ? 1 : 0);
+        var type = r.Type ?? RawType.U32BE;
+        var length = isVin ? r.Length ?? 17 : ValueCodec.SizeOf(type);
+        if (isVin && length is not (7 or 17))
+        {
+            errors.Add($"{what}: Fahrgestellnummer hat 7 oder 17 Zeichen, nicht {length}.");
+            return null;
+        }
+
+        if (r.Offset < 0 || r.Offset + length > r.ResponseLength)
+        {
+            errors.Add($"{what}: Wert liegt außerhalb von responseLength {r.ResponseLength}.");
+            return null;
+        }
+
+        if (r.Factor is <= 0)
+        {
+            errors.Add($"{what}: factor muss > 0 sein.");
+            return null;
+        }
+
+        return new EcuRecordDefinition(request, echo, r.ResponseLength, r.Offset, length, type, r.Factor ?? 1, r.Verified);
     }
 
     private static MeasurementDefinition? MapMeasurement(
@@ -475,6 +527,8 @@ public static class ProfileLoader
 
         public string? Name { get; set; }
 
+        public string? ShortName { get; set; }
+
         public string? Description { get; set; }
 
         public EcuProtocol Protocol { get; set; }
@@ -496,6 +550,29 @@ public static class ProfileLoader
         public List<BlockDto>? Blocks { get; set; }
 
         public FaultsDto? Faults { get; set; }
+
+        public RecordDto? Odometer { get; set; }
+
+        public RecordDto? Vin { get; set; }
+    }
+
+    private sealed class RecordDto
+    {
+        public string? Request { get; set; }
+
+        public int? EchoLength { get; set; }
+
+        public int ResponseLength { get; set; }
+
+        public int Offset { get; set; }
+
+        public int? Length { get; set; }
+
+        public RawType? Type { get; set; }
+
+        public double? Factor { get; set; }
+
+        public bool Verified { get; set; }
     }
 
     private sealed class IdentDto

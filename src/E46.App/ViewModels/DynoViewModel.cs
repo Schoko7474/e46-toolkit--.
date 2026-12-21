@@ -8,6 +8,7 @@ using E46.App.Controls;
 using E46.App.Rendering;
 using E46.App.Services;
 using E46.Core.Tuning;
+using E46.Core.Vehicles;
 using E46.Diagnostics;
 using E46.Simulator;
 using E46.Tuning;
@@ -26,11 +27,22 @@ public sealed record TuneSettings(
     double BoostLimitHpa,
     double TorqueTopPercent = 0)
 {
-    /// <summary>Reglerstellung des Seriendatenstands.</summary>
+    /// <summary>Reglerstellung des Seriendatenstands (E46 320cd).</summary>
     public static TuneSettings Stock { get; } = new("Eigene Einstellung (Simulator)", 0, 0, 2450, 0, 1600, 1.20, 2650);
 
+    /// <summary>Datenstand, auf den die Regler wirken (Serie des Fahrzeugs).</summary>
+    public TuneMap Baseline { get; init; } = TuneMap.Stock;
+
+    /// <summary>Reglerstellung des Seriendatenstands eines Fahrzeugs.</summary>
+    public static TuneSettings StockFor(VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        var t = vehicle.StockTune;
+        return new TuneSettings(Stock.Name, 0, 0, t.BoostTarget.Max, 0, t.RailTarget.Max, t.SmokeLambdaMin, t.BoostLimitHpa) { Baseline = t };
+    }
+
     public TuneMap Build(string? name = null) => TunePresets.Adjust(
-        TuneMap.Stock,
+        Baseline,
         name ?? Name,
         TorquePercent,
         BoostOffsetHpa,
@@ -57,9 +69,9 @@ public sealed partial class TestMapItemViewModel(TestMap map) : ViewModelBase
 
     public string VerdictText => Map.Verdict switch
     {
-        TestMapVerdict.Passed => "✓ motorsicher",
-        TestMapVerdict.PassedWithWarnings => "▲ an der Grenze",
-        _ => "✕ Motorschaden",
+        TestMapVerdict.Passed => "Motorsicher",
+        TestMapVerdict.PassedWithWarnings => "An der Grenze",
+        _ => "Motorschaden",
     };
 
     public bool IsSafe => Map.Verdict == TestMapVerdict.Passed;
@@ -72,7 +84,7 @@ public sealed partial class TestMapItemViewModel(TestMap map) : ViewModelBase
     public partial bool IsSelected { get; set; }
 }
 
-public sealed record BinFindingItem(string Icon, string Text, BinFindingLevel Level)
+public sealed record BinFindingItem(string Text, BinFindingLevel Level)
 {
     public bool IsError => Level == BinFindingLevel.Error;
 
@@ -107,8 +119,8 @@ public sealed partial class DynoTileViewModel(string id, string label, string un
 
     public string StateText => State switch
     {
-        GaugeState.Danger => "▲ GRENZE",
-        GaugeState.Warn => "▲ NAHE GRENZE",
+        GaugeState.Danger => "Grenze erreicht",
+        GaugeState.Warn => "Nahe an der Grenze",
         _ => string.Empty,
     };
 
@@ -161,7 +173,11 @@ public sealed partial class DynoViewModel : PageViewModel
     private static readonly TimeSpan RevealStep = TimeSpan.FromMilliseconds(140);
 
     private readonly AppState _state;
-    private readonly DamageLimits _limits = new();
+    private readonly VehicleSpec _vehicle;
+    private readonly TuneMap _stock;
+    private readonly TuneSettings _stockSettings;
+    private readonly string _softwareIdent;
+    private readonly DamageLimits _limits;
     private readonly DamageMonitor _liveMonitor;
     private IDisposable? _subscription;
     private bool _applyingPreset;
@@ -178,8 +194,18 @@ public sealed partial class DynoViewModel : PageViewModel
         : base("Prüfstand", "Icon.Dyno")
     {
         _state = state;
+        _vehicle = state.Vehicle;
+        _stock = _vehicle.StockTune;
+        _stockSettings = TuneSettings.StockFor(_vehicle);
+        _softwareIdent = SimBin.SoftwareIdentFor(_vehicle.Engine.Code);
+        _limits = DamageLimits.For(_vehicle);
         _liveMonitor = new DamageMonitor(_limits);
-        TestMapItems = [.. TestMaps.All.Select(m => new TestMapItemViewModel(m))];
+        TestMapItems = [.. TestMaps.For(_vehicle).Select(m => new TestMapItemViewModel(m))];
+        var boostTop = Math.Ceiling(_stock.BoostTarget.Max / 100) * 100;
+        var railTop = Math.Ceiling(_stock.RailTarget.Max / 100) * 100;
+        BoostMaxRange = (boostTop - 250, boostTop + 750);
+        RailMaxRange = (railTop - 200, railTop + 300);
+        BoostLimitRange = (Math.Ceiling(_stock.BoostLimitHpa / 100) * 100 - 250, Math.Ceiling(_stock.BoostLimitHpa / 100) * 100 + 750);
         Limits = [.. _limits.ToList().Select(l => new LimitItem(
             l.Component,
             string.Create(German, $"{l.Quantity} > {l.Limit.ToString(l.Signal == DamageLimits.BoostRelSignal ? "0.00" : "0.#", German)} {l.Unit}"),
@@ -193,7 +219,7 @@ public sealed partial class DynoViewModel : PageViewModel
             new DynoTileViewModel(EngineModel.ExhaustTemperature, "Abgastemp.", "°C", "0", _limits.EgtC * 0.92, _limits.EgtC),
             new DynoTileViewModel(EngineModel.Soot, "Rauch", "1/m", "0.0", _limits.SootK * 0.8, _limits.SootK),
         ];
-        ApplySettings(TuneSettings.Stock);
+        ApplySettings(_stockSettings);
         SelectMap(TestMapItems[1], announce: false);
         SetMessage("„Claude Stage 1“ ist geladen. „Volllast-Messung starten“ – oder links eine andere Test-Map wählen.", false);
         _state.PropertyChanged += OnStateChanged;
@@ -220,6 +246,34 @@ public sealed partial class DynoViewModel : PageViewModel
     public IReadOnlyList<DynoTileViewModel> Tiles { get; }
 
     public DamageLimits DamageLimits => _limits;
+
+    /// <summary>Fahrzeug, dessen Motor auf dem Prüfstand steht.</summary>
+    public VehicleSpec Vehicle => _vehicle;
+
+    public double BoostMaxMinimum => BoostMaxRange.Min;
+
+    public double BoostMaxMaximum => BoostMaxRange.Max;
+
+    public double RailMaxMinimum => RailMaxRange.Min;
+
+    public double RailMaxMaximum => RailMaxRange.Max;
+
+    public double BoostLimitMinimum => BoostLimitRange.Min;
+
+    public double BoostLimitMaximum => BoostLimitRange.Max;
+
+    public double LiveBrakeRpmMaximum => _stock.RevLimitRpm;
+
+    private (double Min, double Max) BoostMaxRange { get; }
+
+    private (double Min, double Max) RailMaxRange { get; }
+
+    private (double Min, double Max) BoostLimitRange { get; }
+
+    /// <summary>Beschreibung der Messung (Gang, Motor).</summary>
+    public string MeasurementInfo => string.Create(
+        German,
+        $"Volllast-Stufenmessung 1500–5000 1/min im {_vehicle.Drivetrain.DynoGear}. Gang (bis zur Abregeldrehzahl des Datenstands). Der simulierte {_vehicle.Engine.Code} ({_vehicle.ShortName}, Serie {_vehicle.Engine.PowerPs} PS / {_vehicle.Engine.TorqueNm} Nm) läuft mit dem Datenstand; ein Schadensmodell bewertet Lader, Einspritzanlage, {(_vehicle.Drivetrain.Automatic ? "Getriebe" : "Kupplung")} und Kolben.");
 
     [ObservableProperty]
     public partial double TorquePercent { get; set; }
@@ -397,10 +451,10 @@ public sealed partial class DynoViewModel : PageViewModel
     public TuneMap? CurrentTune => UsesFile ? _analysis?.Tune : CurrentSettings.Build();
 
     public TuneSettings CurrentSettings => new(
-        TuneSettings.Stock.Name, TorquePercent, BoostOffset, BoostMax, RailOffset, RailMax, LambdaMin, BoostLimit, TorqueTopPercent);
+        TuneSettings.Stock.Name, TorquePercent, BoostOffset, BoostMax, RailOffset, RailMax, LambdaMin, BoostLimit, TorqueTopPercent) { Baseline = _stock };
 
     /// <summary>Dateiinhalt des aktuellen Datenstands (geladen oder aus den Reglern gebaut).</summary>
-    public byte[]? CurrentBytes => UsesFile ? _fileBytes : CurrentTune is { } tune ? SimBin.Build(tune) : null;
+    public byte[]? CurrentBytes => UsesFile ? _fileBytes : CurrentTune is { } tune ? SimBin.Build(tune, null, _softwareIdent) : null;
 
     public string SuggestedFileName
     {
@@ -471,7 +525,7 @@ public sealed partial class DynoViewModel : PageViewModel
     private void ResetSliders()
     {
         UseSliders();
-        ApplySettings(TuneSettings.Stock);
+        ApplySettings(_stockSettings);
         OnTuneChanged();
         SetMessage("Regler stehen wieder auf Serie.", false);
     }
@@ -521,8 +575,8 @@ public sealed partial class DynoViewModel : PageViewModel
         {
             var sha = Convert.ToHexString(SHA256.HashData(bytes));
             var fileName = UsesFile && FileName is not null ? FileName : SuggestedFileName;
-            _stockRun ??= Task.Run(() => DynoRunner.Run(TuneMap.Stock, _limits));
-            var run = Task.Run(() => DynoRunner.Run(tune, _limits));
+            _stockRun ??= Task.Run(() => DynoRunner.Run(_stock, _limits, vehicle: _vehicle));
+            var run = Task.Run(() => DynoRunner.Run(tune, _limits, vehicle: _vehicle));
             var stock = await _stockRun;
             var result = await run;
             var record = _state.Approvals.Record(sha, fileName, result);
@@ -623,14 +677,14 @@ public sealed partial class DynoViewModel : PageViewModel
 
         var point = result.Points[Math.Min(RevealCount, result.Points.Count) - 1];
         SceneRpm = point.Rpm;
-        SceneSpeedKmh = EngineModel.SpeedKmhAt(point.Rpm, 4);
+        SceneSpeedKmh = EngineModel.SpeedKmhAt(_vehicle, point.Rpm, _vehicle.Drivetrain.DynoGear);
         ResultSummary = string.Create(German, $"Messung läuft … {point.Rpm:0} 1/min · {point.PowerPs:0} PS · {point.TorqueNm:0} Nm");
         UpdateSceneText();
     }
 
     private void UpdateSceneText() => SceneText = SceneSpeedKmh < 0.5
         ? "Steht · 0 km/h"
-        : string.Create(German, $"{(SceneOnDyno ? "Rolle" : "Straße")} {SceneSpeedKmh:0} km/h · {SceneRpm:0} 1/min · 4. Gang");
+        : string.Create(German, $"{(SceneOnDyno ? "Rolle" : "Straße")} {SceneSpeedKmh:0} km/h · {SceneRpm:0} 1/min · {_vehicle.Drivetrain.DynoGear}. Gang");
 
     partial void OnSceneOnDynoChanged(bool value) => UpdateSceneText();
 
@@ -684,11 +738,11 @@ public sealed partial class DynoViewModel : PageViewModel
         if (_state.Simulator is { } sim)
         {
             sim.Engine.ManualPedal = 0;
-            sim.Engine.Tune = TuneMap.Stock;
+            sim.Engine.Tune = _stock;
         }
 
         LivePedal = 0;
-        LiveTuneName = TuneMap.Stock.Name;
+        LiveTuneName = _stock.Name;
         _liveSha = null;
         _liveFileName = null;
         _liveMonitor.Reset();
@@ -817,13 +871,20 @@ public sealed partial class DynoViewModel : PageViewModel
             return;
         }
 
-        _stockRun ??= Task.Run(() => DynoRunner.Run(TuneMap.Stock, _limits));
+        _stockRun ??= Task.Run(() => DynoRunner.Run(_stock, _limits, vehicle: _vehicle));
         var stock = await _stockRun;
         if (StockResult is null)
         {
             StockResult = stock;
             ResultChanged?.Invoke();
         }
+    }
+
+    public override void Shutdown()
+    {
+        _revealTimer?.Stop();
+        _subscription?.Dispose();
+        _subscription = null;
     }
 
     protected override void OnDeactivated()
@@ -853,7 +914,7 @@ public sealed partial class DynoViewModel : PageViewModel
         _mapsWritten = true;
         try
         {
-            TestMaps.WriteTo(AppFolders.Get(AppFolders.Maps));
+            TestMaps.WriteTo(AppFolders.Get(AppFolders.Maps), _vehicle);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -882,18 +943,10 @@ public sealed partial class DynoViewModel : PageViewModel
     private void SetFile(byte[] data)
     {
         _fileBytes = data;
-        _analysis = SimBin.Analyze(data);
+        _analysis = SimBin.Analyze(data, _softwareIdent);
         UsesFile = true;
         ChecksumsWrong = _analysis.IsSimulatorBin && !_analysis.ChecksumsOk;
-        Findings = [.. _analysis.Findings.Select(f => new BinFindingItem(
-            f.Level switch
-            {
-                BinFindingLevel.Error => "✕",
-                BinFindingLevel.Warning => "▲",
-                _ => "✓",
-            },
-            f.Text,
-            f.Level))];
+        Findings = [.. _analysis.Findings.Select(f => new BinFindingItem(f.Text, f.Level))];
         DiffLines = _analysis.IsSimulatorBin ? BuildDiff(data) : [];
         UpdateFileInfo();
         OnTuneChanged();
@@ -926,9 +979,9 @@ public sealed partial class DynoViewModel : PageViewModel
         FileInfo = string.Join(" · ", parts);
     }
 
-    private static IReadOnlyList<string> BuildDiff(byte[] data)
+    private IReadOnlyList<string> BuildDiff(byte[] data)
     {
-        var stock = SimBin.Build(TuneMap.Stock);
+        var stock = SimBin.Build(_stock, null, _softwareIdent);
         var ranges = SimBin.Diff(stock, data);
         if (ranges.Count == 0)
         {
@@ -967,9 +1020,9 @@ public sealed partial class DynoViewModel : PageViewModel
         IsPassed = record?.Status == BinApproval.PassedSimulation;
         ApprovalText = record?.Status switch
         {
-            BinApproval.Blocked => "✕ FÜR DAS FAHRZEUG GESPERRT",
-            BinApproval.PassedSimulation => "✓ PRÜFSTAND BESTANDEN",
-            _ => "NOCH NICHT GEMESSEN",
+            BinApproval.Blocked => "Für das Fahrzeug gesperrt",
+            BinApproval.PassedSimulation => "Prüfstand bestanden",
+            _ => "Noch nicht gemessen",
         };
         ApprovalDetail = record switch
         {
@@ -998,7 +1051,7 @@ public sealed partial class DynoViewModel : PageViewModel
         if (!IsSimulation)
         {
             LiveActive = false;
-            LiveTuneName = TuneMap.Stock.Name;
+            LiveTuneName = _stock.Name;
         }
     }
 

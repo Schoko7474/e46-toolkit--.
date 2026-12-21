@@ -52,6 +52,11 @@ public abstract class PageViewModel(string title, string iconKey, string? phaseT
     protected virtual void OnDeactivated()
     {
     }
+
+    /// <summary>Die Seite wird verworfen (z. B. beim Fahrzeugwechsel): Timer stoppen, Abos lösen.</summary>
+    public virtual void Shutdown()
+    {
+    }
 }
 
 /// <summary>Platzhalter für die Phasen 2–4.</summary>

@@ -3,6 +3,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:E46.App.ViewModels"
+        xmlns:veh="using:E46.Core.Vehicles"
         mc:Ignorable="d" d:DesignWidth="1400" d:DesignHeight="900"
         x:Class="E46.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -11,71 +12,108 @@
         Width="1440" Height="920" MinWidth="1100" MinHeight="700"
         WindowStartupLocation="CenterScreen">
 
-    <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="252,*">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="236,*">
 
-        <!-- Kopfzeile -->
+        <!-- Kopfzeile: Marke links, das gewählte Fahrzeug als zentrales Element, Zustand rechts -->
         <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{StaticResource SurfaceBrush}"
-                BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="20,12">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                    <Image x:Name="BrandLogo" Source="{StaticResource Brand.Logo}" Width="42" Height="42" />
-                    <StackPanel VerticalAlignment="Center" Spacing="1">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <TextBlock x:Name="BrandName" Text="{Binding AppName}" FontSize="19" FontWeight="Bold" LetterSpacing="2.4" />
-                            <TextBlock Text="{Binding Tagline}" FontSize="11" FontWeight="SemiBold" LetterSpacing="0.6"
-                                       Foreground="{StaticResource Brand.WordBrush}" VerticalAlignment="Center" Margin="0,3,0,0" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding VehicleText}" Classes="muted" FontSize="12" />
+                BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,10">
+            <Grid ColumnDefinitions="218,Auto,*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Image x:Name="BrandLogo" Source="{StaticResource Brand.Logo}" Width="38" Height="38" />
+                    <StackPanel VerticalAlignment="Center" Spacing="0">
+                        <TextBlock x:Name="BrandName" Text="{Binding AppName}" FontFamily="{StaticResource DisplayFont}"
+                                   FontSize="21" FontWeight="Bold" LetterSpacing="2.2" />
+                        <TextBlock Text="{Binding Tagline}" FontSize="11" FontWeight="Medium"
+                                   Foreground="{StaticResource Brand.WordBrush}" />
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Border CornerRadius="6" Padding="10,5" BorderThickness="1" BorderBrush="{StaticResource LineBrush}">
+                <!-- Fahrzeug: großer Name, darunter Motor und Antrieb. Ein Klick wechselt das Profil. -->
+                <Border Grid.Column="1" BorderBrush="{StaticResource AccentBrush}" BorderThickness="3,0,0,0" Padding="12,0,0,0" Margin="6,0,0,0">
+                    <ComboBox x:Name="VehicleSelector" Classes="vehicle" ItemsSource="{Binding Vehicles}"
+                              SelectedItem="{Binding SelectedVehicle}" VerticalAlignment="Center"
+                              ToolTip.Tip="Fahrzeug wechseln – Profil, Steuergeräte und Kennlinien werden neu geladen">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="veh:VehicleSpec">
+                                <StackPanel Spacing="0">
+                                    <TextBlock Text="{Binding Name}" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Engine.Summary}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </Border>
+
+                <TextBlock Grid.Column="2" Text="{Binding VehicleAccess}" Classes="muted" FontSize="12"
+                           VerticalAlignment="Center" Margin="14,0" TextTrimming="CharacterEllipsis" />
+
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Border CornerRadius="5" Padding="10,5" BorderThickness="1" BorderBrush="{StaticResource LineBrush}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{StaticResource Icon.Shield}" Width="13" Height="13" Foreground="{StaticResource OkBrush}" />
-                            <TextBlock Text="{Binding PolicyText}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
+                            <TextBlock Text="{Binding PolicyText}" FontSize="12" FontWeight="SemiBold"
                                        Foreground="{StaticResource OkBrush}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
-                    <Border x:Name="ModeBadge" CornerRadius="6" Padding="10,5" Background="{Binding ModeBrush}">
+                    <Border x:Name="ModeBadge" CornerRadius="5" Padding="10,5" Background="{Binding ModeBrush}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Ellipse Width="8" Height="8" Fill="White" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding ModeText}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
-                                       Foreground="White" VerticalAlignment="Center" />
+                            <Ellipse Width="7" Height="7" Fill="{Binding ModeInk}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding ModeText}" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{Binding ModeInk}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- Navigation -->
-        <Border Grid.Row="1" Grid.Column="0" Background="{StaticResource SurfaceBrush}"
-                BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0" Padding="12,16">
+        <!-- Hinweis (z. B. nach dem Fahrzeugwechsel) -->
+        <Border Grid.Row="1" Grid.ColumnSpan="2" x:Name="NoticeBar" Classes="notice info" CornerRadius="0"
+                IsVisible="{Binding HasNotice}" Padding="18,8">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="Schließen" Padding="10,3" FontSize="12" Command="{Binding DismissNoticeCommand}" />
+            </Grid>
+        </Border>
+
+        <!-- Navigation in Gruppen -->
+        <Border Grid.Row="2" Grid.Column="0" Background="{StaticResource SurfaceBrush}"
+                BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0" Padding="10,4,10,14">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="6,0"
-                           Text="Nur für Testfahrzeuge auf abgesperrtem Gelände. Schreiben ans echte Fahrzeug bleibt gesperrt, bis Layout und Checksummen bestätigt sind." />
-                <ListBox x:Name="Navigation" Classes="nav" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:PageViewModel">
-                            <Grid ColumnDefinitions="Auto,*,Auto">
-                                <PathIcon Data="{Binding IconKey, Converter={StaticResource IconKey}}" Width="16" Height="16" />
-                                <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                                <Border Grid.Column="2" Classes="badge" Background="{StaticResource Surface2Brush}"
-                                        IsVisible="{Binding HasPhaseTag}">
-                                    <TextBlock Text="{Binding PhaseTag}" Foreground="{StaticResource MutedBrush}" />
-                                </Border>
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                <TextBlock DockPanel.Dock="Bottom" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="8,8,8,0"
+                           Text="Nur für Test-, Show- und Trackfahrzeuge auf abgesperrtem Gelände. Schreiben ans echte Fahrzeug bleibt gesperrt." />
+                <ScrollViewer>
+                    <ItemsControl x:Name="Navigation" ItemsSource="{Binding NavGroups}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NavGroupViewModel">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" Classes="navGroup" />
+                                    <ListBox Classes="nav" ItemsSource="{Binding Pages}" SelectedItem="{Binding Selected}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PageViewModel">
+                                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                                    <PathIcon Data="{Binding IconKey, Converter={StaticResource IconKey}}" Width="16" Height="16" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="11,0,0,0" VerticalAlignment="Center" />
+                                                    <Border Grid.Column="2" Classes="badge" Background="{StaticResource Surface2Brush}"
+                                                            IsVisible="{Binding HasPhaseTag}">
+                                                        <TextBlock Text="{Binding PhaseTag}" Foreground="{StaticResource MutedBrush}" />
+                                                    </Border>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
             </DockPanel>
         </Border>
 
         <!-- Inhalt -->
-        <ContentControl Grid.Row="1" Grid.Column="1" Content="{Binding SelectedPage}" />
+        <ContentControl Grid.Row="2" Grid.Column="1" Content="{Binding SelectedPage}" />
 
         <!-- Statusleiste -->
-        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource SurfaceBrush}"
+        <Border Grid.Row="3" Grid.ColumnSpan="2" Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,6">
             <TextBlock Text="{Binding StatusText}" Classes="mono muted" FontSize="11" TextTrimming="CharacterEllipsis" />
         </Border>

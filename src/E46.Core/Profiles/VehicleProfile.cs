@@ -71,12 +71,38 @@ public sealed record FaultMemoryDefinition(
     DtcFormat Format,
     bool Verified);
 
+/// <summary>
+/// Ein gespeicherter Fahrzeugwert in einem Steuergerät (Kilometerstand, Fahrgestellnummer), der für den
+/// Gebrauchtwagen-Check gelesen wird. Wie alle Adressen ist die Anfrage eine Annahme, solange
+/// <see cref="Verified"/> false ist.
+/// </summary>
+/// <param name="Request">Anfrage (nur lesende Dienste).</param>
+/// <param name="EchoLength">Wie viele Anfrage-Parameter die Antwort wiederholt.</param>
+/// <param name="ResponseLength">Nutzdatenlänge der Antwort.</param>
+/// <param name="Offset">Position des Werts in den Nutzdaten.</param>
+/// <param name="Length">Länge in Byte (FIN: ASCII-Zeichen).</param>
+/// <param name="Type">Rohdatentyp (Kilometerstand).</param>
+/// <param name="Factor">Umrechnung Rohwert → km.</param>
+/// <param name="Verified">Am echten Fahrzeug bestätigt.</param>
+public sealed record EcuRecordDefinition(
+    byte[] Request,
+    int EchoLength,
+    int ResponseLength,
+    int Offset,
+    int Length,
+    RawType Type,
+    double Factor,
+    bool Verified);
+
 /// <summary>Ein Steuergerät im Fahrzeug.</summary>
 public sealed record EcuDefinition
 {
     public required string Id { get; init; }
 
     public required string Name { get; init; }
+
+    /// <summary>Kurzbezeichnung, wie sie in Diagnosetools steht (z. B. „JBE“, „FRM2“, „CAS3“).</summary>
+    public string ShortName { get; init; } = string.Empty;
 
     public string Description { get; init; } = string.Empty;
 
@@ -103,6 +129,15 @@ public sealed record EcuDefinition
 
     /// <summary>Fehlerspeicher (null = nicht definiert).</summary>
     public FaultMemoryDefinition? Faults { get; init; }
+
+    /// <summary>Gespeicherter Kilometerstand (null = speichert keinen).</summary>
+    public EcuRecordDefinition? Odometer { get; init; }
+
+    /// <summary>Gespeicherte Fahrgestellnummer (null = speichert keine).</summary>
+    public EcuRecordDefinition? Vin { get; init; }
+
+    /// <summary>Anzeigename kurz: <see cref="ShortName"/> oder die Kennung.</summary>
+    public string Label => string.IsNullOrEmpty(ShortName) ? Id : ShortName;
 
     public DataBlockDefinition? FindBlock(string blockId) =>
         Blocks.FirstOrDefault(b => string.Equals(b.Id, blockId, StringComparison.Ordinal));

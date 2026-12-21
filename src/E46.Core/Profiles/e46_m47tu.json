@@ -42,6 +42,7 @@
     {
       "id": "DDE",
       "name": "DDE 5.0 – Motorsteuergerät",
+      "shortName": "DDE 5.0",
       "description": "Bosch EDC16C1 (beim 150-PS-M47TU üblich). Genaue Nummer vom Etikett 0281… ablesen.",
       "protocol": "Kwp2000",
       "address": "0x12",
@@ -68,11 +69,14 @@
         { "id": "MWB_RAIL",  "request": "21 03", "responseLength": 4,  "verified": false },
         { "id": "MWB_SIM",   "request": "21 F0", "responseLength": 13, "verified": false, "simulatorOnly": true }
       ],
-      "faults": { "read": "18 02 FF 00", "clear": "14 FF 00", "environment": "17", "format": "Sae2Status", "verified": false }
+      "faults": { "read": "18 02 FF 00", "clear": "14 FF 00", "environment": "17", "format": "Sae2Status", "verified": false },
+      "odometer": { "request": "21 A0", "responseLength": 4, "offset": 0, "type": "U32BE", "factor": 1, "verified": false },
+      "vin":      { "request": "1A 90", "responseLength": 17, "offset": 0, "length": 17, "verified": false }
     },
     {
       "id": "GM5",
       "name": "GM5 – Grundmodul (ZKE)",
+      "shortName": "GM5",
       "description": "Zentralverriegelung, Fensterheber, Blinkerquittierung, Verriegeln beim Anfahren (Codierung ab Phase 3).",
       "protocol": "Ds2",
       "address": "0x00",
@@ -98,6 +102,7 @@
     {
       "id": "LSZ",
       "name": "LSZ – Lichtschaltzentrum",
+      "shortName": "LSZ",
       "description": "Licht-Steuerung, u. a. Tagfahrlicht (Codierung ab Phase 3).",
       "protocol": "Ds2",
       "address": "0xD0",
@@ -118,11 +123,14 @@
           { "name": "Software-Stand",          "offset": 14, "length": 1, "encoding": "Hex" }
         ]
       },
-      "faults": { "read": "04", "clear": "05", "format": "Byte1StatusCount", "verified": false }
+      "faults": { "read": "04", "clear": "05", "format": "Byte1StatusCount", "verified": false },
+      "odometer": { "request": "0B 10", "responseLength": 4, "offset": 0, "type": "U32BE", "factor": 1, "verified": false },
+      "vin":      { "request": "0B 11", "responseLength": 7, "offset": 0, "length": 7, "verified": false }
     },
     {
       "id": "KOMBI",
       "name": "Kombi – Instrumentenkombination (IKE)",
+      "shortName": "KOMBI",
       "description": "Tacho, Tankanzeige, Außentemperatur.",
       "protocol": "Ds2",
       "address": "0x80",
@@ -146,6 +154,87 @@
       "blocks": [
         { "id": "STATUS", "request": "0B", "responseLength": 4, "verified": false }
       ],
+      "faults": { "read": "04", "clear": "05", "format": "Byte1StatusCount", "verified": false },
+      "odometer": { "request": "0B 10", "responseLength": 4, "offset": 0, "type": "U32BE", "factor": 1, "verified": false },
+      "vin":      { "request": "0B 11", "responseLength": 7, "offset": 0, "length": 7, "verified": false }
+    },
+    {
+      "id": "EWS",
+      "name": "EWS 3 – Wegfahrsperre",
+      "shortName": "EWS 3",
+      "description": "Elektronische Wegfahrsperre. Wird hier nur gelesen (Ident, Fehlerspeicher, gespeicherte Fahrgestellnummer) – keine Funktionen an der Wegfahrsperre.",
+      "protocol": "Ds2",
+      "address": "0x44",
+      "line": "ds2",
+      "verified": false,
+      "source": "Community-Wissen E46 DS2-Adressen, am Fahrzeug bestätigen. EWS 3 speichert keinen Kilometerstand.",
+      "ident": {
+        "request": "00",
+        "responseLength": 15,
+        "fields": [
+          { "name": "BMW-Teilenummer",         "offset": 0,  "length": 7, "encoding": "Ascii" },
+          { "name": "Hardware-Index",          "offset": 7,  "length": 1, "encoding": "Hex" },
+          { "name": "Codier-Index",            "offset": 8,  "length": 1, "encoding": "Hex" },
+          { "name": "Diagnose-Index",          "offset": 9,  "length": 1, "encoding": "Hex" },
+          { "name": "Bus-Index",               "offset": 10, "length": 1, "encoding": "Hex" },
+          { "name": "Herstelldatum (KW/Jahr)", "offset": 11, "length": 2, "encoding": "Bcd" },
+          { "name": "Lieferant",               "offset": 13, "length": 1, "encoding": "Hex" },
+          { "name": "Software-Stand",          "offset": 14, "length": 1, "encoding": "Hex" }
+        ]
+      },
+      "faults": { "read": "04", "clear": "05", "format": "Byte1StatusCount", "verified": false },
+      "vin": { "request": "0B 11", "responseLength": 7, "offset": 0, "length": 7, "verified": false }
+    },
+    {
+      "id": "IHKA",
+      "name": "IHKA – Klimaautomatik",
+      "shortName": "IHKA",
+      "description": "Integrierte Heiz-/Klimaautomatik, u. a. Umluft-Automatik und Restwärme (Codierung im Simulator).",
+      "protocol": "Ds2",
+      "address": "0x5B",
+      "line": "ds2",
+      "verified": false,
+      "source": "Community-Wissen E46 DS2-Adressen, am Fahrzeug bestätigen.",
+      "ident": {
+        "request": "00",
+        "responseLength": 15,
+        "fields": [
+          { "name": "BMW-Teilenummer",         "offset": 0,  "length": 7, "encoding": "Ascii" },
+          { "name": "Hardware-Index",          "offset": 7,  "length": 1, "encoding": "Hex" },
+          { "name": "Codier-Index",            "offset": 8,  "length": 1, "encoding": "Hex" },
+          { "name": "Diagnose-Index",          "offset": 9,  "length": 1, "encoding": "Hex" },
+          { "name": "Bus-Index",               "offset": 10, "length": 1, "encoding": "Hex" },
+          { "name": "Herstelldatum (KW/Jahr)", "offset": 11, "length": 2, "encoding": "Bcd" },
+          { "name": "Lieferant",               "offset": 13, "length": 1, "encoding": "Hex" },
+          { "name": "Software-Stand",          "offset": 14, "length": 1, "encoding": "Hex" }
+        ]
+      },
+      "faults": { "read": "04", "clear": "05", "format": "Byte1StatusCount", "verified": false }
+    },
+    {
+      "id": "PDC",
+      "name": "PDC – Park Distance Control",
+      "shortName": "PDC",
+      "description": "Einparkhilfe hinten (Sonderausstattung). Lautstärke und Rückwärtsgang-Aktivierung (Codierung im Simulator).",
+      "protocol": "Ds2",
+      "address": "0x60",
+      "line": "ds2",
+      "verified": false,
+      "source": "Community-Wissen E46 DS2-Adressen, am Fahrzeug bestätigen.",
+      "ident": {
+        "request": "00",
+        "responseLength": 15,
+        "fields": [
+          { "name": "BMW-Teilenummer",         "offset": 0,  "length": 7, "encoding": "Ascii" },
+          { "name": "Hardware-Index",          "offset": 7,  "length": 1, "encoding": "Hex" },
+          { "name": "Codier-Index",            "offset": 8,  "length": 1, "encoding": "Hex" },
+          { "name": "Diagnose-Index",          "offset": 9,  "length": 1, "encoding": "Hex" },
+          { "name": "Bus-Index",               "offset": 10, "length": 1, "encoding": "Hex" },
+          { "name": "Herstelldatum (KW/Jahr)", "offset": 11, "length": 2, "encoding": "Bcd" },
+          { "name": "Lieferant",               "offset": 13, "length": 1, "encoding": "Hex" },
+          { "name": "Software-Stand",          "offset": 14, "length": 1, "encoding": "Hex" }
+        ]
+      },
       "faults": { "read": "04", "clear": "05", "format": "Byte1StatusCount", "verified": false }
     }
   ],

@@ -4,7 +4,26 @@
              x:Class="E46.App.Views.FaultMemoryView"
              x:DataType="vm:FaultMemoryViewModel">
 
-    <Grid ColumnDefinitions="430,*" Margin="24,20,24,20">
+    <UserControl.Styles>
+        <Style Selector="Button.faultButton">
+            <Setter Property="Background" Value="#1FFF5A5F" />
+            <Setter Property="BorderBrush" Value="#66FF5A5F" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="MinHeight" Value="48" />
+        </Style>
+        <Style Selector="Button.faultButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#36FF5A5F" />
+            <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
+        </Style>
+        <Style Selector="Button.faultButton.random">
+            <Setter Property="Background" Value="#C9474B" />
+            <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid ColumnDefinitions="440,*" Margin="24,20,24,20">
 
         <!-- Links: Steuergeräte, Einträge, Simulator-Defekte -->
         <ScrollViewer Grid.Column="0">
@@ -39,7 +58,7 @@
                 <!-- Bestätigung vor dem Löschen -->
                 <Border Classes="card" IsVisible="{Binding ShowClearConfirm}" BorderBrush="{StaticResource WarnBrush}">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="LÖSCHEN BESTÄTIGEN" Classes="caption" Foreground="{StaticResource WarnBrush}" />
+                        <TextBlock Text="Löschen bestätigen" Classes="caption" Foreground="{StaticResource WarnBrush}" />
                         <TextBlock Text="{Binding PendingClearText}" TextWrapping="Wrap" />
                         <CheckBox x:Name="ConfirmRepairedBox" IsChecked="{Binding ConfirmRepaired}">
                             <TextBlock TextWrapping="Wrap" Text="Ursache gefunden und behoben (Prüfschritte erledigt)" />
@@ -51,6 +70,47 @@
                             <Button x:Name="ConfirmClearButton" Classes="accent" Content="Jetzt löschen" Command="{Binding ConfirmClearCommand}" />
                             <Button Content="Abbrechen" Command="{Binding CancelClearCommand}" />
                         </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Simulator: Fehler sofort auslösen -->
+                <Border x:Name="FaultTriggerCard" Classes="card" IsVisible="{Binding CanTriggerFaults}">
+                    <StackPanel Spacing="10">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Fehler auslösen (Simulator)" Classes="caption" />
+                            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                       Text="Schreibt den Fehler sofort ins Steuergerät. Danach oben lesen, Reparaturhilfe ansehen und löschen." />
+                        </StackPanel>
+                        <ItemsControl x:Name="FaultTriggerList" ItemsSource="{Binding FaultTriggers}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="2" ColumnSpacing="6" RowSpacing="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FaultTriggerItem">
+                                    <Button Classes="faultButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Command="{Binding $parent[ItemsControl].((vm:FaultMemoryViewModel)DataContext).TriggerFaultCommand}"
+                                            CommandParameter="{Binding}">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Code}" Classes="mono" FontSize="11" Foreground="#FFB4B6" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <UniformGrid Columns="2" ColumnSpacing="6">
+                            <Button x:Name="RandomFaultButton" Classes="faultButton random" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Command="{Binding TriggerFaultCommand}" CommandParameter="{Binding RandomFaultTrigger}">
+                                <TextBlock Text="{Binding RandomFaultTrigger.Label}" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" />
+                            </Button>
+                            <Button x:Name="RepairFaultsButton" Content="Alle Defekte reparieren" Command="{Binding RepairAllCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalAlignment="Stretch" VerticalContentAlignment="Center" />
+                        </UniformGrid>
+                        <Border Classes="notice warn" IsVisible="{Binding HasFaultMessage}">
+                            <TextBlock x:Name="FaultMessageText" Text="{Binding FaultMessage}" TextWrapping="Wrap" FontSize="12" />
+                        </Border>
                     </StackPanel>
                 </Border>
 
@@ -101,16 +161,15 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <!-- Simulator: Defekte einbauen -->
+                <!-- Simulator: Defekte einbauen, die erst unter Last auffallen -->
                 <Border Classes="card" IsVisible="{Binding IsSimulation}">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="SIMULATOR: TYPISCHE M47TU-DEFEKTE EINBAUEN" Classes="caption" />
+                        <TextBlock Text="Simulator: typische Defekte einbauen" Classes="caption" />
                         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                                    Text="Viele Fehler erkennt die DDE nur unter Last. Nach dem Einbauen kurz Volllast fahren (Knopf unten oder im Tacho), dann lesen." />
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Button x:Name="LoadTestButton" Content="Volllastzüge starten" Command="{Binding StartLoadTestCommand}" />
                             <Button Content="Leerlauf" Command="{Binding StopLoadTestCommand}" />
-                            <Button Content="Alles reparieren" Command="{Binding RepairAllCommand}" />
                         </StackPanel>
                         <ItemsControl ItemsSource="{Binding SimFaults}">
                             <ItemsControl.ItemTemplate>
@@ -138,9 +197,9 @@
             <StackPanel Spacing="12" Margin="12,0,0,0">
                 <Border Classes="card" IsVisible="{Binding !HasSelection}">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="REPARATURHILFE" Classes="caption" />
+                        <TextBlock Text="Reparaturhilfe" Classes="caption" />
                         <TextBlock TextWrapping="Wrap" Classes="muted"
-                                   Text="Fehlerspeicher lesen und einen Eintrag auswählen: Hier erscheinen Bedeutung, typische Ursachen beim M47TU und eine Schritt-für-Schritt-Prüfung mit Live-Werten." />
+                                   Text="Fehlerspeicher lesen und einen Eintrag auswählen: Hier erscheinen Bedeutung, typische Ursachen und eine Schritt-für-Schritt-Prüfung mit Live-Werten." />
                     </StackPanel>
                 </Border>
 
@@ -152,7 +211,7 @@
                                 <TextBlock Text="{Binding Code}" Classes="mono" FontSize="20" FontWeight="Bold" />
                                 <TextBlock Text="{Binding EcuId}" Classes="muted" VerticalAlignment="Center" />
                                 <Border Classes="badge warn" IsVisible="{Binding IsUnverifiedCode}">
-                                    <TextBlock Text="ZUORDNUNG UNBESTÄTIGT" />
+                                    <TextBlock Text="Zuordnung unbestätigt" />
                                 </Border>
                             </StackPanel>
                             <TextBlock x:Name="DetailTitle" Text="{Binding Title}" Classes="h2" Margin="0" TextWrapping="Wrap" />
@@ -174,7 +233,7 @@
 
                     <Border Classes="card">
                         <StackPanel Spacing="8">
-                            <TextBlock Text="TYPISCHE URSACHEN BEIM M47TU" Classes="caption" />
+                            <TextBlock Text="Typische Ursachen" Classes="caption" />
                             <ItemsControl ItemsSource="{Binding Causes}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:CauseViewModel">
@@ -197,7 +256,7 @@
 
                     <Border Classes="card">
                         <StackPanel Spacing="8">
-                            <TextBlock Text="PRÜFEN VOR DEM LÖSCHEN – SCHRITT FÜR SCHRITT" Classes="caption" />
+                            <TextBlock Text="Prüfen vor dem Löschen, Schritt für Schritt" Classes="caption" />
                             <ItemsControl ItemsSource="{Binding Steps}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:CheckStepViewModel">
@@ -237,7 +296,7 @@
 
                     <Border Classes="card">
                         <StackPanel Spacing="6">
-                            <TextBlock Text="VOR DEM LÖSCHEN BEACHTEN" Classes="caption" />
+                            <TextBlock Text="Vor dem Löschen beachten" Classes="caption" />
                             <ItemsControl ItemsSource="{Binding BeforeClear}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="x:String">

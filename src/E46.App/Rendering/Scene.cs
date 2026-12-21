@@ -44,9 +44,9 @@ public readonly record struct CarLights(
             false,
             s.IndicatorLeft,
             s.IndicatorRight,
-            parking,
+            parking || s.TailLights,
             s.BrakeLights,
-            false,
+            s.FogLights,
             false);
     }
 

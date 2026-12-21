@@ -21,13 +21,12 @@ public sealed class StabilityTests
     {
         var (window, vm) = Ui.OpenMainWindow(Fast);
         await vm.Connection.ConnectCommand.ExecuteAsync(null);
-        var navigation = window.FindControl<ListBox>("Navigation")!;
-        var others = new PageViewModel[] { vm.Coding, vm.LiveData, vm.Dyno, vm.Faults, vm.Trace, vm.Connection };
+        var others = new PageViewModel[] { vm.Coding, vm.LiveData, vm.Dyno, vm.Faults, vm.Service, vm.Trace, vm.Connection };
 
         for (var round = 0; round < 6; round++)
         {
             // Wie ein Mausklick in der Navigation: über die Auswahl der Liste, nicht direkt am ViewModel.
-            navigation.SelectedItem = vm.Dashboard;
+            window.Navigate(vm.Dashboard);
             Ui.Pump();
             Assert.Same(vm.Dashboard, vm.SelectedPage);
             Assert.True(vm.Dashboard.IsActive);
@@ -40,22 +39,22 @@ public sealed class StabilityTests
             });
             await Ui.WaitUntilAsync(() => vm.Dashboard.Gauges[0].Value is > 0, TimeSpan.FromSeconds(5), $"Drehzahl im Tacho (Runde {round})");
 
-            navigation.SelectedItem = others[round % others.Length];
+            window.Navigate(others[round % others.Length]);
             Ui.Pump();
             await Ui.WaitAsync(TimeSpan.FromMilliseconds(150));
             Assert.False(vm.Dashboard.IsActive);
         }
 
         // Bearbeiten-Modus erzeugt die Einstell-Elemente erst bei Bedarf und behält die Auswahl.
-        navigation.SelectedItem = vm.Dashboard;
+        window.Navigate(vm.Dashboard);
         Ui.Pump();
         vm.Dashboard.ToggleEditingCommand.Execute(null);
         Ui.Pump();
         Assert.All(vm.Dashboard.Gauges, g => Assert.Same(g, g.Editor));
         var rpm = vm.Dashboard.Gauges[0].Measurement;
-        navigation.SelectedItem = vm.Coding;
+        window.Navigate(vm.Coding);
         Ui.Pump();
-        navigation.SelectedItem = vm.Dashboard;
+        window.Navigate(vm.Dashboard);
         Ui.Pump();
         Assert.Same(rpm, vm.Dashboard.Gauges[0].Measurement);
         vm.Dashboard.ToggleEditingCommand.Execute(null);

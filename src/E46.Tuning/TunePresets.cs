@@ -1,4 +1,5 @@
 using E46.Core.Tuning;
+using E46.Core.Vehicles;
 
 namespace E46.Tuning;
 
@@ -51,6 +52,43 @@ public static class TunePresets
         revLimitRpm: 5000);
 
     public static IReadOnlyList<TuneMap> All { get; } = [Stock, ClaudeStage1, Stage2, Overbred];
+
+    /// <summary>Serie, Stage 1, Stage 2 und Motorschaden-Test für ein Fahrzeug (E46: die abgestimmten Kennlinien oben).</summary>
+    public static IReadOnlyList<TuneMap> For(VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        return vehicle.Engine.Code switch
+        {
+            "M47TU" => All,
+            "N47" => N47.Value,
+            "N57Z" => N57.Value,
+            _ => [vehicle.StockTune],
+        };
+    }
+
+    private static readonly Lazy<IReadOnlyList<TuneMap>> N47 = new(() =>
+    {
+        var stock = VehicleCatalog.E91Touring318d.StockTune;
+        return
+        [
+            stock,
+            Adjust(stock, "Claude Stage 1 (Simulator)", 19, 230, 2700, 0, 1800, 1.17, 2900, revLimitRpm: 4800),
+            Adjust(stock, "Tuner-Map Aggressiv / Stage 2 (Simulator)", 31, 300, 2740, 60, 1860, 1.07, 2950, torqueTopPercent: -3, revLimitRpm: 4800),
+            Adjust(stock, "Überzüchtetes Test-File (Motorschaden-Test)", 58, 700, 3150, 300, 2100, 1.00, 3400, revLimitRpm: 5000),
+        ];
+    });
+
+    private static readonly Lazy<IReadOnlyList<TuneMap>> N57 = new(() =>
+    {
+        var stock = VehicleCatalog.F06GranCoupe640d.StockTune;
+        return
+        [
+            stock,
+            Adjust(stock, "Claude Stage 1 (Simulator)", 11, 150, 3400, 0, 2000, 1.16, 3700, revLimitRpm: 5000),
+            Adjust(stock, "Tuner-Map Aggressiv / Stage 2 (Simulator)", 18, 250, 3480, 70, 2070, 1.12, 3750, torqueTopPercent: -5, revLimitRpm: 5000),
+            Adjust(stock, "Überzüchtetes Test-File (Motorschaden-Test)", 46, 700, 3950, 250, 2250, 1.00, 4100, revLimitRpm: 5000),
+        ];
+    });
 
     /// <summary>Datenstand mit ausdrücklich angegebenen Volllast-Kennlinien (wie ein Tuner sie abstimmt).</summary>
     public static TuneMap Explicit(

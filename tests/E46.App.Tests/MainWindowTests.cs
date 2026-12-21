@@ -20,10 +20,10 @@ public sealed class MainWindowTests
         Assert.DoesNotContain("E46", window.Title, StringComparison.Ordinal);
         Assert.Equal("FLUXBOLT", window.FindControl<TextBlock>("BrandName")!.Text);
         Assert.NotNull(window.FindControl<Image>("BrandLogo")?.Source);
-        Assert.Equal("NICHT VERBUNDEN", vm.ModeText);
-        Assert.Equal("NUR LESEN · FREIGABE JE AKTION", vm.PolicyText);
+        Assert.Equal("Nicht verbunden", vm.ModeText);
+        Assert.Equal("Nur lesen, Freigabe je Aktion", vm.PolicyText);
         Assert.Equal(
-            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Codierung & Fahrzeug", "Prüfstand", "Telegramme", "ECU-Flasher"],
+            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Codierung & Fahrzeug", "Service & Check", "Prüfstand", "ECU-Flasher", "Telegramme"],
             vm.Pages.Select(p => p.Title));
         Assert.Equal(["Phase 4"], vm.Pages.Where(p => p.HasPhaseTag).Select(p => p.PhaseTag));
         Ui.FindView<ConnectionView>(window);
@@ -53,22 +53,22 @@ public sealed class MainWindowTests
 
         await connection.ConnectCommand.ExecuteAsync(null);
         Assert.Null(connection.ErrorMessage);
-        Assert.Equal("SIMULATION", vm.ModeText);
+        Assert.Equal("Simulation", vm.ModeText);
         Assert.True(connection.ScanCommand.CanExecute(null));
 
         await connection.ScanCommand.ExecuteAsync(null);
-        await Ui.WaitUntilAsync(() => connection.Results.Count == 4, TimeSpan.FromSeconds(10), "4 Scan-Ergebnisse");
+        await Ui.WaitUntilAsync(() => connection.Results.Count == 7, TimeSpan.FromSeconds(10), "7 Scan-Ergebnisse");
 
         Assert.All(connection.Results, r => Assert.True(r.Reachable, r.Name));
         var dde = connection.Results.Single(r => r.Id == "DDE");
         Assert.Contains(dde.Ident, i => i.Value == "0281010565");
-        Assert.Equal("4 von 4 Steuergeräten antworten.", connection.StatusMessage);
+        Assert.Equal("7 von 7 Steuergeräten antworten.", connection.StatusMessage);
         await Ui.WaitAsync(TimeSpan.FromSeconds(1.2)); // Statusleiste aktualisiert sich einmal pro Sekunde
-        Assert.Contains("4 Anfragen", vm.StatusText);
+        Assert.Contains("7 Anfragen", vm.StatusText);
         Ui.Screenshot(window, "02_verbindung_simulator.png");
 
         await connection.DisconnectCommand.ExecuteAsync(null);
-        Assert.Equal("NICHT VERBUNDEN", vm.ModeText);
+        Assert.Equal("Nicht verbunden", vm.ModeText);
     }
 
     [AvaloniaFact]
@@ -79,7 +79,7 @@ public sealed class MainWindowTests
         connection.SelectedScenario = connection.Scenarios.Single(s => s.Scenario == EngineScenario.DynoPull);
         await connection.ConnectCommand.ExecuteAsync(null);
         await connection.ScanCommand.ExecuteAsync(null);
-        await Ui.WaitUntilAsync(() => connection.Results.Count == 4, TimeSpan.FromSeconds(10), "Scan");
+        await Ui.WaitUntilAsync(() => connection.Results.Count == 7, TimeSpan.FromSeconds(10), "Scan");
 
         var live = vm.LiveData;
         vm.SelectedPage = live;
@@ -143,7 +143,7 @@ public sealed class MainWindowTests
         await vm.Connection.DisconnectCommand.ExecuteAsync(null);
 
         Assert.False(vm.LiveData.IsRunning);
-        Assert.Equal("NICHT VERBUNDEN", vm.ModeText);
+        Assert.Equal("Nicht verbunden", vm.ModeText);
         Assert.True(vm.LiveData.ShowNotConnectedHint);
         Assert.False(vm.LiveData.StartCommand.CanExecute(null));
     }
@@ -182,17 +182,26 @@ public sealed class MainWindowTests
         vm.Connection.CableDisconnected = true;
 
         await vm.Connection.ScanCommand.ExecuteAsync(null);
-        await Ui.WaitUntilAsync(() => !vm.Connection.IsBusy, TimeSpan.FromSeconds(30), "Scan-Ende");
+        await Ui.WaitUntilAsync(() => !vm.Connection.IsBusy, TimeSpan.FromSeconds(45), "Scan-Ende");
 
-        Assert.Equal(4, vm.Connection.Results.Count);
+        Assert.Equal(7, vm.Connection.Results.Count);
         Assert.All(vm.Connection.Results, r => Assert.False(r.Reachable));
-        Assert.Equal("0 von 4 Steuergeräten antworten.", vm.Connection.StatusMessage);
+        Assert.Equal("0 von 7 Steuergeräten antworten.", vm.Connection.StatusMessage);
         Assert.True(vm.State.Bus!.Statistics.Timeouts > 0);
     }
 }
 
 internal static class WindowExtensions
 {
+    /// <summary>Klickt eine Seite in der (gruppierten) Navigation an – über die Auswahl der Liste, wie mit der Maus.</summary>
+    public static void Navigate(this Window window, PageViewModel page)
+    {
+        var list = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<ListBox>()
+            .Where(l => l.Classes.Contains("nav"))
+            .Single(l => l.ItemsSource is IEnumerable<PageViewModel> pages && pages.Contains(page));
+        list.SelectedItem = page;
+    }
+
     /// <summary>Der ContentControl, der die aktuelle Seite anzeigt (nicht die Navigationseinträge).</summary>
     public static ContentControl GetPageHost(this Window window) =>
         Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<ContentControl>()

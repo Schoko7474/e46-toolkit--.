@@ -1,6 +1,7 @@
 using System.Globalization;
 using E46.Core.Faults;
 using E46.Core.Tuning;
+using E46.Core.Vehicles;
 using E46.Simulator;
 
 namespace E46.Tuning;
@@ -67,16 +68,55 @@ public sealed record DamageLimits
     /// <summary>So lange muss eine Grenze überschritten sein, damit sie zählt (Messrauschen).</summary>
     public double SustainSeconds { get; init; } = 0.3;
 
+    /// <summary>Motorkennung für die Erklärtexte.</summary>
+    public string EngineCode { get; init; } = "M47TU";
+
+    /// <summary>Auslegungsdruck der Einspritzanlage (für die Erklärtexte).</summary>
+    public double RailDesignBar { get; init; } = 1600;
+
+    /// <summary>Lader-Bezeichnung (für die Erklärtexte).</summary>
+    public string ChargerText { get; init; } = "Der VNT-Lader";
+
+    /// <summary>Grenzwerte passend zum Fahrzeug (Lader, Einspritzanlage, Kupplung/Getriebe).</summary>
+    public static DamageLimits For(VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        var engine = vehicle.Engine;
+        return vehicle.Engine.Code switch
+        {
+            "M47TU" => new DamageLimits(),
+            "N47" => new DamageLimits
+            {
+                BoostRelBar = 1.75,
+                RailBar = engine.RailDesignBar + 100,
+                TorqueNm = vehicle.Drivetrain.ClutchTorqueNm,
+                EngineCode = engine.Code,
+                RailDesignBar = engine.RailDesignBar,
+            },
+            _ => new DamageLimits
+            {
+                BoostRelBar = 2.65,
+                RailBar = engine.RailDesignBar + 100,
+                TorqueNm = vehicle.Drivetrain.ClutchTorqueNm,
+                EngineCode = engine.Code,
+                RailDesignBar = engine.RailDesignBar,
+                ChargerText = "Die zweistufige Aufladung",
+            },
+        };
+    }
+
     public IReadOnlyList<DamageLimit> ToList() =>
     [
         new("turbo", BoostRelSignal, "Ladedruck", "bar", BoostRelBar, DamageSeverity.Damage, "Turbolader",
-            "Der VNT-Lader arbeitet außerhalb seines Kennfelds: Die Laderdrehzahl übersteigt die Freigabe – Lagerschaden, Verdichter- oder Turbinenrad kann bersten."),
+            $"{ChargerText} arbeitet außerhalb des Kennfelds: Die Laderdrehzahl übersteigt die Freigabe – Lagerschaden, Verdichter- oder Turbinenrad kann bersten."),
         new("rail", EngineModel.RailActual, "Raildruck", "bar", RailBar, DamageSeverity.Damage, "Injektoren / Hochdruckpumpe",
-            "Injektoren und Hochdruckpumpe des M47TU sind für ca. 1600 bar ausgelegt. Darüber drohen undichte Düsen, Nadelverschleiß und Pumpenschaden – Späne zerstören dann die ganze Einspritzanlage."),
+            string.Create(CultureInfo.GetCultureInfo("de-DE"), $"Injektoren und Hochdruckpumpe des {EngineCode} sind für ca. {RailDesignBar:0} bar ausgelegt. Darüber drohen undichte Düsen, Nadelverschleiß und Pumpenschaden – Späne zerstören dann die ganze Einspritzanlage.")),
         new("egt", EngineModel.ExhaustTemperature, "Abgastemperatur", "°C", EgtC, DamageSeverity.Damage, "Kolben",
             "Zu viel Kraftstoff für die vorhandene Luft: Die Verbrennung läuft lange nach, Kolbenboden und Ringstege überhitzen und schmelzen an; auch die Turbine wird thermisch überlastet."),
-        new("torque", EngineModel.Torque, "Drehmoment", "Nm", TorqueNm, DamageSeverity.Warning, "Kupplung / Zweimassenschwungrad",
-            "Serienkupplung und ZMS sind für das Seriendrehmoment ausgelegt. Deutlich mehr führt zu Rutschen und ZMS-Schäden."),
+        new("torque", EngineModel.Torque, "Drehmoment", "Nm", TorqueNm, DamageSeverity.Warning, EngineCode == "N57Z" ? "Automatikgetriebe (8HP70)" : "Kupplung / Zweimassenschwungrad",
+            EngineCode == "N57Z"
+                ? "Das 8HP70 ist für ca. 700 Nm freigegeben. Darüber rutschen die Kupplungen im Getriebe, Wandlerüberbrückung und Lamellen verschleißen schnell."
+                : "Serienkupplung und ZMS sind für das Seriendrehmoment ausgelegt. Deutlich mehr führt zu Rutschen und ZMS-Schäden."),
         new("soot", EngineModel.Soot, "Rauchtrübung", "1/m", SootK, DamageSeverity.Warning, "Rauchbegrenzer",
             "Sichtbarer Schwarzrauch: Der Rauchbegrenzer lässt zu wenig Luftüberschuss zu. Folge: Verkokung von AGR und Ansaugtrakt, hohe Abgastemperatur."),
     ];
@@ -216,11 +256,17 @@ public static class DynoRunner
     public const double EndRpm = 5000;
     public const double StepRpm = 250;
 
-    public static DynoResult Run(TuneMap tune, DamageLimits? limits = null, IEnumerable<SimFault>? faults = null, double holdSeconds = 3.0)
+    public static DynoResult Run(
+        TuneMap tune,
+        DamageLimits? limits = null,
+        IEnumerable<SimFault>? faults = null,
+        double holdSeconds = 3.0,
+        VehicleSpec? vehicle = null)
     {
         ArgumentNullException.ThrowIfNull(tune);
+        vehicle ??= VehicleCatalog.Default;
         var engine = new EngineModel(
-            new SimulatorOptions { InitialScenario = EngineScenario.Idle, InitialCoolant = 88, Seed = 4646 },
+            new SimulatorOptions { InitialScenario = EngineScenario.Idle, InitialCoolant = 88, Seed = 4646, Vehicle = vehicle },
             new FrozenClock())
         {
             Tune = tune,
@@ -235,7 +281,7 @@ public static class DynoRunner
 
         engine.Scenario = EngineScenario.Manual;
         engine.ManualPedal = 100;
-        var monitor = new DamageMonitor(limits);
+        var monitor = new DamageMonitor(limits ?? DamageLimits.For(vehicle));
         var points = new List<DynoPoint>();
         var time = 0.0;
         const double dt = 0.05;

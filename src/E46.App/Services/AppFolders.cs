@@ -31,6 +31,9 @@ public static class AppFolders
     /// <summary>Importierte 3D-Modelle (.glb/.obj).</summary>
     public const string Models = "3D-Modelle";
 
+    /// <summary>Eigene Lichtspiele (JSON).</summary>
+    public const string LightShows = "Lichtspiele";
+
     /// <summary>Fehlerprotokoll der App.</summary>
     public const string Logs = "Logs";
 

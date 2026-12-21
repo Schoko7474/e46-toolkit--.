@@ -150,6 +150,12 @@ public sealed class ClusterPreview : Control
     protected override Size MeasureOverride(Size availableSize)
     {
         var width = double.IsInfinity(availableSize.Width) ? DesignWidth : Math.Min(availableSize.Width, 1000);
+        if (!double.IsInfinity(availableSize.Height))
+        {
+            // In der Vorschau (feste Höhe) das Seitenverhältnis halten statt abzuschneiden.
+            width = Math.Min(width, availableSize.Height * DesignWidth / DesignHeight);
+        }
+
         return new Size(width, width * DesignHeight / DesignWidth);
     }
 
@@ -157,7 +163,8 @@ public sealed class ClusterPreview : Control
     {
         var scale = Math.Min(Bounds.Width / DesignWidth, Bounds.Height / DesignHeight);
         var offsetX = (Bounds.Width - (DesignWidth * scale)) / 2;
-        var placement = Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offsetX, 0);
+        var offsetY = Math.Max(0, (Bounds.Height - (DesignHeight * scale)) / 2);
+        var placement = Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offsetX, offsetY);
         var s = Snapshot ?? new BodySnapshot();
         var style = Style;
         var lit = s.Ignition;

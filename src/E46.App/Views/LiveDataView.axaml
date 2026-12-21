@@ -57,7 +57,7 @@
             <Border Classes="card" Padding="12">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
-                        <TextBlock Text="MESSWERTE" Classes="caption" />
+                        <TextBlock Text="Messwerte" Classes="caption" />
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Button Content="Kern" Command="{Binding SelectCoreCommand}" Padding="10,3" FontSize="12" />
                             <Button Content="Alle" Command="{Binding SelectAllCommand}" Padding="10,3" FontSize="12" />

@@ -4,6 +4,7 @@ using System.Globalization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using E46.App.Controls;
 using E46.App.Rendering;
 using E46.App.Services;
 using E46.Core.Coding;
@@ -26,6 +27,22 @@ public sealed partial class CodingParameterViewModel(CodingParameter parameter, 
     public string HowToTest => Parameter.HowToTest;
 
     public string Factory => Parameter.FactoryDefault ? "Werk: aktiv" : "Werk: aus";
+
+    public string Category => Parameter.Category;
+
+    /// <summary>Das virtuelle Fahrzeug zeigt keine Wirkung – nur das Codierbit.</summary>
+    public bool OnlyBit => !Parameter.Simulated;
+
+    /// <summary>Passt zum Suchfilter.</summary>
+    [ObservableProperty]
+    public partial bool IsVisible { get; set; } = true;
+
+    public bool Matches(string filter) =>
+        filter.Length == 0 ||
+        Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+        Description.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+        Category.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+        Parameter.Id.Contains(filter, StringComparison.OrdinalIgnoreCase);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsChanged), nameof(StateText))]
@@ -54,6 +71,17 @@ public sealed partial class CodingParameterViewModel(CodingParameter parameter, 
     }
 }
 
+/// <summary>Eine Gruppe von Codierparametern (z. B. „Licht“) innerhalb eines Steuergeräts.</summary>
+public sealed partial class CodingCategoryViewModel(string name, IReadOnlyList<CodingParameterViewModel> parameters) : ViewModelBase
+{
+    public string Name { get; } = name;
+
+    public IReadOnlyList<CodingParameterViewModel> Parameters { get; } = parameters;
+
+    [ObservableProperty]
+    public partial bool IsVisible { get; set; } = true;
+}
+
 /// <summary>Codierparameter eines Steuergeräts.</summary>
 public sealed partial class CodingEcuViewModel : ViewModelBase
 {
@@ -61,11 +89,32 @@ public sealed partial class CodingEcuViewModel : ViewModelBase
     {
         Ecu = ecu;
         Parameters = [.. CodingCatalog.ForEcu(ecu.Id).Select(p => new CodingParameterViewModel(p, changed))];
+        Categories = [.. Parameters.GroupBy(p => p.Category).Select(g => new CodingCategoryViewModel(g.Key, [.. g]))];
     }
 
     public EcuDefinition Ecu { get; }
 
-    public string Title => $"{Ecu.Id} · {Ecu.Name}";
+    public IReadOnlyList<CodingCategoryViewModel> Categories { get; }
+
+    [ObservableProperty]
+    public partial bool IsVisible { get; set; } = true;
+
+    public void ApplyFilter(string filter)
+    {
+        foreach (var p in Parameters)
+        {
+            p.IsVisible = p.Matches(filter);
+        }
+
+        foreach (var c in Categories)
+        {
+            c.IsVisible = c.Parameters.Any(p => p.IsVisible);
+        }
+
+        IsVisible = Categories.Any(c => c.IsVisible);
+    }
+
+    public string Title => Ecu.Name.StartsWith(Ecu.Label, StringComparison.Ordinal) ? Ecu.Name : $"{Ecu.Label} – {Ecu.Name}";
 
     public IReadOnlyList<CodingParameterViewModel> Parameters { get; }
 
@@ -93,12 +142,10 @@ public sealed partial class CodingEcuViewModel : ViewModelBase
 
 public sealed record BodyEventItem(string Time, string Source, string Text);
 
-/// <summary>Testknopf "Fehler auslösen" (null = zufälliger M47-Fehler).</summary>
-public sealed record FaultTriggerItem(string Label, string Code, SimFault? Fault, bool IsRandom = false);
-
 /// <summary>
-/// Phase 3: Codierung am virtuellen E46 ausprobieren. Links das Fahrzeug (Front + Kombi), das
-/// live auf die Codierdaten im Simulator reagiert, rechts die Codierparameter von GM5, LSZ und Kombi.
+/// Codierung am virtuellen Fahrzeug ausprobieren. Links die Vorschau (3D-Fahrzeug oder Kombiinstrument,
+/// per Knopf umschaltbar, Größe per Splitter), darunter Fahren &amp; Bedienen und das Lichtspiel; rechts die
+/// Codierparameter der Karosserie-Steuergeräte.
 /// Schreiben läuft über <see cref="CodingService"/>: Backup → Schreiben → Rücklesen → Vergleich.
 /// </summary>
 public sealed partial class CodingViewModel : PageViewModel
@@ -106,7 +153,6 @@ public sealed partial class CodingViewModel : PageViewModel
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     private readonly AppState _state;
     private readonly DispatcherTimer _timer;
-    private readonly Random _random = new();
     private BodyModel? _body;
     private CancellationTokenSource? _cts;
 
@@ -122,6 +168,7 @@ public sealed partial class CodingViewModel : PageViewModel
             new OptionItem<LightSwitchPosition>(LightSwitchPosition.LowBeam, "Abblendlicht"),
         ];
         SelectedLight = LightPositions[0];
+        LightShow = new LightShowViewModel(() => PreviewCluster = false);
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Render, (_, _) => Tick());
         state.PropertyChanged += OnStateChanged;
         UpdateMode();
@@ -129,28 +176,77 @@ public sealed partial class CodingViewModel : PageViewModel
 
     public IReadOnlyList<CodingEcuViewModel> Ecus { get; }
 
-    /// <summary>Testknöpfe: Fehler sofort ins Steuergerät schreiben.</summary>
-    public IReadOnlyList<FaultTriggerItem> FaultTriggers { get; } =
-    [
-        new("Fehler auslösen: LMM", "P0101", SimFault.MafDrift),
-        new("Fehler: Ladedruck", "P0299", SimFault.VntVacuumLeak),
-        new("Fehler: Glühkerze", "P0672", SimFault.GlowPlugCylinder2),
-        new("Fehler: AGR-Ventil", "P0402", SimFault.EgrStuckOpen),
-        new("Fehler: Raildruck", "P0087", SimFault.FuelFilterClogged),
-        new("Fehler: Abblendlicht links", "LSZ 21", SimFault.LowBeamLeft),
-    ];
+    /// <summary>Lichtspiel-Editor (Show-Modus) für die 3D-Vorschau.</summary>
+    public LightShowViewModel LightShow { get; }
 
-    public FaultTriggerItem RandomFaultTrigger { get; } = new("Zufälligen M47-Fehler erzeugen", "DDE", null, IsRandom: true);
-
-    /// <summary>Zuletzt ausgelöster Fehler (für Anzeige und Tests).</summary>
+    /// <summary>Suchfilter über alle Codierfunktionen (Name, Beschreibung, Gruppe).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFaultMessage))]
-    public partial string? FaultMessage { get; set; }
+    [NotifyPropertyChangedFor(nameof(FilterResult))]
+    public partial string Filter { get; set; } = string.Empty;
 
+    partial void OnFilterChanged(string value)
+    {
+        foreach (var ecu in Ecus)
+        {
+            ecu.ApplyFilter((value ?? string.Empty).Trim());
+        }
+    }
+
+    public int ParameterCount => Ecus.Sum(e => e.Parameters.Count);
+
+    public string FilterResult
+    {
+        get
+        {
+            var visible = Ecus.Sum(e => e.Parameters.Count(p => p.IsVisible));
+            return visible == ParameterCount
+                ? $"{ParameterCount} Funktionen in {Ecus.Count} Steuergeräten"
+                : visible == 0 ? "Keine Funktion passt zur Suche." : $"{visible} von {ParameterCount} Funktionen";
+        }
+    }
+
+    /// <summary>Kurznamen der codierbaren Steuergeräte, z. B. „GM5, LSZ, KOMBI“.</summary>
+    public string EcuNames => Ecus.Count switch
+    {
+        0 => "keinem Steuergerät",
+        1 => Ecus[0].Ecu.Label,
+        _ => string.Join(", ", Ecus.Take(Ecus.Count - 1).Select(e => e.Ecu.Label)) + " und " + Ecus[^1].Ecu.Label,
+    };
+
+    public string IntroText =>
+        $"Codierungen erst am virtuellen {_state.Vehicle.ShortName} ausprobieren: Das Auto reagiert live auf die Codierdaten im simulierten {EcuNames}.";
+
+    /// <summary>Kombi im Stil des gewählten Fahrzeugs (Skalen, Beleuchtung, Tankinhalt).</summary>
+    public ClusterStyle ClusterStyle => _state.Vehicle.Family switch
+    {
+        Core.Vehicles.VehicleFamily.E9x => ClusterStyle.E9xDiesel,
+        Core.Vehicles.VehicleFamily.F0x => ClusterStyle.F0xDiesel,
+        _ => ClusterStyle.E46Diesel,
+    };
+
+    /// <summary>Hinweis zum 3D-Modell, wenn das gewählte Fahrzeug kein eigenes eingebautes Modell hat.</summary>
+    public string? ModelNote => _state.Vehicle.Family != Core.Vehicles.VehicleFamily.E46 && CarModels.IsBuiltIn
+        ? $"Für den {_state.Vehicle.ShortName} zeigt die Vorschau das eingebaute E46-Coupé – ein eigenes Modell lässt sich unten importieren."
+        : null;
+
+    // ---- Vorschau: 3D-Fahrzeug oder Kombiinstrument ----------------------------------------------
+
+    /// <summary>Vorschau zeigt das Kombiinstrument statt des 3D-Fahrzeugs.</summary>
     [ObservableProperty]
-    public partial SimFaultInfo? LastTriggeredFault { get; set; }
+    [NotifyPropertyChangedFor(nameof(PreviewIs3D), nameof(PreviewTitle))]
+    public partial bool PreviewCluster { get; set; }
 
-    public bool HasFaultMessage => FaultMessage is not null;
+    public bool PreviewIs3D
+    {
+        get => !PreviewCluster;
+        set => PreviewCluster = !value;
+    }
+
+    public string PreviewTitle => PreviewCluster ? "Kombiinstrument" : "3D-Fahrzeug";
+
+    /// <summary>„Ansicht wechseln: 3D-Fahrzeug / Kombiinstrument“.</summary>
+    [RelayCommand]
+    private void TogglePreview() => PreviewCluster = !PreviewCluster;
 
     public IReadOnlyList<OptionItem<LightSwitchPosition>> LightPositions { get; }
 
@@ -188,6 +284,7 @@ public sealed partial class CodingViewModel : PageViewModel
     {
         CarModels.UseBuiltIn();
         SetMessage("Eingebautes E46-Coupé-Modell aktiv.", false);
+        OnPropertyChanged(nameof(ModelNote));
     }
 
     [RelayCommand]
@@ -282,7 +379,7 @@ public sealed partial class CodingViewModel : PageViewModel
 
             UpdateChangeCount();
             OnPropertyChanged(nameof(HasImage));
-            SetMessage("Codierdaten von GM5, LSZ und Kombi gelesen.", false);
+            SetMessage($"Codierdaten von {EcuNames} gelesen.", false);
         });
     }
 
@@ -389,49 +486,6 @@ public sealed partial class CodingViewModel : PageViewModel
     [RelayCommand]
     private void ClearEvents() => Events.Clear();
 
-    /// <summary>Defekt einbauen und den Fehlercode sofort ins Steuergerät schreiben.</summary>
-    [RelayCommand]
-    private void TriggerFault(FaultTriggerItem? item)
-    {
-        if (item is null || _body is not { } body || _state.Simulator is not { } sim)
-        {
-            FaultMessage = "Simulator startet noch – gleich noch einmal klicken.";
-            return;
-        }
-
-        var fault = item.Fault ?? PickRandomFault(sim.Engine);
-        var info = body.TriggerFault(fault);
-        LastTriggeredFault = info;
-        if (fault == SimFault.LowBeamLeft)
-        {
-            LowBeamLeftDefect = true;
-        }
-
-        FaultMessage = $"{info.EcuId} {info.Code} geschrieben: {info.Title}. Symptom: {info.Symptom}. " +
-                       "Jetzt im Tab „Fehlerspeicher“ auslesen, Reparatur-Hilfe ansehen und löschen.";
-    }
-
-    /// <summary>Alle simulierten Defekte reparieren (gespeicherte Fehler bleiben bis zum Löschen).</summary>
-    [RelayCommand]
-    private void RepairFaults()
-    {
-        if (_state.Simulator is not { } sim)
-        {
-            return;
-        }
-
-        foreach (var fault in sim.Engine.ActiveFaults)
-        {
-            sim.Engine.SetFault(fault, false);
-        }
-
-        LowBeamLeftDefect = false;
-        FaultMessage = "Alle Defekte repariert. Die gespeicherten Fehler bleiben, bis sie im Tab „Fehlerspeicher“ gelöscht werden.";
-    }
-
-    [RelayCommand]
-    private void GoToFaultMemory() => _state.RequestNavigation<FaultMemoryViewModel>();
-
     [RelayCommand]
     private async Task StartSimulatorAsync()
     {
@@ -446,14 +500,6 @@ public sealed partial class CodingViewModel : PageViewModel
         {
             SetMessage("Simulator konnte nicht starten: " + ex.Message, true);
         }
-    }
-
-    private SimFault PickRandomFault(EngineModel engine)
-    {
-        var candidates = SimFaultCatalog.All.Where(f => f.EcuId == "DDE").Select(f => f.Fault).ToList();
-        var fresh = candidates.Where(f => !engine.IsFaultActive(f)).ToList();
-        var pool = fresh.Count > 0 ? fresh : candidates;
-        return pool[_random.Next(pool.Count)];
     }
 
     public bool IsLightOff
@@ -515,6 +561,12 @@ public sealed partial class CodingViewModel : PageViewModel
     protected override void OnActivated()
     {
         UpdateMode();
+        if (_state.Simulator is { } sim)
+        {
+            // Defekte können inzwischen im Fehlerspeicher repariert worden sein.
+            LowBeamLeftDefect = sim.Engine.IsFaultActive(SimFault.LowBeamLeft);
+        }
+
         if (IsSimulation)
         {
             _timer.Start();
@@ -535,7 +587,17 @@ public sealed partial class CodingViewModel : PageViewModel
         }
     }
 
-    protected override void OnDeactivated() => _timer.Stop();
+    public override void Shutdown()
+    {
+        _timer.Stop();
+        LightShow.Stop();
+    }
+
+    protected override void OnDeactivated()
+    {
+        _timer.Stop();
+        LightShow.Stop();
+    }
 
     private void OnDesiredChanged() => UpdateChangeCount();
 
@@ -569,6 +631,12 @@ public sealed partial class CodingViewModel : PageViewModel
     {
         IsSimulation = _state.IsSimulation;
         IsLiveVehicle = _state.IsLiveVehicle;
+        if (IsLiveVehicle)
+        {
+            // Lichtspiel wäre am echten Fahrzeug ein Stellglied-Test (Schreibzugriff) – nur virtuell.
+            LightShow.Stop();
+        }
+
         var body = _state.Simulator?.Body;
         if (ReferenceEquals(body, _body))
         {
@@ -601,7 +669,7 @@ public sealed partial class CodingViewModel : PageViewModel
             Snapshot = null;
             SetMessage(
                 IsLiveVehicle
-                    ? "Codieren ist nur im Simulator freigegeben: Das Codier-Layout ist am echten E46 nicht bestätigt. Der Bus blockiert die Codier-Telegramme am Kabel."
+                    ? "Codieren ist nur im Simulator freigegeben: Das Codier-Layout ist am echten Fahrzeug nicht bestätigt. Der Bus blockiert die Codier-Telegramme am Kabel."
                     : "Mit dem Simulator verbinden, dann „Codierung lesen“.",
                 IsLiveVehicle);
             return;
@@ -618,7 +686,6 @@ public sealed partial class CodingViewModel : PageViewModel
         body.SetLightSwitch(LightSwitchPosition.Off);
         Snapshot = body.Snapshot();
         SetMessage("Simulator verbunden – „Codierung lesen“ holt die Codierdaten.", false);
-        FaultMessage = null;
         if (IsActive)
         {
             _timer.Start();

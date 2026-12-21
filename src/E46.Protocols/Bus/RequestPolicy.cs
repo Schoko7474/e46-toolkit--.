@@ -66,6 +66,17 @@ public sealed class RequestPolicy
         kwp: [],
         simulatorOnly: true);
 
+    /// <summary>
+    /// Lesen + Servicefunktionen (Batterie registrieren, Service zurücksetzen, DPF-Regeneration:
+    /// DS2 0x0E, KWP 0x31/0x3B). Die Telegramme sind ein Modell des Simulators
+    /// (siehe <c>ServiceTelegrams</c>): deshalb ausschließlich im Simulator erlaubt.
+    /// </summary>
+    public static RequestPolicy SimulatedService { get; } = ReadOnly.Extend(
+        "Servicefunktion (nur Simulator)",
+        ds2: [0x0E],
+        kwp: [KwpCodes.StartRoutineByLocalIdentifier, KwpCodes.WriteDataByLocalIdentifier],
+        simulatorOnly: true);
+
     /// <summary>True: Anfragen mit dieser Freigabe werden an einer echten Leitung immer blockiert.</summary>
     public bool SimulatorOnly { get; }
 

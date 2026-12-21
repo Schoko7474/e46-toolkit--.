@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Profiles\e46_m47tu.json" LogicalName="E46.Core.Profiles.e46_m47tu.json" />
+    <EmbeddedResource Include="Profiles\e91_n47.json" LogicalName="E46.Core.Profiles.e91_n47.json" />
+    <EmbeddedResource Include="Profiles\f06_n57.json" LogicalName="E46.Core.Profiles.f06_n57.json" />
     <EmbeddedResource Include="Faults\dtc_m47tu.json" LogicalName="E46.Core.Faults.dtc_m47tu.json" />
   </ItemGroup>
 </Project>

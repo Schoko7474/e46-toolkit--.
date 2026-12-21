@@ -173,8 +173,14 @@ public sealed class DigitalTwinTests
         var viewport = view.FindControl<CarViewport>("Vehicle3D")!;
         Assert.Equal(CarScene.Showroom, viewport.Scene);
         Assert.Same(E46CoupeModel.Instance, viewport.EffectiveModel);
-        Assert.Equal(["Fehler auslösen: LMM", "Fehler: Ladedruck", "Fehler: Glühkerze"], coding.FaultTriggers.Take(3).Select(f => f.Label));
-        Assert.Equal("Zufälligen M47-Fehler erzeugen", coding.RandomFaultTrigger.Label);
+        var faults = vm.Faults;
+        Assert.Equal(["Fehler auslösen: LMM", "Fehler: Ladedruck", "Fehler: Glühkerze"], faults.FaultTriggers.Take(3).Select(f => f.Label));
+        Assert.Equal("Zufälligen M47TU-Fehler erzeugen", faults.RandomFaultTrigger.Label);
+        Assert.Equal("LSZ 21", faults.FaultTriggers[^1].Code);
+
+        // Der Codier-Tab zeigt nur noch Fahrzeug und Codierung – „Fehler auslösen“ wohnt im Fehlerspeicher.
+        Assert.Null(view.FindControl<Control>("FaultTriggerList"));
+        Assert.True(viewport.IsVisible);
 
         // Motor läuft, Auto steht: 0 km/h, kein Rollen ohne Losfahren.
         coding.StartEngineCommand.Execute(null);
@@ -193,28 +199,47 @@ public sealed class DigitalTwinTests
         Assert.True(viewport.FramesRendered > 0);
         Ui.Screenshot(window, "08a_fahrzeug_3d_strasse.png");
         var cluster = view.FindControl<ClusterPreview>("Cluster")!;
+        Assert.False(cluster.IsVisible);
+
+        // Ein Klick im Vorschaufeld: Kombiinstrument statt 3D-Fahrzeug (gemeinsamer Platz).
+        coding.TogglePreviewCommand.Execute(null);
+        Ui.Pump();
+        Assert.True(cluster.IsVisible);
+        Assert.False(viewport.IsVisible);
         Assert.Same(coding.Snapshot, cluster.Snapshot);
-        cluster.BringIntoView();
+        Assert.Same(ClusterStyle.E46Diesel, cluster.Style);
         Ui.Screenshot(window, "08c_kombiinstrument_seite.png");
         Ui.SnapshotControl(cluster, "08c_kombiinstrument.png");
+
+        // Vorschau größer ziehen: Fahren & Bedienen bleibt darunter erreichbar.
+        var before = view.PreviewHeight;
+        view.ResizePreview(90);
+        Ui.Pump();
+        Assert.True(view.PreviewHeight > before, $"Vorschau {before} → {view.PreviewHeight}");
+        Assert.NotNull(view.FindControl<Button>("DriveOffButton"));
+        coding.TogglePreviewCommand.Execute(null);
+        Ui.Pump();
+        Assert.True(viewport.IsVisible);
         coding.StopEngineCommand.Execute(null);
         await Ui.WaitUntilAsync(() => coding.Snapshot is { EngineRunning: false }, TimeSpan.FromSeconds(3), "Motor aus");
         await Ui.WaitUntilAsync(() => coding.Snapshot is { SpeedKmh: < 0.5 }, TimeSpan.FromSeconds(40), "ausrollen");
         Assert.Equal(0, coding.Snapshot!.Rpm);
 
-        // Fehler-Knöpfe: Code sofort im DDE-Speicher.
-        coding.TriggerFaultCommand.Execute(coding.FaultTriggers[0]);
-        Assert.Equal("P0101", coding.LastTriggeredFault!.Code);
-        Assert.Contains("Fehlerspeicher", coding.FaultMessage, StringComparison.Ordinal);
-        coding.TriggerFaultCommand.Execute(coding.FaultTriggers[1]);
-        coding.TriggerFaultCommand.Execute(coding.FaultTriggers[2]);
-        coding.TriggerFaultCommand.Execute(coding.RandomFaultTrigger);
-        Assert.Equal("DDE", coding.LastTriggeredFault!.EcuId);
-        Ui.Screenshot(window, "08b_fahrzeug_fehler_ausloesen.png");
-
-        coding.GoToFaultMemoryCommand.Execute(null);
+        // Fehler-Knöpfe im Fehlerspeicher: Code sofort im DDE-Speicher.
+        vm.SelectedPage = faults;
         Ui.Pump();
-        Assert.Same(vm.Faults, vm.SelectedPage);
+        var faultView = Ui.FindView<FaultMemoryView>(window);
+        Assert.True(faultView.FindControl<Control>("FaultTriggerCard")!.IsVisible);
+        await faults.TriggerFaultCommand.ExecuteAsync(faults.FaultTriggers[0]);
+        Assert.Equal("P0101", faults.LastTriggeredFault!.Code);
+        Assert.Contains("Fehlerspeicher lesen", faults.FaultMessage, StringComparison.Ordinal);
+        await faults.TriggerFaultCommand.ExecuteAsync(faults.FaultTriggers[1]);
+        await faults.TriggerFaultCommand.ExecuteAsync(faults.FaultTriggers[2]);
+        await faults.TriggerFaultCommand.ExecuteAsync(faults.RandomFaultTrigger);
+        Assert.Equal("DDE", faults.LastTriggeredFault!.EcuId);
+        Ui.Pump();
+        Ui.Screenshot(window, "08b_fehler_ausloesen.png");
+
         await vm.Faults.ReadAllCommand.ExecuteAsync(null);
         var codes = vm.Faults.Groups.SelectMany(g => g.Entries).Select(e => e.Code).ToList();
         Assert.Contains("P0101", codes);
@@ -222,11 +247,8 @@ public sealed class DigitalTwinTests
         Assert.Contains("P0672", codes);
 
         // Reparieren und löschen.
-        vm.SelectedPage = coding;
-        Ui.Pump();
-        coding.RepairFaultsCommand.Execute(null);
-        vm.SelectedPage = vm.Faults;
-        Ui.Pump();
+        faults.RepairAllCommand.Execute(null);
+        Assert.Empty(vm.State.Simulator!.Engine.ActiveFaults);
         var dde = vm.Faults.Groups.Single(g => g.Id == "DDE");
         vm.Faults.RequestClear(dde);
         vm.Faults.ConfirmRepaired = true;
@@ -245,7 +267,7 @@ public sealed class DigitalTwinTests
         vm.SelectedPage = dyno;
         Ui.Pump();
         var view = Ui.FindView<DynoView>(window);
-        Assert.Equal("NOCH NICHT GEMESSEN", dyno.ApprovalText);
+        Assert.Equal("Noch nicht gemessen", dyno.ApprovalText);
         Assert.Equal(
             ["Original-Serie", "Claude Stage 1", "Tuner-Map Aggressiv / Stage 2", "Überzüchtetes Test-File (Motorschaden-Test)"],
             dyno.TestMapItems.Select(m => m.Title));
