@@ -554,10 +554,14 @@ public sealed class CarViewport : Control
         _stillCancel = still ? new CancellationTokenSource() : null;
         var token = _stillCancel?.Token ?? CancellationToken.None;
         var renderer = _renderer;
+
+        // Den Dispatcher hier (UI-Thread) festhalten: Die Fortsetzung läuft auf einem Pool-Thread,
+        // und Dispatcher.UIThread darf von dort nicht erst aufgelöst werden.
+        var dispatcher = Dispatcher.UIThread;
         var task = Task.Run(() => renderer.TryRender(frame, w, h, token));
         _renderTask = task;
         task.ContinueWith(
-            t => Dispatcher.UIThread.Post(() => OnRendered(t, generation, still), DispatcherPriority.Render),
+            t => dispatcher.Post(() => OnRendered(t, generation, still), DispatcherPriority.Render),
             CancellationToken.None,
             TaskContinuationOptions.None,
             TaskScheduler.Default);

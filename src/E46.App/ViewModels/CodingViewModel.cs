@@ -156,6 +156,8 @@ public sealed partial class CodingViewModel : PageViewModel
     private BodyModel? _body;
     private CancellationTokenSource? _cts;
 
+    private readonly Dispatcher _ui = Dispatcher.UIThread;
+
     public CodingViewModel(AppState state)
         : base("Codierung & Fahrzeug", "Icon.Car")
     {
@@ -693,7 +695,8 @@ public sealed partial class CodingViewModel : PageViewModel
         }
     }
 
-    private void OnBodyEvent(BodyEvent ev) => Dispatcher.UIThread.Post(() => AddEvent(ev));
+    // Ereignisse kommen aus dem Simulator-Thread; der Dispatcher stammt aus dem Konstruktor (UI-Thread).
+    private void OnBodyEvent(BodyEvent ev) => _ui.Post(() => AddEvent(ev));
 
     private void AddEvent(BodyEvent ev)
     {

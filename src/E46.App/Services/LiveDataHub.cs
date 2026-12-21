@@ -18,6 +18,9 @@ public sealed class LiveDataHub
     private readonly List<Subscription> _subscriptions = [];
     private readonly SemaphoreSlim _reconcile = new(1, 1);
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+
+    // Beim Anlegen (UI-Thread) festgehalten; die Abfrageschleife läuft auf einem Pool-Thread.
+    private readonly Dispatcher _ui = Dispatcher.UIThread;
     private CancellationTokenSource? _loopCts;
     private Task? _loopTask;
     private HashSet<string> _running = new(StringComparer.Ordinal);
@@ -109,7 +112,7 @@ public sealed class LiveDataHub
                             Seconds = _clock.Elapsed.TotalSeconds,
                             Cycle = Interlocked.Increment(ref _cycle),
                         };
-                        Dispatcher.UIThread.Post(() => Dispatch(stamped));
+                        _ui.Post(() => Dispatch(stamped));
                     }
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)

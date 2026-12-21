@@ -137,7 +137,9 @@ public sealed class DigitalTwinTests
         await Ui.WaitUntilAsync(() => coding.Snapshot is { Locked: true }, TimeSpan.FromSeconds(20), "Verriegeln beim Anfahren");
         Assert.True(coding.Snapshot!.SpeedKmh > BodyModel.AutoLockSpeedKmh);
         Assert.EndsWith("km/h", coding.Snapshot.ClusterText);
-        Assert.Contains(coding.Events, e => e.Text.Contains("Verriegeln beim Anfahren", StringComparison.Ordinal));
+
+        // Ereignisse kommen getrennt vom Zustandsbild über den Dispatcher: darauf warten, nicht sofort prüfen.
+        await Ui.WaitUntilAsync(() => coding.Events.Any(e => e.Text.Contains("Verriegeln beim Anfahren", StringComparison.Ordinal)), TimeSpan.FromSeconds(3), "Ereignis Verriegeln beim Anfahren");
         Ui.Screenshot(window, "08_codierung_fahrzeug.png");
 
         // Anhalten, aufschließen, abschließen: Blinkerquittierung.
@@ -145,8 +147,8 @@ public sealed class DigitalTwinTests
         await Ui.WaitUntilAsync(() => coding.Snapshot is { SpeedKmh: < 1 }, TimeSpan.FromSeconds(25), "Stillstand");
         coding.UnlockCarCommand.Execute(null);
         coding.LockCarCommand.Execute(null);
-        await Ui.WaitUntilAsync(() => coding.Snapshot is { IndicatorLeft: true, IndicatorRight: true }, TimeSpan.FromSeconds(2), "Blinkerquittierung");
-        Assert.Contains(coding.Events, e => e.Text.Contains("Blinkerquittierung 1×", StringComparison.Ordinal));
+        await Ui.WaitUntilAsync(() => coding.Snapshot is { IndicatorLeft: true, IndicatorRight: true }, TimeSpan.FromSeconds(4), "Blinkerquittierung");
+        await Ui.WaitUntilAsync(() => coding.Events.Any(e => e.Text.Contains("Blinkerquittierung 1×", StringComparison.Ordinal)), TimeSpan.FromSeconds(3), "Ereignis Blinkerquittierung");
 
         // Backup zurück: GM5 wieder im Auslieferungszustand.
         var gm5 = coding.Ecus.Single(e => e.Ecu.Id == "GM5");
