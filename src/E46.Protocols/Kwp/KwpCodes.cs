@@ -7,6 +7,7 @@ public static class KwpCodes
     public const byte StartDiagnosticSession = 0x10;
     public const byte EcuReset = 0x11;
     public const byte ClearDiagnosticInformation = 0x14;
+    public const byte ReadStatusOfDtc = 0x17;
     public const byte ReadDtcByStatus = 0x18;
     public const byte ReadEcuIdentification = 0x1A;
     public const byte ReadDataByLocalIdentifier = 0x21;
@@ -71,6 +72,7 @@ public static class KwpCodes
         0x10 => "StartDiagnosticSession",
         0x11 => "ECUReset",
         0x14 => "ClearDiagnosticInformation",
+        0x17 => "ReadStatusOfDTC",
         0x18 => "ReadDTCByStatus",
         0x1A => "ReadECUIdentification",
         0x21 => "ReadDataByLocalIdentifier",

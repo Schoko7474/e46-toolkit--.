@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using E46.App.Services;
@@ -84,8 +83,7 @@ public sealed partial class LiveDataViewModel : PageViewModel
         ["rpm", "boost_set", "boost_act", "rail_set", "rail_act", "maf_set", "maf_act", "coolant", "injq", "ubatt"];
 
     private readonly AppState _state;
-    private CancellationTokenSource? _runCts;
-    private Task? _runTask;
+    private IDisposable? _subscription;
     private CsvRecorder? _recorder;
     private bool _suppressRestart;
 
@@ -180,48 +178,26 @@ public sealed partial class LiveDataViewModel : PageViewModel
         }
 
         var interval = TimeSpan.FromMilliseconds(SelectedInterval.Milliseconds);
-        var cts = new CancellationTokenSource();
-        _runCts = cts;
         IsRunning = true;
         StatusText = "Messung läuft …";
-        var service = new LiveDataService(bus);
-        _runTask = Task.Run(async () =>
-        {
-            try
-            {
-                await foreach (var sample in service.RunAsync(selection, interval, cts.Token))
-                {
-                    Dispatcher.UIThread.Post(() => OnSample(sample));
-                }
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
-            {
-                Dispatcher.UIThread.Post(() => ErrorMessage = $"Messung beendet: {ex.Message}");
-            }
-        });
+        _subscription = _state.Hub.Subscribe(selection.Select(m => m.Id), OnSample, interval);
         return Task.CompletedTask;
     }
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
-    public async Task StopAsync()
+    public Task StopAsync()
     {
-        if (_runCts is null)
+        if (_subscription is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        await _runCts.CancelAsync();
-        if (_runTask is not null)
-        {
-            await _runTask;
-        }
-
-        _runCts.Dispose();
-        _runCts = null;
-        _runTask = null;
+        _subscription.Dispose();
+        _subscription = null;
         IsRunning = false;
         CloseRecorder();
         StatusText = "Gestoppt.";
+        return Task.CompletedTask;
     }
 
     [RelayCommand]
@@ -255,6 +231,11 @@ public sealed partial class LiveDataViewModel : PageViewModel
     {
         foreach (var item in Measurements)
         {
+            if (!item.IsSelected)
+            {
+                continue;
+            }
+
             if (sample.Values.TryGetValue(item.Id, out var value))
             {
                 item.Update(value);

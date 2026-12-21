@@ -30,7 +30,8 @@ public static class SimulatedVehicle
         time ??= TimeProvider.System;
 
         var engine = new EngineModel(options, time);
-        var signals = new SimSignalSource(profile, engine);
+        var body = new BodyModel(engine, time);
+        var signals = new SimSignalSource(profile, engine, body);
         var ecus = new List<VirtualEcu>();
         foreach (var ecu in profile.Ecus)
         {
@@ -53,7 +54,7 @@ public static class SimulatedVehicle
             });
         }
 
-        return new VirtualKLineBus(ecus, engine, options, time);
+        return new VirtualKLineBus(ecus, engine, body, options, time);
     }
 
     private static Dictionary<string, string> Ds2Ident(

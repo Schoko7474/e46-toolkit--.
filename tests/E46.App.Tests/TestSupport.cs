@@ -10,6 +10,9 @@ using E46.Simulator;
 
 [assembly: AvaloniaTestApplication(typeof(E46.App.Tests.TestAppBuilder))]
 
+// Alle UI-Tests teilen den Avalonia-Thread und AppFolders.RootOverride: nacheinander ausführen.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace E46.App.Tests;
 
 public sealed class TestAppBuilder

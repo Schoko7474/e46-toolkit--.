@@ -31,10 +31,11 @@ public sealed class VirtualKLineBus : IKLineTransport
     private long _corrupted;
     private long _ignored;
 
-    public VirtualKLineBus(IReadOnlyList<VirtualEcu> ecus, EngineModel engine, SimulatorOptions options, TimeProvider? time = null)
+    public VirtualKLineBus(IReadOnlyList<VirtualEcu> ecus, EngineModel engine, BodyModel body, SimulatorOptions options, TimeProvider? time = null)
     {
         Ecus = ecus ?? throw new ArgumentNullException(nameof(ecus));
         Engine = engine ?? throw new ArgumentNullException(nameof(engine));
+        Body = body ?? throw new ArgumentNullException(nameof(body));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _time = time ?? TimeProvider.System;
         _random = new Random(options.Seed + 1);
@@ -51,6 +52,9 @@ public sealed class VirtualKLineBus : IKLineTransport
     public IReadOnlyList<VirtualEcu> Ecus { get; }
 
     public EngineModel Engine { get; }
+
+    /// <summary>Karosserie: Zündung, ZV, Licht, Blinker, Kombi, Codierdaten.</summary>
+    public BodyModel Body { get; }
 
     public SimulatorFaults Faults { get; } = new();
 

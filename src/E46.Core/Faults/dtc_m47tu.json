@@ -1,0 +1,313 @@
+// Reparaturhilfe für den E46 320d/320cd mit M47TU (150 PS, DDE 5.0).
+//
+// Wichtig:
+// - Die Fehlercode-ZUORDNUNG (welcher Rohcode welcher Fehler ist) ist eine Annahme ("verified": false),
+//   bis ein echter Mitschnitt der DDE vorliegt. Die Prüfanleitungen selbst sind allgemeines
+//   Werkstattwissen zum M47TU, ersetzen aber keine Werkstattunterlagen.
+// - "liveData" verweist auf Messwert-IDs aus e46_m47tu.json; die App zeigt die Werte beim Prüfschritt an.
+// - Zahlen sind Richtwerte. Immer mit einem bekannt guten Zustand (oder dem Simulator) vergleichen.
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "ecu": "DDE",
+      "code": "P0299",
+      "title": "Ladedruck zu niedrig (Regelabweichung)",
+      "meaning": "Der gemessene Ladedruck bleibt unter Last deutlich unter dem Sollwert. Die DDE schaltet zum Schutz in den Notlauf (spürbar weniger Leistung), bis der Fehler gelöscht bzw. der Motor neu gestartet wurde.",
+      "symptoms": [ "Kein Durchzug ab ca. 2000 1/min", "Notlauf: Motor zieht wie ein Sauger", "Pfeifen/Zischen bei Undichtigkeit im Ladeluftsystem" ],
+      "causes": [
+        { "part": "Unterdruckschläuche zum Ladedrucksteller (VNT-Dose) und zum Druckwandler (EPDW)", "likelihood": "Hoch", "why": "Die Gummischläuche werden porös oder rutschen ab. Ohne Unterdruck schließen die Leitschaufeln nicht – kein Ladedruck." },
+        { "part": "Ladeluftschläuche / Ladeluftkühler", "likelihood": "Hoch", "why": "Abgerutschte Schelle, Riss im Schlauch (meist unten am Ladeluftkühler) oder undichter Kühler: Ladeluft entweicht." },
+        { "part": "Elektropneumatischer Druckwandler (EPDW, Ladedrucksteller)", "likelihood": "Mittel", "why": "Das Ventil steuert den Unterdruck nicht mehr fein genug (Membran, Spule)." },
+        { "part": "VNT-Leitschaufeln / Turbolader", "likelihood": "Mittel", "why": "Verkokte Leitschaufeln klemmen in Stellung 'offen', oder der Lader hat Lagerspiel." },
+        { "part": "Vakuumpumpe / Rückschlagventil", "likelihood": "Gering", "why": "Zu wenig Unterdruck im gesamten System (dann oft auch Bremskraftverstärker und AGR betroffen)." },
+        { "part": "Luftmassenmesser", "likelihood": "Gering", "why": "Ein falsch messender LMM verändert die Sollwerte. Eher Folgefehler – erst die Schläuche prüfen." }
+      ],
+      "steps": [
+        { "title": "Sichtprüfung Ladeluftstrecke", "how": "Motor aus. Alle Ladeluftschläuche vom Lader über den Ladeluftkühler bis zur Ansaugbrücke abtasten: Schellen fest? Risse? Ölfeuchte Stellen deuten auf Undichtigkeit hin.", "expected": "Alle Verbindungen fest und trocken." },
+        { "title": "Unterdruckschläuche prüfen", "how": "Schläuche an VNT-Dose, EPDW und Vakuumpumpe auf Risse und festen Sitz prüfen (biegen – poröse Schläuche reißen dabei auf). Vertauschte Anschlüsse am EPDW ausschließen.", "expected": "Keine Risse, alle Schläuche fest aufgesteckt." },
+        { "title": "VNT-Dose mit Handvakuumpumpe testen", "how": "Schlauch an der Dose abziehen, Handvakuumpumpe anschließen, ca. 600 mbar Unterdruck anlegen. Gestänge beobachten und Unterdruck eine Minute halten.", "expected": "Gestänge bewegt sich gleichmäßig bis Anschlag, Unterdruck bleibt stehen." },
+        { "title": "Ladedruck Soll/Ist unter Last messen", "how": "Auf dem Prüfstand oder abgesperrtem Gelände im 3./4. Gang von 1500 bis 4000 1/min Vollgas. Soll- und Istwert vergleichen.", "expected": "Ist folgt Soll mit höchstens ca. 100–150 hPa Abweichung (bei Volllast ca. 2400 hPa absolut).", "liveData": [ "boost_set", "boost_act", "rpm", "pedal" ] },
+        { "title": "Ladedrucksensor plausibilisieren", "how": "Zündung an, Motor aus: Ladedruck-Istwert mit dem Atmosphärendruck vergleichen.", "expected": "Beide Werte innerhalb ca. ±30 hPa.", "liveData": [ "boost_act", "patm" ] },
+        { "title": "Luftmasse gegenprüfen", "how": "Bei Volllast Luftmasse Soll/Ist vergleichen. Liegt Ist weit unter Soll, obwohl der Ladedruck passt, ist eher der LMM schuld.", "expected": "Luftmasse Ist ≈ Soll (±10 %).", "liveData": [ "maf_set", "maf_act" ] }
+      ],
+      "beforeClear": [
+        "Ursache gefunden und behoben? Ohne Reparatur kommt der Fehler bei der nächsten Volllast sofort wieder.",
+        "Fehlerspeicher vorher sichern bzw. Umweltbedingungen (km-Stand, Häufigkeit) notieren.",
+        "Nach dem Löschen eine Volllastmessung fahren und den Fehlerspeicher erneut lesen."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0234",
+      "title": "Ladedruck zu hoch (Überladung)",
+      "meaning": "Der Ladedruck überschreitet den Sollwert bzw. die Schutzgrenze. Die DDE geht sofort in den Notlauf, um Lader und Motor zu schützen.",
+      "symptoms": [ "Kurzer kräftiger Schub, dann plötzlich Notlauf", "Tritt oft bei schnellem Gasgeben im mittleren Drehzahlbereich auf" ],
+      "causes": [
+        { "part": "VNT-Leitschaufeln verkokt / schwergängig", "likelihood": "Hoch", "why": "Die Schaufeln bleiben in Stellung 'zu' hängen – der Lader baut zu viel Druck auf. Typisch bei viel Kurzstrecke." },
+        { "part": "Elektropneumatischer Druckwandler (EPDW)", "likelihood": "Mittel", "why": "Ventil hängt und gibt dauerhaft vollen Unterdruck an die Dose." },
+        { "part": "Ladedrucksensor", "likelihood": "Mittel", "why": "Sensor misst falsch (zu hoch) – dann ist der Ladedruck in Wirklichkeit normal." },
+        { "part": "Datenstand / Kennfeld (Tuning)", "likelihood": "Mittel", "why": "Ein zu hoch angesetzter Ladedruck-Sollwert oder eine angehobene Begrenzung überfordert den Lader. Im Simulator mit dem Prüfstand testen." }
+      ],
+      "steps": [
+        { "title": "Gestänge der VNT-Dose auf Leichtgängigkeit prüfen", "how": "Motor aus und abgekühlt. Gestänge von Hand bewegen (Schlauch abgezogen).", "expected": "Gestänge lässt sich gleichmäßig ohne Hakeln über den ganzen Weg bewegen." },
+        { "title": "Ladedrucksensor plausibilisieren", "how": "Zündung an, Motor aus: Ladedruck-Istwert mit dem Atmosphärendruck vergleichen.", "expected": "Beide Werte innerhalb ca. ±30 hPa.", "liveData": [ "boost_act", "patm" ] },
+        { "title": "Soll/Ist bei Teillast und Volllast", "how": "Gaspedal langsam von 20 % auf 100 % erhöhen und den Verlauf beobachten.", "expected": "Ist folgt Soll ohne Überschwingen über ca. 150 hPa.", "liveData": [ "boost_set", "boost_act", "rpm", "pedal" ] },
+        { "title": "Datenstand prüfen", "how": "Ist ein geänderter Datenstand aufgespielt, den Ladedruck-Sollwert und die Begrenzung im Prüfstand (Simulator) gegen die Schadensgrenze von 1,75 bar Überdruck prüfen.", "expected": "Sollwert mit Reserve unter der Begrenzung." }
+      ],
+      "beforeClear": [
+        "Schwergängige Leitschaufeln nicht einfach 'freifahren' – das Problem kommt wieder. Lader reinigen oder instandsetzen lassen.",
+        "Bei geändertem Datenstand: erst im Simulator-Prüfstand nachweisen, dass kein Überladen mehr auftritt."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0101",
+      "title": "Luftmassenmesser – Signal unplausibel",
+      "meaning": "Die gemessene Luftmasse passt nicht zum erwarteten Wert aus Drehzahl und Ladedruck. Der Rauchbegrenzer nimmt dadurch Einspritzmenge weg.",
+      "symptoms": [ "Motor wirkt zäh, deutlich weniger Leistung", "Manchmal Rußen beim Beschleunigen" ],
+      "causes": [
+        { "part": "Luftmassenmesser (HFM) verschmutzt oder gealtert", "likelihood": "Hoch", "why": "Öl- oder Staubablagerungen auf dem Sensorelement – typisch bei hoher Laufleistung oder geöltem Sportluftfilter." },
+        { "part": "Luftfilter zugesetzt / falsch eingesetzt", "likelihood": "Mittel", "why": "Strömung am HFM gestört." },
+        { "part": "Falschluft zwischen HFM und Lader", "likelihood": "Mittel", "why": "Undichter Ansaugschlauch: Luft wird angesaugt, aber nicht gemessen." },
+        { "part": "Stecker/Kabel HFM", "likelihood": "Gering", "why": "Korrodierte Kontakte oder Kabelbruch." }
+      ],
+      "steps": [
+        { "title": "Luftmasse im Leerlauf", "how": "Motor warm, Leerlauf, alle Verbraucher aus.", "expected": "Ist ≈ Soll (Richtwert ca. 330–420 mg/Hub).", "liveData": [ "maf_set", "maf_act", "rpm", "coolant" ] },
+        { "title": "Luftmasse unter Volllast", "how": "Volllastzug im 3./4. Gang auf dem Prüfstand oder abgesperrtem Gelände.", "expected": "Ist ≈ Soll (±10 %), bei Volllast ca. 900–1100 mg/Hub.", "liveData": [ "maf_set", "maf_act", "boost_act", "rpm" ] },
+        { "title": "Luftfilter und Ansaugschläuche", "how": "Luftfilter prüfen (richtig eingesetzt?), Ansaugschlauch zwischen HFM und Lader auf Risse prüfen.", "expected": "Filter sauber, Schlauch dicht." },
+        { "title": "Abstecktest", "how": "Motor aus, Stecker am HFM abziehen, Motor starten und vorsichtig beschleunigen. Die DDE nutzt dann Ersatzwerte. (Danach Stecker wieder aufstecken, Fehlerspeicher erneut lesen.)", "expected": "Läuft der Motor abgesteckt deutlich besser, ist der HFM sehr wahrscheinlich defekt." }
+      ],
+      "beforeClear": [
+        "HFM nicht mit Druckluft oder Bremsenreiniger 'reinigen' – das Sensorelement wird dabei zerstört.",
+        "Nach Tausch: Fehler löschen und Luftmasse Soll/Ist bei Volllast kontrollieren."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0402",
+      "title": "Abgasrückführung – Durchfluss zu hoch",
+      "meaning": "Es wird mehr Abgas zurückgeführt als vorgesehen: Die gemessene Frischluftmenge ist zu klein, besonders im Leerlauf und bei Teillast.",
+      "symptoms": [ "Rußen, unruhiger Leerlauf", "Leistungsmangel bei Teillast", "Ansaugbrücke stark verkokt" ],
+      "causes": [
+        { "part": "AGR-Ventil klemmt offen (verkokt)", "likelihood": "Hoch", "why": "Rußablagerungen am Ventilteller verhindern das Schließen." },
+        { "part": "Unterdruckschlauch / Umschaltventil der AGR", "likelihood": "Mittel", "why": "Ventil wird dauerhaft angesteuert oder Schlauch ist falsch angeschlossen." },
+        { "part": "Luftmassenmesser", "likelihood": "Gering", "why": "Ein zu niedrig messender HFM täuscht zu viel AGR vor." }
+      ],
+      "steps": [
+        { "title": "Luftmasse Leerlauf und 3000 1/min", "how": "Motor warm. Luftmasse im Leerlauf und bei konstant ca. 3000 1/min (AGR dort geschlossen) ablesen.", "expected": "Im Leerlauf Ist ≈ Soll. Bei 3000 1/min steigt die Luftmasse deutlich an.", "liveData": [ "maf_set", "maf_act", "rpm" ] },
+        { "title": "AGR-Ventil mit Handvakuumpumpe prüfen", "how": "Motor aus. Unterdruck anlegen und wieder ablassen, Ventilstößel beobachten.", "expected": "Ventil öffnet und schließt hörbar und vollständig." },
+        { "title": "Sichtprüfung", "how": "AGR-Ventil ausbauen, Ventilteller und Ansaugbrücke auf Verkokung prüfen.", "expected": "Ventil schließt dicht, Kanal nicht zugesetzt." }
+      ],
+      "beforeClear": [
+        "Das AGR-System ist Teil der Abgasreinigung: Ventil reinigen oder tauschen, nicht stilllegen.",
+        "Nach der Reparatur Luftmasse Soll/Ist im Leerlauf kontrollieren, dann löschen."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0087",
+      "title": "Raildruck zu niedrig",
+      "meaning": "Der Raildruck erreicht den Sollwert unter Last nicht. Die DDE begrenzt Leistung bzw. geht in den Notlauf, um die Einspritzung zu schützen.",
+      "symptoms": [ "Ruckeln und Leistungseinbruch bei Volllast", "Notlauf, im Extremfall Absterben", "Lange Startzeit" ],
+      "causes": [
+        { "part": "Kraftstofffilter zugesetzt", "likelihood": "Hoch", "why": "Häufigste Ursache: Filter über dem Wechselintervall oder minderwertiger Kraftstoff. Bei Kälte zusätzlich Paraffin." },
+        { "part": "Elektrische Vorförderpumpe im Tank", "likelihood": "Mittel", "why": "Zu wenig Vordruck: Die Hochdruckpumpe läuft 'trocken'." },
+        { "part": "Luft im Kraftstoffsystem / undichte Leitung", "likelihood": "Mittel", "why": "Nach Filterwechsel oder durch poröse Zulaufleitungen." },
+        { "part": "Injektoren mit zu hoher Rücklaufmenge", "likelihood": "Mittel", "why": "Verschlissene Injektoren lassen zu viel Kraftstoff zurücklaufen – der Druck bricht ein." },
+        { "part": "Hochdruckpumpe", "likelihood": "Gering", "why": "Verschleiß der Pumpe (meist erst nach anderen Ursachen prüfen)." }
+      ],
+      "steps": [
+        { "title": "Raildruck Soll/Ist unter Last", "how": "Volllastzug auf dem Prüfstand oder abgesperrtem Gelände. Verlauf von Soll und Ist beobachten.", "expected": "Ist folgt Soll (Abweichung unter ca. 50–80 bar), bei Volllast ca. 1350–1600 bar.", "liveData": [ "rail_set", "rail_act", "rpm", "injq" ] },
+        { "title": "Kraftstofffilter", "how": "Wechselintervall prüfen, Filter tauschen. Danach System entlüften (Zündung mehrmals ein/aus).", "expected": "Neuer Filter, keine Luftblasen im Zulauf." },
+        { "title": "Vordruck messen", "how": "Manometer im Zulauf vor der Hochdruckpumpe, Zündung an bzw. Motor im Leerlauf.", "expected": "Vordruck nach Werkstattdaten (stabil, kein Abfall unter Last)." },
+        { "title": "Rücklaufmengentest der Injektoren", "how": "Rücklaufleitungen der vier Injektoren in Messgefäße führen, einige Minuten Leerlauf bzw. konstante Drehzahl.", "expected": "Alle vier Mengen ähnlich. Ein deutlich höherer Wert zeigt einen verschlissenen Injektor." }
+      ],
+      "beforeClear": [
+        "Am Hochdrucksystem nie bei laufendem Motor öffnen – bis zu 1600 bar sind lebensgefährlich.",
+        "Nach dem Filterwechsel gründlich entlüften, dann löschen und unter Last kontrollieren."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0088",
+      "title": "Raildruck zu hoch / Regelabweichung",
+      "meaning": "Der Raildruck liegt über dem Sollwert oder schwankt stark. Die DDE kann den Druck nicht mehr sauber regeln und schaltet in den Notlauf.",
+      "symptoms": [ "Ruckeln, schwankende Leistung", "Notlauf", "Lautes Einspritzgeräusch" ],
+      "causes": [
+        { "part": "Druckregelventil (DRV)", "likelihood": "Hoch", "why": "Ventil verschlissen oder verschmutzt – lässt nicht genug Kraftstoff ab." },
+        { "part": "Raildrucksensor", "likelihood": "Mittel", "why": "Sensor meldet falsche Werte (dann ist der echte Druck normal)." },
+        { "part": "Stecker/Kabelbaum DRV oder Sensor", "likelihood": "Mittel", "why": "Korrosion oder Scheuerstelle am Kabelbaum." }
+      ],
+      "steps": [
+        { "title": "Raildruck im Leerlauf und unter Last", "how": "Soll- und Istwert im Leerlauf und bei einem Volllastzug beobachten.", "expected": "Ist folgt Soll ruhig, ohne Schwingen (Leerlauf ca. 250–300 bar).", "liveData": [ "rail_set", "rail_act", "rpm" ] },
+        { "title": "Sensor bei stehendem Motor", "how": "Motor aus, einige Minuten warten, Zündung an.", "expected": "Raildruck geht gegen 0 bar zurück.", "liveData": [ "rail_act" ] },
+        { "title": "Stecker und Leitungen", "how": "Stecker an DRV und Raildrucksensor abziehen, auf Korrosion prüfen, Kabelbaum auf Scheuerstellen prüfen.", "expected": "Kontakte sauber, Kabel unbeschädigt." }
+      ],
+      "beforeClear": [
+        "Kein Arbeiten am Hochdrucksystem bei laufendem Motor.",
+        "Nach dem Tausch von DRV oder Sensor löschen und Raildruck unter Last kontrollieren."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0269",
+      "title": "Zylinder 3 – Mengenabweichung Injektor",
+      "meaning": "Die Laufruheregelung muss Zylinder 3 stark ausgleichen. Der Injektor spritzt ungleichmäßig oder der Zylinder verliert Kompression.",
+      "symptoms": [ "Unrunder Leerlauf, Vibrationen", "Nageln, Rauch", "Im Kalten besonders deutlich" ],
+      "causes": [
+        { "part": "Injektor Zylinder 3", "likelihood": "Hoch", "why": "Verschleiß der Düse oder des Steuerventils: falsche Menge oder schlechtes Spritzbild." },
+        { "part": "Dichtscheibe (Kupferdichtung) des Injektors", "likelihood": "Mittel", "why": "Undichte Dichtscheibe: Verbrennungsgase blasen ab, Ruß und Tickern am Injektorschacht." },
+        { "part": "Stecker/Kabel Injektor", "likelihood": "Gering", "why": "Wackelkontakt an der Ansteuerung." }
+      ],
+      "steps": [
+        { "title": "Leerlaufqualität beobachten", "how": "Motor warm, Leerlauf. Drehzahl und Einspritzmenge beobachten.", "expected": "Drehzahl ruhig (±10 1/min), Einspritzmenge stabil.", "liveData": [ "rpm", "injq", "coolant" ] },
+        { "title": "Rücklaufmengentest", "how": "Rücklaufleitungen in Messgefäße führen, einige Minuten Leerlauf.", "expected": "Zylinder 3 nicht deutlich höher als die anderen." },
+        { "title": "Injektorschacht prüfen", "how": "Abdeckung ab, Injektorschacht auf schwarzen Ruß und verkokte Rückstände prüfen.", "expected": "Schacht sauber – sonst Dichtscheibe erneuern." }
+      ],
+      "beforeClear": [
+        "Injektoren nur mit Neuteil-Dichtscheibe einbauen und das Anzugsdrehmoment laut Werkstattdaten einhalten.",
+        "Nach dem Tausch kann ein Mengenabgleich (Codierung der Injektorwerte) nötig sein – im Toolkit noch nicht umgesetzt."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0672",
+      "title": "Glühkerze Zylinder 2 – Stromkreis",
+      "meaning": "Das Glühsystem meldet für Zylinder 2 eine Unterbrechung oder einen unplausiblen Strom.",
+      "symptoms": [ "Schlechter Kaltstart unter ca. 5 °C", "Weißer Rauch und unrunder Lauf direkt nach dem Kaltstart" ],
+      "causes": [
+        { "part": "Glühkerze Zylinder 2", "likelihood": "Hoch", "why": "Glühkerze durchgebrannt (Unterbrechung) – Verschleißteil." },
+        { "part": "Stecker/Leitung zur Glühkerze", "likelihood": "Mittel", "why": "Lockerer Anschluss oder korrodierter Stecker." },
+        { "part": "Glühsteuergerät", "likelihood": "Gering", "why": "Endstufe für diesen Zylinder defekt." }
+      ],
+      "steps": [
+        { "title": "Widerstand messen", "how": "Motor aus. Stecker von der Glühkerze abziehen, Widerstand gegen Masse messen und mit den anderen Zylindern vergleichen.", "expected": "Alle Kerzen ähnlich und niedrig (deutlich unter 2 Ω). Unendlich = Unterbrechung." },
+        { "title": "Stecker und Leitungen", "how": "Stecker auf festen Sitz und Korrosion prüfen.", "expected": "Fester Sitz, keine Korrosion." }
+      ],
+      "beforeClear": [
+        "Glühkerzen beim M47TU nur bei warmem Motor und mit Gefühl lösen – eine abgerissene Kerze bedeutet Zylinderkopf-Arbeit.",
+        "Nach dem Tausch löschen und einen Kaltstart abwarten (Fehler erneut lesen)."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0670",
+      "title": "Glühsteuergerät – Kommunikation/Funktion",
+      "meaning": "Das Glühsteuergerät (GSG) meldet einen internen Fehler oder reagiert nicht auf die Ansteuerung durch die DDE.",
+      "symptoms": [ "Schlechter Kaltstart", "Mehrere Zylinder glühen nicht" ],
+      "causes": [
+        { "part": "Glühsteuergerät", "likelihood": "Hoch", "why": "Feuchtigkeit oder thermische Belastung zerstören die Elektronik." },
+        { "part": "Spannungsversorgung / Sicherung", "likelihood": "Mittel", "why": "Hauptleitung oder Sicherung des Glühsystems unterbrochen." },
+        { "part": "Ansteuerleitung DDE → GSG", "likelihood": "Gering", "why": "Kabelbruch oder Korrosion im Stecker." }
+      ],
+      "steps": [
+        { "title": "Spannungsversorgung", "how": "Zündung an. Versorgung und Masse am GSG messen.", "expected": "Batteriespannung an Versorgung, Masse in Ordnung.", "liveData": [ "ubatt" ] },
+        { "title": "Einzelne Glühkerzen ausschließen", "how": "Widerstände aller vier Kerzen messen (siehe P0672). Ein Kurzschluss einer Kerze kann das GSG abschalten lassen.", "expected": "Alle Kerzen in Ordnung." },
+        { "title": "Stecker am GSG", "how": "Stecker abziehen, auf Feuchtigkeit und Korrosion prüfen.", "expected": "Trocken und sauber." }
+      ],
+      "beforeClear": [
+        "Vor dem Tausch des GSG immer die Kerzen messen – sonst geht das neue Gerät gleich wieder kaputt.",
+        "Nach der Reparatur löschen und einen Kaltstart abwarten."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P2008",
+      "title": "Drallklappen-Steuerung – Stromkreis/Funktion",
+      "meaning": "Die Ansteuerung der Drallklappen (Umschaltventil oder Unterdruckdose) funktioniert nicht. Der Fehler ist im Fahrbetrieb kaum spürbar, aber ein wichtiger Anlass, die Klappen selbst zu prüfen.",
+      "warning": "Beim M47TU können sich Drallklappen von der Welle lösen und in den Brennraum gelangen. Das zerstört den Motor. Klappen auf Spiel und festen Sitz prüfen!",
+      "symptoms": [ "Meist kein spürbares Symptom", "Leicht schlechtere Abgaswerte, etwas mehr Ruß" ],
+      "causes": [
+        { "part": "Umschaltventil der Drallklappen", "likelihood": "Hoch", "why": "Elektrischer Fehler oder verklebtes Ventil." },
+        { "part": "Unterdruckschlauch / Unterdruckdose", "likelihood": "Mittel", "why": "Undichtigkeit, Dose betätigt das Gestänge nicht." },
+        { "part": "Drallklappenwelle schwergängig / Klappen locker", "likelihood": "Mittel", "why": "Verkokung, Verschleiß der Lagerung – Gefahr des Abreißens." }
+      ],
+      "steps": [
+        { "title": "Unterdruckdose mit Handvakuumpumpe", "how": "Motor aus. Unterdruck anlegen und das Gestänge beobachten.", "expected": "Gestänge bewegt sich vollständig, Unterdruck bleibt stehen." },
+        { "title": "Klappen auf Spiel prüfen", "how": "Ansaugbrücke bzw. Klappen nach Werkstattanleitung prüfen: Spiel der Klappen auf der Welle, festen Sitz der Schrauben.", "expected": "Kein Spiel, alle Klappen fest." },
+        { "title": "Stecker und Leitung des Umschaltventils", "how": "Stecker prüfen, Widerstand der Spule messen.", "expected": "Stecker in Ordnung, Spule nicht unterbrochen." }
+      ],
+      "beforeClear": [
+        "Lockere Klappen sofort instand setzen lassen (Neuteile) – nicht weiterfahren und nicht auf den Prüfstand.",
+        "Nach der Reparatur löschen und Fehlerspeicher nach einer Probefahrt erneut lesen."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0128",
+      "title": "Kühlmitteltemperatur unter Regeltemperatur",
+      "meaning": "Der Motor erreicht seine Betriebstemperatur nicht in der erwarteten Zeit. Meist öffnet das Thermostat zu früh oder bleibt offen.",
+      "symptoms": [ "Kühlmittel bleibt bei ca. 65–75 °C", "Heizung wird nur lauwarm", "Mehrverbrauch, mehr Ruß bei Kurzstrecke" ],
+      "causes": [
+        { "part": "Thermostat", "likelihood": "Hoch", "why": "Thermostat klemmt offen – das Kühlmittel läuft immer über den großen Kreislauf." },
+        { "part": "Kühlmitteltemperatursensor", "likelihood": "Gering", "why": "Sensor misst zu niedrig." }
+      ],
+      "steps": [
+        { "title": "Aufwärmverlauf beobachten", "how": "Kaltstart, dann 15–20 Minuten fahren oder auf dem Prüfstand mit Teillast laufen lassen und die Kühlmitteltemperatur beobachten.", "expected": "Kühlmittel erreicht ca. 85–95 °C und bleibt dort.", "liveData": [ "coolant", "oil_temp", "rpm" ] },
+        { "title": "Kühlerschlauch fühlen", "how": "Bei kaltem Motor im Leerlauf den oberen Kühlerschlauch anfassen (Vorsicht, Lüfter).", "expected": "Schlauch bleibt kalt, bis der Motor warm ist. Wird er sofort warm, ist das Thermostat offen." }
+      ],
+      "beforeClear": [
+        "Nach dem Tausch des Thermostats das Kühlsystem nach Werkstattanleitung entlüften.",
+        "Fehler erst löschen, wenn die Betriebstemperatur wieder erreicht wird."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0562",
+      "title": "Bordnetzspannung zu niedrig",
+      "meaning": "Die DDE misst bei laufendem Motor zu wenig Spannung. Der Generator lädt nicht oder nicht ausreichend.",
+      "symptoms": [ "Batterieladekontrolle leuchtet ggf.", "Startprobleme, schwaches Licht", "Weitere Steuergeräte melden Unterspannung" ],
+      "causes": [
+        { "part": "Generator / Spannungsregler", "likelihood": "Hoch", "why": "Verschlissene Kohlen oder defekter Regler." },
+        { "part": "Keilrippenriemen / Generatorfreilauf", "likelihood": "Mittel", "why": "Rutschender Riemen oder defekter Freilauf." },
+        { "part": "Batterie", "likelihood": "Mittel", "why": "Alte Batterie nimmt keine Ladung mehr an." },
+        { "part": "Masseband / Ladeleitung", "likelihood": "Gering", "why": "Korrodierte Verbindung mit Übergangswiderstand." }
+      ],
+      "steps": [
+        { "title": "Spannung bei laufendem Motor", "how": "Motor im Leerlauf, dann bei ca. 2000 1/min, einmal mit Licht und Gebläse.", "expected": "Ca. 13,8–14,6 V, auch mit Verbrauchern.", "liveData": [ "ubatt", "rpm" ] },
+        { "title": "Ruhespannung", "how": "Motor aus, einige Stunden stehen lassen, dann Spannung messen.", "expected": "Ca. 12,4–12,7 V. Darunter: Batterie laden oder prüfen." },
+        { "title": "Riemen und Freilauf", "how": "Riemen auf Risse und Spannung prüfen, Freilauf in eine Richtung drehen lassen.", "expected": "Riemen gespannt, Freilauf sperrt in einer Richtung." }
+      ],
+      "beforeClear": [
+        "Vor dem Flashen oder Codieren immer ein stabiles Ladegerät anschließen – Unterspannung ist die häufigste Ursache für 'gebrickte' Steuergeräte.",
+        "Nach der Reparatur Fehlerspeicher aller Steuergeräte lesen: Unterspannung erzeugt oft Folgefehler."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "LSZ",
+      "code": "21",
+      "title": "Abblendlicht links – Lampe defekt",
+      "meaning": "Die Lampenüberwachung des Lichtschaltzentrums meldet am Abblendlicht links eine Unterbrechung.",
+      "symptoms": [ "Kontrollleuchte Lampendefekt im Kombi", "Abblendlicht links bleibt dunkel" ],
+      "causes": [
+        { "part": "Glühlampe H7 Abblendlicht links", "likelihood": "Hoch", "why": "Lampe durchgebrannt – Verschleißteil." },
+        { "part": "Lampenfassung / Stecker", "likelihood": "Mittel", "why": "Korrodierte oder verschmorte Kontakte." },
+        { "part": "Nachrüst-LED oder Lampe mit anderer Leistung", "likelihood": "Mittel", "why": "Die Kaltüberwachung des LSZ erkennt die geringe Last als Defekt." },
+        { "part": "LSZ (Endstufe/Lötstellen)", "likelihood": "Gering", "why": "Bekannte Lötstellenprobleme bei älteren LSZ." }
+      ],
+      "steps": [
+        { "title": "Lampe tauschen", "how": "Gegen eine bekannt gute Lampe gleicher Bauart tauschen.", "expected": "Licht geht an, Fehler kommt nach dem Löschen nicht wieder." },
+        { "title": "Spannung am Stecker", "how": "Abblendlicht einschalten, Spannung am Lampenstecker messen.", "expected": "Bordnetzspannung liegt an.", "liveData": [ "ubatt" ] },
+        { "title": "Im virtuellen Fahrzeug prüfen", "how": "Auf der Seite 'Codierung & Fahrzeug' Licht einschalten und den linken Scheinwerfer beobachten.", "expected": "Beide Scheinwerfer leuchten." }
+      ],
+      "beforeClear": [
+        "Nur Lampen mit passender Leistung verwenden – sonst meldet die Kaltüberwachung immer wieder Fehler.",
+        "Nach dem Tausch löschen und Licht einmal ein- und ausschalten."
+      ],
+      "verified": false
+    }
+  ]
+}

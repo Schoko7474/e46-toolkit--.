@@ -1,0 +1,506 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using E46.App.Services;
+using E46.Core.Coding;
+using E46.Core.Profiles;
+using E46.Diagnostics;
+using E46.Protocols;
+using E46.Simulator;
+
+namespace E46.App.ViewModels;
+
+/// <summary>Ein Codierparameter mit Ist-Stand (aus dem Steuergerät) und gewünschtem Stand (Schalter).</summary>
+public sealed partial class CodingParameterViewModel(CodingParameter parameter, Action changed) : ViewModelBase
+{
+    public CodingParameter Parameter { get; } = parameter;
+
+    public string Name => Parameter.Name;
+
+    public string Description => Parameter.Description;
+
+    public string HowToTest => Parameter.HowToTest;
+
+    public string Factory => Parameter.FactoryDefault ? "Werk: aktiv" : "Werk: aus";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChanged), nameof(StateText))]
+    public partial bool IsCoded { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChanged))]
+    public partial bool Desired { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsKnown { get; set; }
+
+    public bool IsChanged => IsKnown && Desired != IsCoded;
+
+    public string StateText => !IsKnown ? "nicht gelesen" : IsCoded ? "codiert: aktiv" : "codiert: aus";
+
+    partial void OnDesiredChanged(bool value) => changed();
+
+    partial void OnIsKnownChanged(bool value) => OnPropertyChanged(nameof(StateText));
+
+    public void Load(CodingImage image)
+    {
+        IsKnown = true;
+        IsCoded = image.Get(Parameter);
+        Desired = IsCoded;
+    }
+}
+
+/// <summary>Codierparameter eines Steuergeräts.</summary>
+public sealed partial class CodingEcuViewModel : ViewModelBase
+{
+    public CodingEcuViewModel(EcuDefinition ecu, Action changed)
+    {
+        Ecu = ecu;
+        Parameters = [.. CodingCatalog.ForEcu(ecu.Id).Select(p => new CodingParameterViewModel(p, changed))];
+    }
+
+    public EcuDefinition Ecu { get; }
+
+    public string Title => $"{Ecu.Id} · {Ecu.Name}";
+
+    public IReadOnlyList<CodingParameterViewModel> Parameters { get; }
+
+    [ObservableProperty]
+    public partial string ImageText { get; set; } = "Noch nicht gelesen";
+
+    [ObservableProperty]
+    public partial string? LastBackup { get; set; }
+
+    public bool HasChanges => Parameters.Any(p => p.IsChanged);
+
+    public void Load(CodingImage image)
+    {
+        foreach (var p in Parameters)
+        {
+            p.Load(image);
+        }
+
+        ImageText = $"SHA-256 {image.Sha256[..12]}… · {image.Data.Length} Byte";
+        OnPropertyChanged(nameof(HasChanges));
+    }
+
+    public void Refresh() => OnPropertyChanged(nameof(HasChanges));
+}
+
+public sealed record BodyEventItem(string Time, string Source, string Text);
+
+/// <summary>
+/// Phase 3: Codierung am virtuellen E46 ausprobieren. Links das Fahrzeug (Front + Kombi), das
+/// live auf die Codierdaten im Simulator reagiert, rechts die Codierparameter von GM5, LSZ und Kombi.
+/// Schreiben läuft über <see cref="CodingService"/>: Backup → Schreiben → Rücklesen → Vergleich.
+/// </summary>
+public sealed partial class CodingViewModel : PageViewModel
+{
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+    private readonly AppState _state;
+    private readonly DispatcherTimer _timer;
+    private BodyModel? _body;
+    private CancellationTokenSource? _cts;
+
+    public CodingViewModel(AppState state)
+        : base("Codierung & Fahrzeug", "Icon.Car")
+    {
+        _state = state;
+        Ecus = [.. state.Profile.Ecus.Where(e => CodingCatalog.HasCoding(e.Id)).Select(e => new CodingEcuViewModel(e, OnDesiredChanged))];
+        LightPositions =
+        [
+            new OptionItem<LightSwitchPosition>(LightSwitchPosition.Off, "0"),
+            new OptionItem<LightSwitchPosition>(LightSwitchPosition.Parking, "Standlicht"),
+            new OptionItem<LightSwitchPosition>(LightSwitchPosition.LowBeam, "Abblendlicht"),
+        ];
+        SelectedLight = LightPositions[0];
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Render, (_, _) => Tick());
+        state.PropertyChanged += OnStateChanged;
+        UpdateMode();
+    }
+
+    public IReadOnlyList<CodingEcuViewModel> Ecus { get; }
+
+    public IReadOnlyList<OptionItem<LightSwitchPosition>> LightPositions { get; }
+
+    public ObservableCollection<BodyEventItem> Events { get; } = [];
+
+    public string BackupFolder => AppFolders.Get("Codierung-Backups");
+
+    [ObservableProperty]
+    public partial BodySnapshot? Snapshot { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(WriteCommand), nameof(RestoreCommand))]
+    public partial bool IsSimulation { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLiveVehicle { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(WriteCommand), nameof(RestoreCommand))]
+    public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    public partial string Message { get; set; } = "Mit dem Simulator verbinden, dann „Codierung lesen“.";
+
+    [ObservableProperty]
+    public partial bool MessageIsError { get; set; }
+
+    [ObservableProperty]
+    public partial OptionItem<LightSwitchPosition> SelectedLight { get; set; }
+
+    [ObservableProperty]
+    public partial bool LowBeamLeftDefect { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(WriteCommand))]
+    public partial int ChangeCount { get; set; }
+
+    public string WriteText => ChangeCount switch
+    {
+        0 => "Codierung schreiben",
+        1 => "1 Änderung schreiben",
+        _ => $"{ChangeCount} Änderungen schreiben",
+    };
+
+    public bool HasImage => Ecus.Any(e => e.Parameters.Any(p => p.IsKnown));
+
+    public string StatusLine
+    {
+        get
+        {
+            var s = Snapshot;
+            if (s is null)
+            {
+                return "Kein Simulator verbunden";
+            }
+
+            var parts = new List<string>
+            {
+                s.Ignition ? "Zündung ein" : "Zündung aus",
+                s.EngineRunning ? "Motor läuft" : "Motor aus",
+                string.Create(German, $"{s.SpeedKmh:0} km/h"),
+                s.Locked ? "verriegelt" : "entriegelt",
+            };
+            if (s.DaytimeLights)
+            {
+                parts.Add("Tagfahrlicht an");
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
+
+    private bool CanUseBus => IsSimulation && !IsBusy;
+
+    private bool CanWrite => CanUseBus && ChangeCount > 0;
+
+    [RelayCommand(CanExecute = nameof(CanUseBus))]
+    private async Task ReadAsync()
+    {
+        await RunAsync(async (service, ct) =>
+        {
+            foreach (var group in Ecus)
+            {
+                group.Load(await service.ReadAsync(group.Ecu, ct));
+                group.LastBackup = service.ListBackups(group.Ecu.Id).FirstOrDefault() is { } latest ? Path.GetFileName(latest) : null;
+            }
+
+            UpdateChangeCount();
+            OnPropertyChanged(nameof(HasImage));
+            SetMessage("Codierdaten von GM5, LSZ und Kombi gelesen.", false);
+        });
+    }
+
+    [RelayCommand(CanExecute = nameof(CanWrite))]
+    private async Task WriteAsync()
+    {
+        await RunAsync(async (service, ct) =>
+        {
+            var lines = new List<string>();
+            foreach (var group in Ecus.Where(g => g.HasChanges))
+            {
+                var values = group.Parameters.ToDictionary(p => p.Parameter.Id, p => p.Desired, StringComparer.Ordinal);
+                var result = await service.WriteAsync(group.Ecu, values, ct);
+                group.Load(result.After);
+                group.LastBackup = Path.GetFileName(result.Backup.FilePath);
+                lines.Add($"{group.Ecu.Id}: {string.Join(", ", result.Changes)} (Backup {Path.GetFileName(result.Backup.FilePath)}, Rücklesen identisch)");
+            }
+
+            UpdateChangeCount();
+            SetMessage("Codiert und geprüft. " + string.Join(" · ", lines) + " – jetzt am Fahrzeug links testen.", false);
+        });
+    }
+
+    [RelayCommand]
+    private void Discard()
+    {
+        foreach (var p in Ecus.SelectMany(g => g.Parameters).Where(p => p.IsKnown))
+        {
+            p.Desired = p.IsCoded;
+        }
+
+        UpdateChangeCount();
+    }
+
+    /// <summary>Schreibt das jüngste Backup eines Steuergeräts zurück (Rücklese-Vergleich inklusive).</summary>
+    [RelayCommand(CanExecute = nameof(CanUseBus))]
+    private async Task RestoreAsync(CodingEcuViewModel? group)
+    {
+        if (group is null)
+        {
+            return;
+        }
+
+        await RunAsync(async (service, ct) =>
+        {
+            var latest = service.ListBackups(group.Ecu.Id).FirstOrDefault();
+            if (latest is null)
+            {
+                SetMessage($"Für {group.Ecu.Id} gibt es noch kein Backup.", true);
+                return;
+            }
+
+            var image = CodingService.LoadBackup(latest);
+            await service.RestoreAsync(group.Ecu, image, ct);
+            group.Load(image);
+            UpdateChangeCount();
+            SetMessage($"{group.Ecu.Id}: Backup {Path.GetFileName(latest)} zurückgeschrieben und geprüft.", false);
+        });
+    }
+
+    // ---- Szenarien am virtuellen Fahrzeug ----------------------------------------------------
+
+    [RelayCommand]
+    private void IgnitionOn() => _body?.IgnitionOn();
+
+    [RelayCommand]
+    private void IgnitionOff() => _body?.IgnitionOff();
+
+    [RelayCommand]
+    private void StartEngine() => _body?.StartEngine();
+
+    [RelayCommand]
+    private void StopEngine() => _body?.StopEngine();
+
+    [RelayCommand]
+    private void DriveOff() => _body?.DriveOff(30);
+
+    [RelayCommand]
+    private void Halt() => _body?.Halt();
+
+    [RelayCommand]
+    private void LockCar() => _body?.Lock();
+
+    [RelayCommand]
+    private void UnlockCar() => _body?.Unlock();
+
+    [RelayCommand]
+    private void IndicatorLeft() => _body?.TapIndicator(IndicatorSide.Left);
+
+    [RelayCommand]
+    private void IndicatorRight() => _body?.TapIndicator(IndicatorSide.Right);
+
+    [RelayCommand]
+    private void ClearEvents() => Events.Clear();
+
+    public bool IsLightOff
+    {
+        get => SelectedLight.Value == LightSwitchPosition.Off;
+        set => SelectLight(value, LightSwitchPosition.Off);
+    }
+
+    public bool IsLightParking
+    {
+        get => SelectedLight.Value == LightSwitchPosition.Parking;
+        set => SelectLight(value, LightSwitchPosition.Parking);
+    }
+
+    public bool IsLightLowBeam
+    {
+        get => SelectedLight.Value == LightSwitchPosition.LowBeam;
+        set => SelectLight(value, LightSwitchPosition.LowBeam);
+    }
+
+    private void SelectLight(bool selected, LightSwitchPosition position)
+    {
+        if (selected)
+        {
+            SelectedLight = LightPositions.Single(p => p.Value == position);
+        }
+    }
+
+    partial void OnSelectedLightChanged(OptionItem<LightSwitchPosition> value)
+    {
+        OnPropertyChanged(nameof(IsLightOff));
+        OnPropertyChanged(nameof(IsLightParking));
+        OnPropertyChanged(nameof(IsLightLowBeam));
+        if (_body is { } body && value is not null)
+        {
+            body.SetLightSwitch(value.Value);
+        }
+    }
+
+    partial void OnLowBeamLeftDefectChanged(bool value)
+    {
+        if (_state.Simulator is { } sim && sim.Engine.IsFaultActive(SimFault.LowBeamLeft) != value)
+        {
+            sim.Engine.SetFault(SimFault.LowBeamLeft, value);
+        }
+    }
+
+    partial void OnSnapshotChanged(BodySnapshot? value) => OnPropertyChanged(nameof(StatusLine));
+
+    partial void OnChangeCountChanged(int value) => OnPropertyChanged(nameof(WriteText));
+
+    protected override void OnActivated()
+    {
+        UpdateMode();
+        if (IsSimulation)
+        {
+            _timer.Start();
+            if (!HasImage && ReadCommand.CanExecute(null))
+            {
+                ReadCommand.Execute(null);
+            }
+        }
+    }
+
+    protected override void OnDeactivated() => _timer.Stop();
+
+    private void OnDesiredChanged() => UpdateChangeCount();
+
+    private void UpdateChangeCount()
+    {
+        foreach (var group in Ecus)
+        {
+            group.Refresh();
+        }
+
+        ChangeCount = Ecus.SelectMany(g => g.Parameters).Count(p => p.IsChanged);
+    }
+
+    private void Tick()
+    {
+        if (_body is { } body)
+        {
+            Snapshot = body.Snapshot();
+        }
+    }
+
+    private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppState.Mode))
+        {
+            UpdateMode();
+        }
+    }
+
+    private void UpdateMode()
+    {
+        IsSimulation = _state.IsSimulation;
+        IsLiveVehicle = _state.IsLiveVehicle;
+        var body = _state.Simulator?.Body;
+        if (ReferenceEquals(body, _body))
+        {
+            return;
+        }
+
+        if (_body is not null)
+        {
+            _body.EventRaised -= OnBodyEvent;
+        }
+
+        _body = body;
+        Events.Clear();
+        foreach (var group in Ecus)
+        {
+            foreach (var p in group.Parameters)
+            {
+                p.IsKnown = false;
+            }
+
+            group.ImageText = "Noch nicht gelesen";
+            group.LastBackup = null;
+        }
+
+        UpdateChangeCount();
+        OnPropertyChanged(nameof(HasImage));
+        if (body is null)
+        {
+            _timer.Stop();
+            Snapshot = null;
+            SetMessage(
+                IsLiveVehicle
+                    ? "Codieren ist nur im Simulator freigegeben: Das Codier-Layout ist am echten E46 nicht bestätigt. Der Bus blockiert die Codier-Telegramme am Kabel."
+                    : "Mit dem Simulator verbinden, dann „Codierung lesen“.",
+                IsLiveVehicle);
+            return;
+        }
+
+        body.EventRaised += OnBodyEvent;
+        foreach (var ev in body.Events.TakeLast(30))
+        {
+            AddEvent(ev);
+        }
+
+        LowBeamLeftDefect = _state.Simulator!.Engine.IsFaultActive(SimFault.LowBeamLeft);
+        SelectedLight = LightPositions[0];
+        body.SetLightSwitch(LightSwitchPosition.Off);
+        Snapshot = body.Snapshot();
+        SetMessage("Simulator verbunden – „Codierung lesen“ holt die Codierdaten.", false);
+        if (IsActive)
+        {
+            _timer.Start();
+        }
+    }
+
+    private void OnBodyEvent(BodyEvent ev) => Dispatcher.UIThread.Post(() => AddEvent(ev));
+
+    private void AddEvent(BodyEvent ev)
+    {
+        Events.Insert(0, new BodyEventItem(ev.Time.ToLocalTime().ToString("HH:mm:ss", German), ev.Source, ev.Text));
+        while (Events.Count > 80)
+        {
+            Events.RemoveAt(Events.Count - 1);
+        }
+    }
+
+    private async Task RunAsync(Func<CodingService, CancellationToken, Task> action)
+    {
+        var bus = _state.Bus;
+        if (bus is null)
+        {
+            SetMessage("Nicht verbunden.", true);
+            return;
+        }
+
+        IsBusy = true;
+        _cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        try
+        {
+            await action(new CodingService(bus, BackupFolder), _cts.Token);
+        }
+        catch (Exception ex) when (ex is DiagnosticException or CodingException or IOException or FormatException
+                                       or OperationCanceledException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            SetMessage(ex.Message, true);
+        }
+        finally
+        {
+            _cts.Dispose();
+            _cts = null;
+            IsBusy = false;
+        }
+    }
+
+    private void SetMessage(string text, bool error)
+    {
+        Message = text;
+        MessageIsError = error;
+    }
+}

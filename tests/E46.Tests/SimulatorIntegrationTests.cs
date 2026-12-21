@@ -98,7 +98,7 @@ public sealed class SimulatorIntegrationTests
         var pull = engine.Snapshot();
 
         Assert.InRange(pull["rpm"], 2500, 4400);
-        Assert.InRange(pull["injq"], 45, 56.5); // Drehmomentbegrenzung 56 mg
+        Assert.InRange(pull["injq"], 45, 62); // Drehmomentbegrenzer Serie max. ~61 mg
         Assert.InRange(pull["boost_act"], 2200, 2550);
         Assert.InRange(pull["rail_act"], 1200, 1600);
         Assert.True(pull["maf_act"] > 900);

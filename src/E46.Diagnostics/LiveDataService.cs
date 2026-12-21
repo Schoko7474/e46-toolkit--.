@@ -52,7 +52,13 @@ public sealed class LiveDataService(DiagnosticBus bus)
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(selection);
+
+        // Modellgrößen (Abgastemperatur, Drehmoment …) gibt es nur im Simulator – am echten
+        // Fahrzeug wird der Block gar nicht erst angefragt.
+        var simulated = bus.Transport.IsSimulated;
+        var unavailable = selection.Where(m => m.SimulatorOnly && !simulated).ToList();
         var plan = selection
+            .Where(m => simulated || !m.SimulatorOnly)
             .GroupBy(m => (m.EcuId, m.BlockId))
             .Select(g =>
             {
@@ -72,6 +78,10 @@ public sealed class LiveDataService(DiagnosticBus bus)
             var cycleStart = clock.Elapsed;
             var values = new Dictionary<string, double>(StringComparer.Ordinal);
             var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var m in unavailable)
+            {
+                errors[m.Id] = "nur im Simulator";
+            }
 
             foreach (var (ecu, block, measurements) in plan)
             {
@@ -99,6 +109,11 @@ public sealed class LiveDataService(DiagnosticBus bus)
             yield return new LiveSample(DateTimeOffset.Now, clock.Elapsed.TotalSeconds, cycle, values, errors, duration);
 
             var wait = interval - duration;
+            if (plan.Count == 0 && wait < TimeSpan.FromMilliseconds(200))
+            {
+                wait = TimeSpan.FromMilliseconds(200); // nichts abzufragen: nicht im Leerlauf kreiseln
+            }
+
             if (wait > TimeSpan.Zero)
             {
                 try

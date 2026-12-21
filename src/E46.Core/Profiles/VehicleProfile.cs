@@ -48,8 +48,28 @@ public sealed record IdentDefinition(byte[] Request, int EchoLength, int Respons
 /// <summary>
 /// Ein Datenblock, der mit einer Anfrage gelesen wird und mehrere Messwerte enthält.
 /// <see cref="ResponseLength"/> ist die Länge der Nutzdaten nach dem positiven Antwort-Präfix.
+/// <see cref="SimulatorOnly"/>: Block gibt es nur im Simulator (Modellgrößen wie Abgastemperatur,
+/// Drehmoment, Ruß). Am echten Fahrzeug wird er nie abgefragt.
 /// </summary>
-public sealed record DataBlockDefinition(string Id, byte[] Request, int EchoLength, int ResponseLength, bool Verified);
+public sealed record DataBlockDefinition(string Id, byte[] Request, int EchoLength, int ResponseLength, bool Verified, bool SimulatorOnly = false);
+
+/// <summary>Wie Fehlercodes in der Antwort eines Steuergeräts stehen.</summary>
+public enum DtcFormat
+{
+    /// <summary>KWP2000: je Eintrag 2 Byte Code (SAE J2012) + 1 Byte Status.</summary>
+    Sae2Status,
+
+    /// <summary>DS2: je Eintrag 1 Byte Code + 1 Byte Status + 1 Byte Häufigkeit.</summary>
+    Byte1StatusCount,
+}
+
+/// <summary>Fehlerspeicher-Zugriff eines Steuergeräts (Anfragen sind Annahmen, solange <see cref="Verified"/> false ist).</summary>
+public sealed record FaultMemoryDefinition(
+    byte[] ReadRequest,
+    byte[] ClearRequest,
+    byte[]? EnvironmentRequest,
+    DtcFormat Format,
+    bool Verified);
 
 /// <summary>Ein Steuergerät im Fahrzeug.</summary>
 public sealed record EcuDefinition
@@ -80,6 +100,9 @@ public sealed record EcuDefinition
     public required IdentDefinition Ident { get; init; }
 
     public IReadOnlyList<DataBlockDefinition> Blocks { get; init; } = [];
+
+    /// <summary>Fehlerspeicher (null = nicht definiert).</summary>
+    public FaultMemoryDefinition? Faults { get; init; }
 
     public DataBlockDefinition? FindBlock(string blockId) =>
         Blocks.FirstOrDefault(b => string.Equals(b.Id, blockId, StringComparison.Ordinal));
@@ -125,7 +148,10 @@ public sealed record MeasurementDefinition
     /// <summary>Signalname im Simulator.</summary>
     public string? SimSignal { get; init; }
 
-    public string Label => $"{Name} [{Unit}]";
+    /// <summary>Nur im Simulator vorhanden (Block ist <see cref="DataBlockDefinition.SimulatorOnly"/>).</summary>
+    public bool SimulatorOnly { get; init; }
+
+    public string Label => string.IsNullOrEmpty(Unit) ? Name : $"{Name} [{Unit}]";
 }
 
 /// <summary>Benanntes Diagramm in der Live-Daten-Ansicht.</summary>

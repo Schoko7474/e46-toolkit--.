@@ -23,7 +23,10 @@ internal sealed class ScriptedTransport : IKLineTransport
 
     public string Name => "Skript";
 
-    public bool IsSimulated => true;
+    /// <summary>False: verhält sich gegenüber dem Bus wie ein echtes Kabel (für Sperr-Tests).</summary>
+    public bool Simulated { get; set; } = true;
+
+    public bool IsSimulated => Simulated;
 
     public bool IsOpen { get; private set; }
 
@@ -84,6 +87,16 @@ internal sealed class ScriptedTransport : IKLineTransport
 }
 
 /// <summary>Gemeinsame Bausteine für Simulator-Tests.</summary>
+/// <summary>Uhr, die nur auf Befehl weiterläuft (Motor- und Karosseriemodell rechnen dann genau so weit).</summary>
+internal sealed class ManualTime : TimeProvider
+{
+    private long _ticks = 1;
+
+    public override long GetTimestamp() => _ticks;
+
+    public void Advance(TimeSpan duration) => _ticks += (long)(duration.TotalSeconds * TimestampFrequency);
+}
+
 internal static class TestVehicle
 {
     /// <summary>Standardprofil mit kurzen Wartezeiten, damit Tests schnell laufen.</summary>

@@ -15,7 +15,7 @@ namespace E46.Cli;
 internal static class Program
 {
     private const string Usage = """
-        E46 Toolkit – Kommandozeile (Phase 1, nur lesend)
+        E46 Toolkit – Kommandozeile
 
         Verwendung:
           e46 ports                               COM-Ports auflisten (FTDI-Kabel markiert)
@@ -23,6 +23,9 @@ internal static class Program
           e46 scan   [Verbindung]                 Steuergeräte suchen und identifizieren
           e46 live   [Verbindung] [Live-Optionen] Live-Daten anzeigen/aufzeichnen
           e46 probe  [Verbindung] [Probe-Optionen] Lesende Anfragen am Fahrzeug durchprobieren
+          e46 fehler [Verbindung] [--defekt Name]  Fehlerspeicher aller Steuergeräte lesen (mit Reparaturhilfe)
+          e46 pruefstand [--preset serie|stage1|aggressiv] [--bin datei.bin] [--export datei.bin]
+                                                  Virtueller Leistungsprüfstand mit Schadensmodell
 
         Verbindung (ohne --port wird IMMER der Simulator benutzt):
           --port COM3          Echtes K+DCAN-Kabel an COM3 (Schalter auf K-Line / Pin 7+8)
@@ -31,6 +34,7 @@ internal static class Program
           --trace datei.txt    Telegramm-Mitschnitt in Datei schreiben
           --profile datei.json Eigenes Fahrzeugprofil statt des eingebauten
           --scenario name      Simulator: ignition | idle | freerev | dyno (Standard: idle)
+          --defekt Name        Simulator: Defekt einbauen, z. B. VntVacuumLeak, MafDrift, LowBeamLeft
 
         Live-Optionen:
           --values rpm,boost_set,boost_act   Messwerte (Standard: alle)
@@ -72,6 +76,8 @@ internal static class Program
                 "scan" => await ScanAsync(options, cts.Token),
                 "live" => await LiveAsync(options, cts.Token),
                 "probe" => await ProbeAsync(options, cts.Token),
+                "fehler" or "faults" => await FaultsAsync(options, cts.Token),
+                "pruefstand" or "dyno" => Dyno(options),
                 _ => Fail($"Unbekannter Befehl '{args[0]}'.{Environment.NewLine}{Environment.NewLine}{Usage}"),
             };
         }
@@ -289,6 +295,111 @@ internal static class Program
     private static VehicleProfile LoadProfile(Options options) =>
         options.Get("profile") is { } path ? ProfileLoader.LoadFile(path) : ProfileLoader.LoadDefault();
 
+    private static async Task<int> FaultsAsync(Options options, CancellationToken cancellationToken)
+    {
+        await using var session = await Session.OpenAsync(options, cancellationToken);
+        if (session.Simulator is { } sim)
+        {
+            // Defekte wirken erst unter Last: kurz Volllast auf dem Prüfstand fahren.
+            sim.Engine.Load = LoadMode.Dyno;
+            sim.Engine.BrakeMode = DynoBrakeMode.Hold;
+            sim.Engine.BrakeRpm = 2500;
+            sim.Engine.ManualPedal = 100;
+            sim.Engine.Scenario = EngineScenario.Manual;
+            sim.Engine.Advance(TimeSpan.FromSeconds(25));
+            sim.Engine.ManualPedal = 0;
+            sim.Body.SetLightSwitch(LightSwitchPosition.LowBeam);
+            _ = sim.Body.Snapshot();
+        }
+
+        var service = new FaultMemoryService(session.Bus, E46.Core.Faults.DtcKnowledgeBase.LoadDefault());
+        var any = false;
+        foreach (var result in await service.ReadAllAsync(cancellationToken))
+        {
+            if (!result.Ok)
+            {
+                Console.WriteLine($"{result.Ecu.Id,-6} Fehler beim Lesen: {result.Error}");
+                continue;
+            }
+
+            Console.WriteLine($"{result.Ecu.Id,-6} {result.Entries.Count} Einträge");
+            foreach (var e in result.Entries)
+            {
+                any = true;
+                Console.WriteLine($"  {e.Code,-6} {e.Title} – {e.StateText}{(e.WarningLamp ? ", Warnlampe" : string.Empty)}, Häufigkeit {e.Count}");
+                foreach (var cause in e.Knowledge.Causes.Take(3))
+                {
+                    Console.WriteLine($"         [{cause.Likelihood}] {cause.Part}");
+                }
+            }
+        }
+
+        if (!any)
+        {
+            Console.WriteLine("Keine Fehler gespeichert.");
+        }
+
+        return 0;
+    }
+
+    private static int Dyno(Options options)
+    {
+        E46.Core.Tuning.TuneMap tune;
+        string name;
+        if (options.Get("bin") is { } path)
+        {
+            var analysis = E46.Tuning.SimBin.Analyze(File.ReadAllBytes(path));
+            foreach (var finding in analysis.Findings)
+            {
+                Console.WriteLine($"[{finding.Level}] {finding.Text}");
+            }
+
+            if (!analysis.CanTest || analysis.HasErrors)
+            {
+                return Fail("Datei kann nicht getestet werden (siehe oben).");
+            }
+
+            tune = analysis.Tune!;
+            name = Path.GetFileName(path);
+        }
+        else
+        {
+            tune = (options.Get("preset") ?? "serie").ToLowerInvariant() switch
+            {
+                "stage1" => E46.Tuning.TunePresets.Stage1,
+                "aggressiv" or "aggressive" => E46.Tuning.TunePresets.TooAggressive,
+                _ => E46.Tuning.TunePresets.Stock,
+            };
+            name = tune.Name;
+        }
+
+        if (options.Get("export") is { } export)
+        {
+            File.WriteAllBytes(export, E46.Tuning.SimBin.Build(tune));
+            Console.WriteLine($"Simulator-Datenstand gespeichert: {export}");
+        }
+
+        var result = E46.Tuning.DynoRunner.Run(tune);
+        var de = CultureInfo.GetCultureInfo("de-DE");
+        Console.WriteLine($"Prüfstand: {name}");
+        Console.WriteLine("  1/min     PS     Nm   Lader bar   Rail bar   Abgas °C   Ruß 1/m");
+        foreach (var p in result.Points)
+        {
+            Console.WriteLine(string.Create(de, $"  {p.Rpm,5:0} {p.PowerPs,6:0} {p.TorqueNm,6:0} {p.BoostRelBar,11:0.00} {p.RailBar,10:0} {p.EgtC,10:0} {p.SootK,9:0.00}"));
+        }
+
+        Console.WriteLine("  " + result.Summary);
+        foreach (var e in result.Events)
+        {
+            Console.WriteLine($"  !! {e.Headline}: {e.Detail}");
+        }
+
+        Console.WriteLine(result.HasDamage
+            ? "  ERGEBNIS: Schaden – dieser Datenstand wird für das Fahrzeug gesperrt."
+            : "  ERGEBNIS: kein Schaden im Modell (das ist keine Freigabe für das echte Fahrzeug).");
+        return result.HasDamage ? 2 : 0;
+    }
+
     private static int Fail(string message)
     {
         Console.Error.WriteLine($"Fehler: {message}");
@@ -310,6 +421,9 @@ internal static class Program
 
         public string? TracePath => _traceFile?.FilePath;
 
+        /// <summary>Nur im Simulationsmodus gesetzt.</summary>
+        public VirtualKLineBus? Simulator => Bus.Transport as VirtualKLineBus;
+
         public static async Task<Session> OpenAsync(Options options, CancellationToken cancellationToken)
         {
             var profile = LoadProfile(options);
@@ -328,6 +442,13 @@ internal static class Program
                     "dyno" or "pruefstand" => EngineScenario.DynoPull,
                     _ => EngineScenario.Idle,
                 };
+                if (options.Get("defekt") is { } faultName)
+                {
+                    var fault = Enum.Parse<SimFault>(faultName, ignoreCase: true);
+                    sim.Engine.SetFault(fault, true);
+                    Console.WriteLine($"Simulator: Defekt eingebaut – {SimFaultCatalog.Get(fault).Title}");
+                }
+
                 transport = sim;
                 Console.WriteLine("*** SIMULATION – kein echtes Fahrzeug verbunden ***");
             }

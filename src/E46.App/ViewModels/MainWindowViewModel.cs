@@ -25,42 +25,28 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         State = state;
         Connection = new ConnectionViewModel(state);
+        Dashboard = new DashboardViewModel(state);
         LiveData = new LiveDataViewModel(state);
+        Faults = new FaultMemoryViewModel(state);
+        Coding = new CodingViewModel(state);
+        Dyno = new DynoViewModel(state);
         Trace = new TraceViewModel(state);
         Pages =
         [
             Connection,
+            Dashboard,
             LiveData,
+            Faults,
+            Coding,
+            Dyno,
             Trace,
-            new PlaceholderViewModel(
-                "Fehlerspeicher",
-                "Icon.Alert",
-                "Phase 2",
-                "Fehlerspeicher aller Steuergeräte lesen, Klartexte und Umweltbedingungen anzeigen, gezielt löschen.",
-                [
-                    "Lesen über KWP 0x18 (DDE) bzw. DS2 (GM5, LSZ, Kombi)",
-                    "Klartexte und Umweltbedingungen (km-Stand, Häufigkeit)",
-                    "Löschen nur nach Bestätigung, Vorher/Nachher-Vergleich",
-                    "Bericht exportieren",
-                ]),
-            new PlaceholderViewModel(
-                "Codierung",
-                "Icon.Wrench",
-                "Phase 3",
-                "Codierdaten von GM5, LSZ und Kombi lesen, sichern, gezielt ändern und zurückschreiben.",
-                [
-                    "Automatisches Backup vor jeder Änderung (Rohdaten + Hash)",
-                    "US-Tagfahrlicht, Verriegeln beim Anfahren, Blinkerquittierung",
-                    "Nur geprüfte Bitpositionen je Codier-Index, Rücklese-Vergleich",
-                    "Ein-Klick-Wiederherstellung",
-                ]),
             new PlaceholderViewModel(
                 "ECU-Flasher",
                 "Icon.Chip",
                 "Phase 4",
-                "DDE 5.0 (EDC16C1) lesen, .bin-Dateien prüfen, Checksummen korrigieren und sicher flashen – erst im Simulator.",
+                "DDE 5.0 (EDC16C1) am echten Fahrzeug lesen und flashen – erst wenn Kennung, Layout und Checksummen-Verfahren bestätigt sind.",
                 [
-                    "Bin-Analyse: Kennung, Bereichskarte, Hex-Vergleich mit Backup",
+                    "Nur Dateien, die im Prüfstand ohne Bauteilschaden durchgelaufen sind (Freigabeliste, SHA-256)",
                     "Checksummen prüfen und korrigieren (nur verifizierte Algorithmen)",
                     "Preflight: Ladegerät, ≥ 13,0 V, Motor aus, Backup vorhanden",
                     "Zustandsautomat mit Journal und Recovery – zuerst gegen den Simulator",
@@ -81,10 +67,25 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public TraceViewModel Trace { get; }
 
+    public DashboardViewModel Dashboard { get; }
+
+    public FaultMemoryViewModel Faults { get; }
+
+    public CodingViewModel Coding { get; }
+
+    public DynoViewModel Dyno { get; }
+
     public ObservableCollection<PageViewModel> Pages { get; }
 
     [ObservableProperty]
     public partial PageViewModel SelectedPage { get; set; }
+
+    partial void OnSelectedPageChanged(PageViewModel oldValue, PageViewModel newValue)
+    {
+        // Beim ersten Setzen ist der alte Wert null (Feld noch nicht initialisiert).
+        (oldValue as PageViewModel)?.SetActive(false);
+        (newValue as PageViewModel)?.SetActive(true);
+    }
 
     [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;
@@ -103,7 +104,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _ => OfflineBrush,
     };
 
-    public string PolicyText => "NUR LESEN";
+    public string PolicyText => "NUR LESEN · FREIGABE JE AKTION";
 
     public string VehicleText => "E46 320cd · M47TU 150 PS · DDE 5.0";
 

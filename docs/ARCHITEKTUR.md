@@ -1,6 +1,7 @@
 # E46 Toolkit – Architektur
 
-Stand: Phase 1 (Verbindung, Simulator, DS2/KWP2000, Live-Daten). Fahrzeug: BMW E46 320cd,
+Stand: Phase 1 am Fahrzeug (lesen). Phasen 2–4 (Fehlerspeicher, Codierung, Prüfstand) laufen
+als digitaler Zwilling im Simulator. Fahrzeug: BMW E46 320cd,
 M47D20TÜ (M47TU, 150 PS), Motorsteuergerät DDE 5.0 (vermutlich Bosch EDC16C1, Bestätigung über
 die Bosch-Nummer 0281… folgt).
 
@@ -15,30 +16,34 @@ die Bosch-Nummer 0281… folgt).
 ## 1. Überblick
 
 ```
-┌──────────────────────────────────────────────────────────────────────────┐
-│ E46.App (Avalonia, MVVM)              E46.Cli (Kommandozeile „e46“)        │
-│  Verbindung · Live-Daten · Telegramme  ports · profile · scan · live · probe │
-└───────────────┬──────────────────────────────────────┬───────────────────┘
-                │                                      │
-┌───────────────▼──────────────────────────────────────▼───────────────────┐
-│ E46.Diagnostics   EcuScanner · LiveDataService · CsvRecorder · ProbeService │
-└───────────────┬──────────────────────────────────────────────────────────┘
-                │
-┌───────────────▼──────────────────────────────────────────────────────────┐
-│ E46.Protocols   DiagnosticBus (Sperre, Policy, Wiederholung, Keepalive)    │
-│                 Ds2Client/Ds2Frame · KwpClient/KwpFrame · KLineLink (Echo)  │
-└───────────────┬──────────────────────────────────────────────────────────┘
-                │ IKLineTransport (Bytes, Baudrate/Parität, Fast-Init)
-      ┌─────────┴───────────────────────────┐
-┌─────▼──────────────────────┐  ┌───────────▼───────────────────────────────┐
-│ E46.Transport              │  │ E46.Simulator                             │
-│ SerialKLineTransport (FTDI)│  │ VirtualKLineBus · DDE/GM5/LSZ/Kombi ·     │
-│ PortDiscovery (Latenz)     │  │ EngineModel · Fehler-Einspeisung          │
-└────────────────────────────┘  └───────────────────────────────────────────┘
-                │                                      │
-┌───────────────▼──────────────────────────────────────▼───────────────────┐
-│ E46.Core   Fahrzeugprofil (JSON) · Wertecodierung · Trace · Hex · Transport-Vertrag │
-└──────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ E46.App (Avalonia, MVVM)                    E46.Cli (Kommandozeile „e46“)      │
+│  Verbindung · Tacho · Live-Daten ·          ports · profile · scan · live ·    │
+│  Fehlerspeicher · Codierung & Fahrzeug ·    probe · fehler · pruefstand        │
+│  Prüfstand · Telegramme   (LiveDataHub)                                       │
+└───────┬──────────────────────────────────────────┬──────────────────┬────────┘
+        │                                          │                  │
+┌───────▼──────────────────────────────────────────▼───────┐ ┌────────▼────────┐
+│ E46.Diagnostics  EcuScanner · LiveDataService ·          │ │ E46.Tuning       │
+│  FaultMemoryService · CodingService · CsvRecorder · Probe│ │ SimBin · Dyno ·  │
+└───────┬──────────────────────────────────────────────────┘ │ DamageMonitor ·  │
+        │                                                    │ ApprovalStore    │
+┌───────▼──────────────────────────────────────────────────┐ └────────┬────────┘
+│ E46.Protocols  DiagnosticBus (Sperre, Policy je Anfrage, │          │
+│  Wiederholung, Keepalive) · DS2 · KWP2000 · KLineLink    │          │
+└───────┬──────────────────────────────────────────────────┘          │
+        │ IKLineTransport (Bytes, Baudrate/Parität, Fast-Init)        │
+   ┌────┴─────────────────────────┐                                   │
+┌──▼─────────────────────────┐ ┌──▼─────────────────────────────────────▼──────┐
+│ E46.Transport              │ │ E46.Simulator  VirtualKLineBus ·               │
+│ SerialKLineTransport (FTDI)│ │ DDE/GM5/LSZ/Kombi · EngineModel (Kennlinien,   │
+│ PortDiscovery (Latenz)     │ │ Defekte, Eigendiagnose) · BodyModel (ZV, Licht)│
+└────────────────────────────┘ └────────────────────────────────────────────────┘
+        │                                          │
+┌───────▼──────────────────────────────────────────▼────────────────────────────┐
+│ E46.Core  Fahrzeugprofil (JSON) · Fehlercode-Wissen · Codier-Katalog ·          │
+│           Kennlinien (TuneMap) · Wertecodierung · Trace · Transport-Vertrag     │
+└────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 Grundsätze:
@@ -51,7 +56,8 @@ Grundsätze:
 3. **Ehrlich markiert.** Alles, was nicht am echten Fahrzeug bestätigt ist, trägt
    `verified: false` und wird in der Oberfläche als „unbestätigt“ angezeigt.
 4. **Sicherheit vor dem Draht.** Eine Freigabeliste (`RequestPolicy`) prüft jede Anfrage,
-   *bevor* ein Byte gesendet wird. In Phase 1 sind nur lesende Dienste freigegeben.
+   *bevor* ein Byte gesendet wird. Standard ist „nur lesen“. Schreibende Dienste bekommen
+   eine eigene, eng gefasste Freigabe nur für die eine Anfrage.
 5. **Eigenständig.** Kein EDIABAS, kein INPA, keine BMW-DLLs. DS2 und KWP2000 sind selbst
    implementiert.
 
@@ -70,15 +76,16 @@ Grundsätze:
 
 | Projekt | Aufgabe |
 |---|---|
-| `src/E46.Core` | Fahrzeugprofil (Laden + strenge Prüfung), Wert-/Ident-Codierung, Trace-Puffer, Hex-Hilfen, Transport-Vertrag `IKLineTransport`, `LineSettings` |
+| `src/E46.Core` | Fahrzeugprofil (Laden + strenge Prüfung), Wert-/Ident-Codierung, Trace-Puffer, Hex-Hilfen, Transport-Vertrag `IKLineTransport`, `LineSettings`, Fehlercodes (SAE J2012) + Reparaturwissen (`Faults/dtc_m47tu.json`), Codier-Katalog, Kennlinien `TuneMap` |
 | `src/E46.Protocols` | DS2- und KWP2000-Rahmen, Clients, `KLineLink` (Echo-Behandlung), `DiagnosticBus` (Sperre, Policy, Wiederholung, Sitzungen, Keepalive), Fehlerklassen |
 | `src/E46.Transport` | `SerialKLineTransport` (Lese-Thread, Fast-Init über Break), `PortDiscovery` (FTDI-Erkennung, Latenz-Timer aus der Registry) |
-| `src/E46.Simulator` | Virtuelle K-Line mit DDE 5.0 (KWP2000), GM5, LSZ, Kombi (DS2), Motormodell, Fehler-Einspeisung |
-| `src/E46.Diagnostics` | Steuergeräte-Suche, Live-Daten-Schleife (blockweise), CSV-Aufzeichnung, Probe-Werkzeug für das echte Fahrzeug |
+| `src/E46.Simulator` | Virtuelle K-Line mit DDE 5.0 (KWP2000), GM5, LSZ, Kombi (DS2), Motormodell mit Antriebsstrang, 14 typische Defekte mit Eigendiagnose, Karosserie (ZV, Licht, Blinker, Kombi) mit Codierspeicher, Fehler-Einspeisung |
+| `src/E46.Diagnostics` | Steuergeräte-Suche, Live-Daten-Schleife (blockweise), Fehlerspeicher lesen/löschen, Codieren mit Backup und Rücklese-Vergleich, CSV-Aufzeichnung, Probe-Werkzeug für das echte Fahrzeug |
+| `src/E46.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Schadensmodell, Freigabeliste |
 | `src/E46.Cli` | Kommandozeile `e46` |
 | `src/E46.App` | Desktop-App `E46Toolkit.exe` |
-| `tests/E46.Tests` | 82 Tests: Rahmen (Golden-Telegramme), Profil, Echo/Policy, Simulator-Integration |
-| `tests/E46.App.Tests` | 7 UI-Tests (ohne Bildschirm), erzeugen Screenshots |
+| `tests/E46.Tests` | 125 Tests: Rahmen (Golden-Telegramme), Profil, Echo/Policy, Simulator-Integration, Motormodell, Fehlerspeicher, Codierung, Bin-Prüfung, Prüfstand |
+| `tests/E46.App.Tests` | 12 UI-Tests (ohne Bildschirm), erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 
@@ -144,42 +151,59 @@ Suche sich nie gegenseitig ins Telegramm fahren.
 
 ## 6. Sicherheitskonzept
 
-### Phase 1 (jetzt): nur lesen
+### Grundregel: nur lesen
 
-`RequestPolicy.ReadOnly` erlaubt ausschließlich:
+`RequestPolicy.ReadOnly` ist die Standard-Policy des Busses und erlaubt ausschließlich:
 
 | Protokoll | Erlaubt |
 |---|---|
-| DS2 | `00` Identifikation, `0B` Status/Messwerte |
-| KWP2000 | `81` StartCommunication, `82` StopCommunication, `3E` TesterPresent, `10 81` Standard-Diagnosesitzung, `1A` Ident lesen, `21` Messwertblock lesen, `22` Daten lesen, `18` Fehlerspeicher lesen |
+| DS2 | `00` Identifikation, `04` Fehlerspeicher lesen, `0B` Status/Messwerte |
+| KWP2000 | `81` StartCommunication, `82` StopCommunication, `3E` TesterPresent, `10 81` Standard-Diagnosesitzung, `1A` Ident lesen, `21` Messwertblock lesen, `22` Daten lesen, `18` Fehlerspeicher lesen, `17` Umweltbedingungen lesen |
 
-Alles andere – z. B. Programmiersitzung `10 85`, Fehler löschen, Codierung schreiben,
-Flash-Dienste `34/36/37` – wird **vor** dem Senden abgewiesen. Das ist durch Tests
-abgesichert.
+Alles andere – z. B. Programmiersitzung `10 85`, Codierung schreiben, Flash-Dienste
+`34/36/37` – wird **vor** dem Senden abgewiesen. Das ist durch Tests abgesichert.
 
-### Phasen 2–4: schreiben nur mit eigener Freigabe
+### Freigabe je Anfrage
 
-Für jede schreibende Phase kommt eine **eigene, eng gefasste Policy** dazu, die nur für den
-jeweiligen Vorgang aktiv ist und nach Bestätigung durch dich eingeschaltet wird. Geplant:
+Schreibende Dienste laufen nur mit einer Freigabe, die der Aufrufer **für genau diese eine
+Anfrage** mitgibt: `bus.RequestAsync(…, elevation: RequestPolicy.X)`. Die Standard-Policy
+bleibt dabei „nur lesen“.
 
-- **Phase 2 Fehlerspeicher:** Löschen nur nach Bestätigung, danach erneut lesen und
-  vergleichen.
-- **Phase 3 Codierung:** Vor jeder Änderung automatisches Backup der Codierdaten (Rohbytes
-  + SHA-256). Es werden nur Bitpositionen geändert, die für den gelesenen Codier-Index
-  hinterlegt und geprüft sind. Danach Rücklese-Vergleich, Wiederherstellung mit einem
-  Klick.
-- **Phase 4 Flashen (DDE):**
-  1. *Preflight:* Ladegerät angeschlossen, Batteriespannung ≥ 13,0 V (live gemessen),
-     Motor aus (Drehzahl 0), Laptop am Netzteil, Backup des Steuergeräts vorhanden.
-  2. *Datei-Prüfung:* Größe und Kennung passen zur gelesenen Hard-/Software-Nummer,
-     Bereichskarte stimmt, Hex-Vergleich mit dem Backup, Prüfsummen prüfen und – nur mit
-     verifiziertem Algorithmus – korrigieren.
-  3. *Ablauf als Zustandsautomat mit Journal:* Jeder Schritt wird protokolliert. Bricht
-     der Vorgang ab, kann die App an der richtigen Stelle wieder aufsetzen (Recovery).
-  4. *Spannungsüberwachung während des Schreibens:* Fällt die Spannung unter die Grenze,
-     wird vor dem nächsten Block angehalten.
-  5. Alles zuerst vollständig gegen den Simulator, inklusive Abbrüchen und
-     Spannungseinbrüchen.
+| Freigabe | Zusätzlich erlaubt | Wo |
+|---|---|---|
+| `FaultClear` | DS2 `05`, KWP `14` (Fehlerspeicher löschen) | Fahrzeug und Simulator. Die App löscht erst nach zwei Bestätigungen („Ursache behoben“, „Hinweise gelesen“), schreibt vorher einen Bericht und liest danach erneut (Vorher/Nachher). Kommt ein Code sofort wieder, wird das gemeldet. |
+| `SimulatedCoding` | DS2 `08`/`09` (Codierbereich lesen/schreiben) | **nur Simulator** (`SimulatorOnly`). Am echten Kabel wird die Anfrage abgewiesen, weil das Codier-Layout nicht bestätigt ist. |
+
+### Codierung (Phase 3)
+
+`CodingService.WriteAsync`: 1. aktuellen Stand lesen, 2. Backup als JSON mit SHA-256 ablegen
+(`Dokumente\E46Toolkit\Codierung-Backups`), 3. schreiben, 4. zurücklesen und Byte für Byte
+vergleichen. Weicht etwas ab, wird das Backup sofort zurückgeschrieben. Backups werden beim
+Laden über den SHA-256 geprüft. Am echten Fahrzeug braucht es später den Codier-Index je
+Steuergerät und bestätigte Bitpositionen. Bis dahin bleibt Codieren auf den Simulator
+beschränkt.
+
+### Datenstände und Flashen (Phase 4)
+
+Heute gibt es den **Prüfstand im Simulator** (Abschnitt 8). Er führt eine Freigabeliste
+(`Dokumente\E46Toolkit\Pruefstand\freigaben.json`): Jede gemessene Datei wird mit ihrem
+SHA-256 als „gesperrt“ oder „Prüfstand bestanden“ eingetragen. Eine Sperre ist **endgültig**.
+Erst eine geänderte Datei (neuer Hash) bekommt eine neue Chance. „Bestanden“ ist **keine**
+Flash-Freigabe, sondern eine Voraussetzung dafür.
+
+Der spätere Flasher am Fahrzeug folgt diesem Ablauf:
+
+1. *Freigabeliste:* Nur Dateien, die im Prüfstand ohne Bauteilschaden durchgelaufen sind.
+2. *Preflight:* Ladegerät angeschlossen, Batteriespannung ≥ 13,0 V (live gemessen), Motor
+   aus (Drehzahl 0), Laptop am Netzteil, Backup des Steuergeräts vorhanden.
+3. *Datei-Prüfung:* Größe und Kennung passen zur gelesenen Hard-/Software-Nummer,
+   Bereichskarte stimmt, Hex-Vergleich mit dem Backup, Prüfsummen prüfen und – nur mit
+   verifiziertem Algorithmus – korrigieren.
+4. *Zustandsautomat mit Journal:* Jeder Schritt wird protokolliert. Bricht der Vorgang ab,
+   setzt die App an der richtigen Stelle wieder auf (Recovery).
+5. *Spannungsüberwachung beim Schreiben:* Fällt die Spannung unter die Grenze, hält der
+   Flasher vor dem nächsten Block an.
+6. Alles zuerst vollständig gegen den Simulator, inklusive Abbrüchen und Spannungseinbrüchen.
 
 Die Datei-Pipeline ist bewusst **generisch**: Sie prüft Integrität und Prüfsummen jeder
 .bin-Datei für dieses Steuergerät, egal welche Kennfelder darin verändert wurden (z. B. eigene
@@ -208,9 +232,13 @@ doppelte IDs, unbekannte Steuergeräte). Fehler werden gesammelt gemeldet. Mit
 | DDE spricht KWP2000 auf K-Line (10400 Baud) | Annahme, **unbestätigt** → `e46 probe --detect` |
 | Messwertblöcke `21 01/02/03` und Byte-Positionen | Platzhalter-Layout, **unbestätigt** → `e46 probe --lids` |
 | Kombi-Status `0B` | Annahme, **unbestätigt** |
-| Simulator-Werte | plausibles Modell, **keine** Messwerte eines echten Motors |
+| Fehlerspeicher DDE über KWP `18 02 FF 00` / `14 FF 00` / `17`, DS2 `04` / `05` | Annahme, **unbestätigt** |
+| Fehlercode-Zuordnung und Reparaturhinweise (`Faults/dtc_m47tu.json`) | typisches M47TU-Werkstattwissen, je Code als „Zuordnung unbestätigt“ markiert |
+| Codier-Layout (Byte/Bit) und DS2 `08`/`09` | **Modell des Simulators**, am echten Fahrzeug gesperrt |
+| Messwertblock `21 F0` (Öl, Abgastemperatur, Moment, Leistung, Rauch, λ, Gang, Last) | gibt es **nur im Simulator** (`simulatorOnly`), wird am Kabel nie angefragt |
+| Simulator-Werte, Kennlinien, Schadensgrenzen | plausibles Modell, **keine** Messwerte eines echten Motors |
 
-## 8. Simulator
+## 8. Simulator (digitaler Zwilling)
 
 `SimulatedVehicle.Create(profile)` liefert einen `VirtualKLineBus`, der sich wie ein
 Kabel am Auto verhält:
@@ -218,32 +246,109 @@ Kabel am Auto verhält:
 - **Byte-genau:** Telegramme werden geparst, beantwortet, mit Echo zurückgespielt.
   Falsche Baudrate/Parität ⇒ keine Antwort (wie in echt).
 - **DDE 5.0 (KWP2000):** braucht Fast-Init vor `81`, schläft nach P3max ein,
-  Programmiersitzung wird abgelehnt (NRC 0x22).
-- **GM5, LSZ, Kombi (DS2):** Ident und Status.
-- **Motormodell M47TU:** Turbolader mit Verzögerung, Rauchbegrenzung, Drehmomentbegrenzung
-  (~56 mg/Hub), Schubabschaltung, Warmlauf, Raildruck-Regelung, Bordspannung.
-- **Szenarien:** Zündung an (Motor aus), Leerlauf, Gasstöße, Prüfstand-Volllastzug
-  (1300 → 4400 1/min, dann Schub), Fahrpedal von Hand.
+  Programmiersitzung wird abgelehnt (NRC 0x22). Fehlerspeicher `18`/`14`/`17`.
+- **GM5, LSZ, Kombi (DS2):** Ident, Status, Fehlerspeicher `04`/`05`, Codierbereich `08`/`09`.
 - **Fehler-Einspeisung:** Antworten verwerfen (%), Prüfsumme verfälschen (%), zusätzliche
   Latenz, „Antwort folgt“ (NRC 0x78), Kabel abgezogen, Echo an/aus.
+
+### Motormodell M47TU (`EngineModel`)
+
+Kennlinien aus einer `TuneMap` (Drehmomentbegrenzer, Ladedruck-Soll, Raildruck-Soll,
+Rauchbegrenzer λmin, Überladeschutz, Abregeldrehzahl). Serie ≈ 150 PS / 330 Nm. Dazu
+VNT-Lader mit Verzögerung, Common-Rail-Regelung, AGR, Abgastemperatur, Rauch,
+Warmlauf und Bordspannung. Der Antriebsstrang kennt drei Lastarten: frei drehen
+(ausgekuppelt), Straße (Gang 1–5, Masse, Roll-/Luftwiderstand, Kupplung schleift beim
+Anfahren) und Prüfstand (4. Gang, Wirbelstrombremse „Fahrwiderstand“ oder „Drehzahl halten“).
+Szenarien: Zündung an, Leerlauf, Gasstöße, Prüfstand-Volllastzug, Fahrpedal von Hand.
+
+**14 typische Defekte** (VNT-Unterdruck, VNT klemmt, Ladeluftschlauch, HFM, AGR, Kraftstofffilter,
+Druckregelventil, Injektor, Glühkerze, Glühsteuergerät, Drallklappen, Thermostat, Generator,
+Abblendlicht) wirken auf das Modell. Eine **Eigendiagnose** mit Entprellzeiten legt daraus
+Fehlercodes mit Status (tritt auf / vorhanden / gespeichert), Warnlampe, Häufigkeit und
+Umweltbedingungen ab. Fehler, die den Notlauf auslösen, bleiben bis „Zündung aus“ vorhanden.
+
+### Karosserie und Codierung (`BodyModel`)
+
+Klemme 15, Zentralverriegelung (GM5), Licht und Blinker (LSZ) und Kombi lesen ihr Verhalten
+**live aus dem simulierten Codierbereich**. Eine Codierung wirkt deshalb sofort:
+
+| Parameter | Steuergerät | Wirkung im Simulator |
+|---|---|---|
+| Verriegeln beim Anfahren | GM5 | Schlösser zu ab 15 km/h, einmal je Fahrt |
+| Entriegeln bei Zündung aus | GM5 | nach automatischem Verriegeln |
+| Blinkerquittierung Ver-/Entriegeln | GM5 | 1× bzw. 2× alle Blinker |
+| US-Tagfahrlicht | LSZ | Abblendlicht bei laufendem Motor und Lichtschalter 0 |
+| Komfortblinker | LSZ | 3× Blinken beim Antippen |
+| Kaltüberwachung | LSZ | Lampendefekt wird auch bei ausgeschaltetem Licht erkannt |
+| Digitale Geschwindigkeit | Kombi | „xx km/h“ im Display |
+
+### Prüfstand, Datenstände und Schadensmodell (`E46.Tuning`)
+
+- **Simulator-Datenstand (.bin, 64 KiB):** Kennung `E46-SIM-DDE` / `1037SIM001`, Beschreibung,
+  Kennlinienbereich `0x1000–0x1FFF`, Programmcode `0x2000–0xEFFF`, zwei Checksummen wie bei
+  einem echten Steuergerät: 16-Bit-Bereichssumme über die Kennlinien (`0xFFF4`) und CRC32 über
+  alles (`0xFFF0`). `SimBin.Analyze` prüft Format, Kennung, Achse, Checksummen und
+  Plausibilität, `CorrectChecksums` rechnet beide neu, `Diff` vergleicht mit Serie
+  (benannte Bereiche).
+- **Echte EDC16-Abbilder** (512 KiB / 1 MiB / 2 MiB) werden erkannt und abgelehnt: Deren
+  Layout und Checksummen-Verfahren sind nicht umgesetzt.
+- **Volllastmessung (`DynoRunner`):** Stufen 1250–4500 1/min im 4. Gang. Die Bremse hält jede
+  Stufe 3 s, gemessen wird der Mittelwert der letzten 0,5 s. Läuft unabhängig von der Uhr in
+  Sekundenbruchteilen.
+- **Schadensmodell (`DamageMonitor`):** Eine Grenze zählt, wenn sie länger als 0,3 s
+  überschritten ist.
+
+| Grenze | Bauteil | Art |
+|---|---|---|
+| Ladedruck relativ > 1,75 bar | Turbolader | Schaden |
+| Raildruck > 1700 bar | Injektoren / Hochdruckpumpe | Schaden |
+| Abgastemperatur > 850 °C | Kolben | Schaden |
+| Drehmoment > 400 Nm | Kupplung / ZMS | Warnung |
+| Rauchtrübung > 2,5 1/m | Rauchbegrenzer | Warnung |
+
+  Ein Schaden – in der Messung oder im Live-Betrieb mit dem Fahrpedal – sperrt die Datei
+  in der Freigabeliste (Abschnitt 6).
+
+Ergebnisse mit den Beispiel-Datenständen: Serie 150 PS / 331 Nm, Stage 1 (moderat) 174 PS /
+380 Nm ohne Schaden, „Zu aggressiv“ 201 PS / 437 Nm mit Schaden an Lader, Einspritzanlage und
+Kolben.
 
 ## 9. Desktop-App
 
 - **Verbindung:** Simulator oder K+DCAN-Kabel (COM-Port, Echo, DTR/RTS,
   Latenz-Warnung), Szenario und Fehler-Einspeisung, Steuergeräte-Suche mit
   Ident-Feldern und Rohdaten.
-- **Live-Daten:** Messwert-Auswahl (Kern/Alle/Keine), Kacheln mit Min/Max, Diagramme je
-  Größe (Ist durchgezogen, Soll gestrichelt), Zeitfenster 15–120 s, Abfrageintervall,
-  CSV-Aufzeichnung (Excel-tauglich: Semikolon, Dezimalkomma).
+- **Tacho & Fahrpedal:** frei belegbare Rundinstrumente (Messwert, Sollwert-Marke,
+  Bereich, Warn- und Grenzbereich, Unterspannungswarnung). Das Layout wird in
+  `Einstellungen\tacho.json` gespeichert. Im Simulator: Fahrpedal 0–100 %, Last, Gang,
+  Prüfstandsbremse, Motor starten/abstellen, Notlauf-Anzeige.
+- **Live-Daten:** Messwert-Auswahl, Kacheln mit Min/Max, Diagramme je Größe (Ist
+  durchgezogen, Soll gestrichelt), Zeitfenster 15–120 s, CSV-Aufzeichnung (Semikolon,
+  Dezimalkomma).
+- **Fehlerspeicher:** alle Steuergeräte lesen. Je Eintrag Status, Warnlampe, Häufigkeit,
+  Umweltbedingungen, Bedeutung, typische Ursachen (häufig/möglich/selten), Prüfschritte mit
+  Sollzustand und Live-Werten, Hinweise vor dem Löschen. Löschen mit Bestätigung, Bericht
+  (`Berichte\`). Im Simulator Defekte ein-/ausbauen und Volllastzüge fahren.
+- **Codierung & Fahrzeug:** Frontansicht (Scheinwerfer, Standlichtringe, Blinker, ZV) und
+  Kombi (Tacho, Drehzahl, Display, Kontrollleuchten mit Beschriftung). 20 Bilder/s aus dem
+  `BodyModel`. Szenario-Knöpfe, Lichtschalter, Ereignisprotokoll. Codierparameter je
+  Steuergerät mit Ist-Stand, „geändert“-Markierung und Testanleitung.
+- **Prüfstand:** Datenstand per Regler (Menge, Ladedruck, Rail, λmin, Überladeschutz) oder
+  als Datei laden/speichern. Prüfergebnis, Checksummen-Korrektur, Hex-Vergleich mit Serie.
+  Sechs Diagramme über der Drehzahl (Datenstand blau, Serie grau, Grenzen gestrichelt,
+  Überschreitungen als Punkt, gemeinsames Fadenkreuz). Alarm mit Bauteil und Begründung,
+  Status der Freigabeliste, Live-Betrieb mit Fahrpedal und Bremsdrehzahl.
 - **Telegramme:** jeder gesendete/empfangene Rahmen mit Zeitstempel, Filter, Pause,
   Export.
 - **Kopfzeile:** Modus-Anzeige (SIMULATION orange / LIVE-FAHRZEUG rot / nicht verbunden) und
-  „NUR LESEN“.
-- **Ablage:** `Dokumente\E46Toolkit\Aufzeichnungen` (CSV), `…\Mitschnitte` (Trace).
+  „NUR LESEN · FREIGABE JE AKTION“.
+- **Ablage** unter `Dokumente\E46Toolkit\`: `Aufzeichnungen`, `Mitschnitte`, `Berichte`,
+  `Codierung-Backups`, `Pruefstand`, `Einstellungen`.
 
-Technisch: MVVM. Die Bus-Zugriffe laufen in Hintergrund-Tasks, Ergebnisse gehen per
-Dispatcher auf den UI-Thread. Der Trace wird gepuffert und 5× pro Sekunde in die Liste
-übernommen, damit die Oberfläche auch bei vielen Telegrammen flüssig bleibt.
+Technisch: MVVM. Alle Seiten holen Live-Werte über einen gemeinsamen `LiveDataHub`. Er fragt
+die Vereinigung aller angemeldeten Messwerte in **einer** Schleife ab, damit sich die Seiten
+nicht gegenseitig den Bus wegnehmen. Seiten melden sich beim Anzeigen an und beim Verlassen
+ab. Ergebnisse gehen per Dispatcher auf den UI-Thread.
 
 ## 10. Kommandozeile
 
@@ -253,6 +358,9 @@ e46 profile                                 Profil mit verified-Status
 e46 scan  [--port COM3]                     Steuergeräte suchen
 e46 live  [--port COM3] --values rpm,boost_act --csv lauf.csv --duration 30
 e46 probe --port COM3 --ecu DDE --detect --lids 00-FF --ident 80-9F --out probe.json
+e46 fehler [--port COM3] [--defekt VntVacuumLeak]   Fehlerspeicher mit Reparaturhilfe
+e46 pruefstand --preset serie|stage1|aggressiv [--export datei.bin]
+e46 pruefstand --bin datei.bin              Datei prüfen und messen (Exit-Code 2 bei Schaden)
 ```
 
 Ohne `--port` arbeitet die CLI **immer** mit dem Simulator. `--trace datei.txt` schreibt den
@@ -279,10 +387,11 @@ mit „unbestätigt“-Markierung können falsch umgerechnet sein.
 
 | Phase | Inhalt | Stand |
 |---|---|---|
-| 1 | Grundgerüst, DS2/KWP2000, Simulator, Live-Daten, CLI, App | **fertig** |
-| 2 | Fehlerspeicher lesen/löschen (DDE über KWP `18`/`14`, DS2-Steuergeräte) | nach Freigabe |
-| 3 | Codierung GM5/LSZ/Kombi mit Backup und Rücklese-Vergleich | nach Freigabe |
-| 4 | DDE lesen, .bin prüfen, Prüfsummen, sicher flashen | nach Freigabe, braucht Bosch-Nummer 0281… |
+| 1 | Grundgerüst, DS2/KWP2000, Simulator, Live-Daten, CLI, App | **fertig**, am Fahrzeug lesend |
+| 2 | Fehlerspeicher lesen/löschen mit Reparaturhilfe | **fertig im Simulator**, am Fahrzeug lesen + löschen mit Bestätigung (Telegramme unbestätigt) |
+| 3 | Codierung GM5/LSZ/Kombi mit Backup und Rücklese-Vergleich, virtuelles Fahrzeug | **fertig im Simulator**, am Fahrzeug gesperrt bis Codier-Index und Bits bestätigt sind |
+| 4 | Datenstände prüfen, Checksummen, Prüfstand mit Schadensmodell, Freigabeliste | **fertig im Simulator** |
+| 4b | DDE am Fahrzeug lesen und flashen | offen, braucht Bosch-Nummer 0281… und bestätigtes Layout |
 
 ## 13. Bauen und Testen
 
@@ -295,3 +404,8 @@ dotnet run --project src/E46.Cli -- scan
 
 UI-Screenshots erzeugen: Umgebungsvariable `E46_SCREENSHOT_DIR` auf einen Ordner setzen und
 `dotnet test tests/E46.App.Tests` ausführen.
+
+Windows-Build: `.github/workflows/windows-build.yml` baut und testet jeden Push auf Windows.
+Danach erzeugt der Build über `START.bat /nurbauen` die eigenständige EXE und lädt sie als
+Artefakt und als Release „aktuell“ (ZIP) hoch. Weil der Repository-Name auf einen Punkt endet
+(den Windows im Ordnernamen entfernt), holt der Workflow den Code selbst nach `C:\e46`.

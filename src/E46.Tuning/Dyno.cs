@@ -1,0 +1,288 @@
+using System.Globalization;
+using E46.Core.Faults;
+using E46.Core.Tuning;
+using E46.Simulator;
+
+namespace E46.Tuning;
+
+public enum DamageSeverity
+{
+    /// <summary>Hinweis – Datenstand bleibt testbar.</summary>
+    Warning,
+
+    /// <summary>Bauteil würde Schaden nehmen – Datenstand wird für das Fahrzeug gesperrt.</summary>
+    Damage,
+}
+
+/// <summary>Eine überwachte Grenze.</summary>
+public sealed record DamageLimit(
+    string Id,
+    string Signal,
+    string Quantity,
+    string Unit,
+    double Limit,
+    DamageSeverity Severity,
+    string Component,
+    string Explanation);
+
+/// <summary>Eine Grenzüberschreitung mit Erklärung.</summary>
+public sealed record DamageEvent(DamageLimit Limit, double Peak, double AtRpm, double AtSeconds)
+{
+    public string Headline => Limit.Severity == DamageSeverity.Damage
+        ? $"{Limit.Component}: Schaden"
+        : $"{Limit.Component}: Warnung";
+
+    public string Detail => string.Create(
+        CultureInfo.GetCultureInfo("de-DE"),
+        $"{Limit.Quantity} {FormatValue(Peak)} {Limit.Unit} (Grenze {FormatValue(Limit.Limit)} {Limit.Unit}) bei {AtRpm:0} 1/min. {Limit.Explanation}");
+
+    private string FormatValue(double v) => v.ToString(
+        Limit.Signal switch
+        {
+            DamageLimits.BoostRelSignal => "0.00",
+            EngineModel.Soot => "0.0",
+            _ => "0",
+        },
+        CultureInfo.GetCultureInfo("de-DE"));
+}
+
+/// <summary>Einstellbare Schadensgrenzen (Standard nach Vorgabe: 1,75 bar / 1700 bar / 850 °C).</summary>
+public sealed record DamageLimits
+{
+    /// <summary>Abgeleitetes Signal: Ladedruck relativ (Ist − Atmosphäre) in bar.</summary>
+    public const string BoostRelSignal = "boost_rel";
+
+    public double BoostRelBar { get; init; } = 1.75;
+
+    public double RailBar { get; init; } = 1700;
+
+    public double EgtC { get; init; } = 850;
+
+    /// <summary>Warnung Kupplung/ZMS.</summary>
+    public double TorqueNm { get; init; } = 400;
+
+    /// <summary>Warnung Rauch (Trübung).</summary>
+    public double SootK { get; init; } = 2.5;
+
+    /// <summary>So lange muss eine Grenze überschritten sein, damit sie zählt (Messrauschen).</summary>
+    public double SustainSeconds { get; init; } = 0.3;
+
+    public IReadOnlyList<DamageLimit> ToList() =>
+    [
+        new("turbo", BoostRelSignal, "Ladedruck", "bar", BoostRelBar, DamageSeverity.Damage, "Turbolader",
+            "Der VNT-Lader arbeitet außerhalb seines Kennfelds: Die Laderdrehzahl übersteigt die Freigabe – Lagerschaden, Verdichter- oder Turbinenrad kann bersten."),
+        new("rail", EngineModel.RailActual, "Raildruck", "bar", RailBar, DamageSeverity.Damage, "Injektoren / Hochdruckpumpe",
+            "Injektoren und Hochdruckpumpe des M47TU sind für ca. 1600 bar ausgelegt. Darüber drohen undichte Düsen, Nadelverschleiß und Pumpenschaden – Späne zerstören dann die ganze Einspritzanlage."),
+        new("egt", EngineModel.ExhaustTemperature, "Abgastemperatur", "°C", EgtC, DamageSeverity.Damage, "Kolben",
+            "Zu viel Kraftstoff für die vorhandene Luft: Die Verbrennung läuft lange nach, Kolbenboden und Ringstege überhitzen und schmelzen an; auch die Turbine wird thermisch überlastet."),
+        new("torque", EngineModel.Torque, "Drehmoment", "Nm", TorqueNm, DamageSeverity.Warning, "Kupplung / Zweimassenschwungrad",
+            "Serienkupplung und ZMS sind für das Seriendrehmoment ausgelegt. Deutlich mehr führt zu Rutschen und ZMS-Schäden."),
+        new("soot", EngineModel.Soot, "Rauchtrübung", "1/m", SootK, DamageSeverity.Warning, "Rauchbegrenzer",
+            "Sichtbarer Schwarzrauch: Der Rauchbegrenzer lässt zu wenig Luftüberschuss zu. Folge: Verkokung von AGR und Ansaugtrakt, hohe Abgastemperatur."),
+    ];
+}
+
+/// <summary>
+/// Überwacht Messwerte gegen die Schadensgrenzen. Funktioniert mit Simulator-Snapshots (Prüfstand)
+/// und mit Live-Daten; für den Ladedruck werden boost_act und patm benötigt.
+/// </summary>
+public sealed class DamageMonitor(DamageLimits? limits = null)
+{
+    private readonly Dictionary<string, double> _exceedSince = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DamageEvent> _events = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, double> _peaks = new(StringComparer.Ordinal);
+
+    public DamageLimits Limits { get; } = limits ?? new DamageLimits();
+
+    public IReadOnlyList<DamageEvent> Events => [.. _events.Values.OrderByDescending(e => e.Limit.Severity).ThenBy(e => e.AtSeconds)];
+
+    public bool HasDamage => _events.Values.Any(e => e.Limit.Severity == DamageSeverity.Damage);
+
+    /// <summary>Höchstwert je Grenze (Id → Wert).</summary>
+    public IReadOnlyDictionary<string, double> Peaks => _peaks;
+
+    public void Reset()
+    {
+        _exceedSince.Clear();
+        _events.Clear();
+        _peaks.Clear();
+    }
+
+    /// <summary>Prüft einen Messzeitpunkt. Gibt neu erkannte Grenzüberschreitungen zurück.</summary>
+    public IReadOnlyList<DamageEvent> Check(IReadOnlyDictionary<string, double> values, double seconds)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var fresh = new List<DamageEvent>();
+        var rpm = values.GetValueOrDefault(EngineModel.Rpm);
+        foreach (var limit in Limits.ToList())
+        {
+            if (!TryGet(values, limit.Signal, out var value))
+            {
+                continue;
+            }
+
+            _peaks[limit.Id] = Math.Max(_peaks.GetValueOrDefault(limit.Id, double.MinValue), value);
+            if (value <= limit.Limit)
+            {
+                _exceedSince.Remove(limit.Id);
+                continue;
+            }
+
+            if (!_exceedSince.TryGetValue(limit.Id, out var since))
+            {
+                _exceedSince[limit.Id] = seconds;
+                since = seconds;
+            }
+
+            if (seconds - since < Limits.SustainSeconds)
+            {
+                continue;
+            }
+
+            if (_events.TryGetValue(limit.Id, out var existing))
+            {
+                if (value > existing.Peak)
+                {
+                    _events[limit.Id] = existing with { Peak = value, AtRpm = rpm };
+                }
+
+                continue;
+            }
+
+            var e = new DamageEvent(limit, value, rpm, seconds);
+            _events[limit.Id] = e;
+            fresh.Add(e);
+        }
+
+        return fresh;
+    }
+
+    private static bool TryGet(IReadOnlyDictionary<string, double> values, string signal, out double value)
+    {
+        if (signal == DamageLimits.BoostRelSignal)
+        {
+            if (values.TryGetValue(EngineModel.BoostActual, out var boost))
+            {
+                value = (boost - values.GetValueOrDefault(EngineModel.AtmosphericPressure, 1013)) / 1000.0;
+                return true;
+            }
+
+            value = 0;
+            return false;
+        }
+
+        return values.TryGetValue(signal, out value);
+    }
+}
+
+/// <summary>Ein Messpunkt der Volllastkurve.</summary>
+public sealed record DynoPoint(
+    double Rpm,
+    double PowerPs,
+    double TorqueNm,
+    double BoostRelBar,
+    double RailBar,
+    double EgtC,
+    double SootK,
+    double Lambda);
+
+/// <summary>Ergebnis einer Prüfstandsmessung.</summary>
+public sealed record DynoResult(
+    TuneMap Tune,
+    IReadOnlyList<DynoPoint> Points,
+    IReadOnlyList<DamageEvent> Events,
+    IReadOnlyList<string> DtcCodes,
+    bool LimpMode)
+{
+    public DynoPoint PeakPower => Points.MaxBy(p => p.PowerPs)!;
+
+    public DynoPoint PeakTorque => Points.MaxBy(p => p.TorqueNm)!;
+
+    public bool HasDamage => Events.Any(e => e.Limit.Severity == DamageSeverity.Damage);
+
+    public string Summary => string.Create(
+        CultureInfo.GetCultureInfo("de-DE"),
+        $"{PeakPower.PowerPs:0} PS bei {PeakPower.Rpm:0} 1/min · {PeakTorque.TorqueNm:0} Nm bei {PeakTorque.Rpm:0} 1/min");
+}
+
+/// <summary>
+/// Virtueller Leistungsprüfstand: Stufenmessung bei Volllast im 4. Gang. Die Bremse hält jede
+/// Drehzahl, bis sich Ladedruck und Abgastemperatur eingestellt haben; dabei läuft der
+/// <see cref="DamageMonitor"/> in jedem Rechenschritt mit. Läuft unabhängig von der Uhr in Sekundenbruchteilen.
+/// </summary>
+public static class DynoRunner
+{
+    public const double StartRpm = 1250;
+    public const double EndRpm = 4500;
+    public const double StepRpm = 250;
+
+    public static DynoResult Run(TuneMap tune, DamageLimits? limits = null, IEnumerable<SimFault>? faults = null, double holdSeconds = 3.0)
+    {
+        ArgumentNullException.ThrowIfNull(tune);
+        var engine = new EngineModel(
+            new SimulatorOptions { InitialScenario = EngineScenario.Idle, InitialCoolant = 88, Seed = 4646 },
+            new FrozenClock())
+        {
+            Tune = tune,
+            Load = LoadMode.Dyno,
+            BrakeMode = DynoBrakeMode.Hold,
+            BrakeRpm = StartRpm,
+        };
+        foreach (var fault in faults ?? [])
+        {
+            engine.SetFault(fault, true);
+        }
+
+        engine.Scenario = EngineScenario.Manual;
+        engine.ManualPedal = 100;
+        var monitor = new DamageMonitor(limits);
+        var points = new List<DynoPoint>();
+        var time = 0.0;
+        const double dt = 0.05;
+        engine.Advance(TimeSpan.FromSeconds(2)); // Anfahren der ersten Stufe
+        time += 2;
+
+        for (var rpm = StartRpm; rpm <= EndRpm + 1; rpm += StepRpm)
+        {
+            engine.BrakeRpm = rpm;
+            var samples = new List<IReadOnlyDictionary<string, double>>();
+            for (var t = 0.0; t < holdSeconds; t += dt)
+            {
+                engine.Advance(TimeSpan.FromSeconds(dt));
+                time += dt;
+                var snapshot = engine.Snapshot();
+                monitor.Check(snapshot, time);
+                if (t >= holdSeconds - 0.5)
+                {
+                    samples.Add(snapshot);
+                }
+            }
+
+            points.Add(Average(samples));
+        }
+
+        engine.ManualPedal = 0;
+        engine.Advance(TimeSpan.FromSeconds(1));
+        var codes = engine.Dtc.Entries.Select(e => DtcCodec.ToSae(e.Code)).ToList();
+        return new DynoResult(tune, points, monitor.Events, codes, engine.LimpMode);
+    }
+
+    private static DynoPoint Average(List<IReadOnlyDictionary<string, double>> samples)
+    {
+        double Avg(string key) => samples.Average(s => s.GetValueOrDefault(key));
+        return new DynoPoint(
+            Avg(EngineModel.Rpm),
+            Avg(EngineModel.Power),
+            Avg(EngineModel.Torque),
+            (Avg(EngineModel.BoostActual) - Avg(EngineModel.AtmosphericPressure)) / 1000.0,
+            Avg(EngineModel.RailActual),
+            Avg(EngineModel.ExhaustTemperature),
+            Avg(EngineModel.Soot),
+            Avg(EngineModel.Lambda));
+    }
+
+    private sealed class FrozenClock : TimeProvider
+    {
+        public override long GetTimestamp() => 0;
+    }
+}

@@ -1,0 +1,200 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:E46.App.ViewModels"
+             xmlns:ctl="using:E46.App.Controls"
+             x:Class="E46.App.Views.CodingView"
+             x:DataType="vm:CodingViewModel">
+
+    <Grid ColumnDefinitions="*,440" Margin="24,20,24,20">
+
+        <!-- Virtuelles Fahrzeug -->
+        <ScrollViewer Grid.Column="0">
+            <StackPanel Spacing="14" Margin="0,0,8,0">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Codierung &amp; virtuelles Fahrzeug" Classes="h1" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Codierung erst am virtuellen E46 ausprobieren: Das Auto reagiert live auf die Codierdaten im simulierten GM5, LSZ und Kombi." />
+                </StackPanel>
+
+                <Border Classes="notice danger" IsVisible="{Binding IsLiveVehicle}">
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextBrush}"
+                               Text="▲ Codieren ist nur im Simulator freigegeben. Das Codier-Layout (Byte/Bit) ist am echten E46 nicht bestätigt – der Bus blockiert die Codier-Telegramme am Kabel." />
+                </Border>
+                <Border Classes="notice info" IsVisible="{Binding !IsSimulation}">
+                    <TextBlock TextWrapping="Wrap" FontSize="12"
+                               Text="Unter „Verbindung“ den Simulator starten – dann erscheint hier das virtuelle Fahrzeug." />
+                </Border>
+
+                <Border Classes="card" Padding="12" IsVisible="{Binding IsSimulation}">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="FAHRZEUG" Classes="caption" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" x:Name="StatusLine" Text="{Binding StatusLine}" Classes="muted" FontSize="12" />
+                        </Grid>
+                        <ctl:VehiclePreview x:Name="Vehicle" Snapshot="{Binding Snapshot}" MaxWidth="640" HorizontalAlignment="Center" />
+                        <ctl:ClusterPreview x:Name="Cluster" Snapshot="{Binding Snapshot}" MaxWidth="600" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card" IsVisible="{Binding IsSimulation}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="SZENARIEN" Classes="caption" />
+                        <WrapPanel ItemSpacing="6" LineSpacing="6">
+                            <Button x:Name="IgnitionOnButton" Content="Zündung ein" Command="{Binding IgnitionOnCommand}" />
+                            <Button Content="Zündung aus" Command="{Binding IgnitionOffCommand}" />
+                            <Button x:Name="StartEngineButton" Content="Motor starten" Command="{Binding StartEngineCommand}" />
+                            <Button Content="Motor aus" Command="{Binding StopEngineCommand}" />
+                            <Button x:Name="DriveOffButton" Content="Losfahren (&gt; 15 km/h)" Command="{Binding DriveOffCommand}" />
+                            <Button Content="Anhalten" Command="{Binding HaltCommand}" />
+                            <Button x:Name="LockButton" Content="Abschließen" Command="{Binding LockCarCommand}" />
+                            <Button Content="Aufschließen" Command="{Binding UnlockCarCommand}" />
+                            <Button Content="◀ Blinker links" Command="{Binding IndicatorLeftCommand}" />
+                            <Button Content="Blinker rechts ▶" Command="{Binding IndicatorRightCommand}" />
+                        </WrapPanel>
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                            <TextBlock Text="Lichtschalter" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+<StackPanel Grid.Column="1" x:Name="LightSwitch" Orientation="Horizontal" Spacing="16">
+                                <RadioButton GroupName="Licht" Content="0" IsChecked="{Binding IsLightOff}" />
+                                <RadioButton GroupName="Licht" Content="Standlicht" IsChecked="{Binding IsLightParking}" />
+                                <RadioButton GroupName="Licht" Content="Abblendlicht" IsChecked="{Binding IsLightLowBeam}" />
+                            </StackPanel>
+                        </Grid>
+                        <ToggleSwitch IsChecked="{Binding LowBeamLeftDefect}"
+                                      OnContent="Abblendlicht links defekt (Simulator)" OffContent="Abblendlicht links defekt (Simulator)" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card" IsVisible="{Binding IsSimulation}">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="EREIGNISSE" Classes="caption" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="Leeren" Command="{Binding ClearEventsCommand}" Padding="8,2" FontSize="11" />
+                        </Grid>
+                        <ItemsControl x:Name="EventList" ItemsSource="{Binding Events}" MaxHeight="220">
+                            <ItemsControl.Template>
+                                <ControlTemplate>
+                                    <ScrollViewer>
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </ControlTemplate>
+                            </ItemsControl.Template>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:BodyEventItem">
+                                    <Grid ColumnDefinitions="64,56,*" Margin="0,1">
+                                        <TextBlock Text="{Binding Time}" Classes="mono muted" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Source}" Classes="mono" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Text}" FontSize="12" TextWrapping="Wrap" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Codierparameter -->
+        <ScrollViewer Grid.Column="1">
+            <StackPanel Spacing="12" Margin="8,0,0,0">
+                <Border Classes="card">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="CODIERUNG" Classes="caption" />
+                        <UniformGrid Columns="2" ColumnSpacing="6">
+                            <Button x:Name="ReadCodingButton" Content="Codierung lesen" Command="{Binding ReadCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button Content="Verwerfen" Command="{Binding DiscardCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        </UniformGrid>
+                        <Button x:Name="WriteCodingButton" Command="{Binding WriteCommand}" Classes="accent"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                            <TextBlock Text="{Binding WriteText}" />
+                        </Button>
+                        <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
+                                   Text="Ablauf je Steuergerät: lesen → Backup (JSON + SHA-256) → schreiben → zurücklesen → Byte für Byte vergleichen. Weicht etwas ab, wird das Backup automatisch zurückgeschrieben." />
+                        <Border Classes="notice" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource LineBrush}">
+                            <Panel>
+                                <TextBlock x:Name="CodingMessage" Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" IsVisible="{Binding !MessageIsError}" />
+                                <TextBlock Text="{Binding Message, StringFormat='▲ {0}'}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding MessageIsError}" />
+                            </Panel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding Ecus}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="12" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CodingEcuViewModel">
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding ImageText}" Classes="muted mono" FontSize="11" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Backup zurück" FontSize="11" Padding="8,3" VerticalAlignment="Top"
+                                                Command="{Binding $parent[ItemsControl].((vm:CodingViewModel)DataContext).RestoreCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Jüngstes Backup dieses Steuergeräts zurückschreiben und prüfen" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding LastBackup, StringFormat='Letztes Backup: {0}'}" Classes="muted" FontSize="11"
+                                               IsVisible="{Binding LastBackup, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
+                                    <ItemsControl ItemsSource="{Binding Parameters}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="12" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:CodingParameterViewModel">
+                                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                                                    <StackPanel Spacing="4">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <StackPanel Spacing="2">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                                    <Border Classes="badge warn" IsVisible="{Binding IsChanged}">
+                                                                        <TextBlock Text="GEÄNDERT" />
+                                                                    </Border>
+                                                                </StackPanel>
+                                                                <TextBlock Classes="muted" FontSize="11">
+                                                                    <Run Text="{Binding StateText}" />
+                                                                    <Run Text=" · " />
+                                                                    <Run Text="{Binding Factory}" />
+                                                                </TextBlock>
+                                                            </StackPanel>
+                                                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Desired}" IsEnabled="{Binding IsKnown}"
+                                                                          OnContent="aktiv" OffContent="aus" VerticalAlignment="Top" />
+                                                        </Grid>
+                                                        <TextBlock Text="{Binding Description}" FontSize="12" TextWrapping="Wrap" />
+                                                        <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap">
+                                                            <Run Text="So testen: " FontWeight="SemiBold" />
+                                                            <Run Text="{Binding HowToTest}" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Border Classes="card">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="WICHTIG" Classes="caption" />
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
+                                   Text="Byte-/Bit-Positionen und die Codier-Telegramme sind ein Modell des Simulators. Echte E46-Steuergeräte werden über codierindexabhängige Datensätze codiert – die sind nicht hinterlegt. Deshalb blockiert der Bus Codieren am echten Kabel." />
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
+                                   Text="{Binding BackupFolder, StringFormat='Backups: {0}'}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

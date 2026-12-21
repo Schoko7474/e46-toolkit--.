@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>E46.Tuning</RootNamespace>
+    <Description>Simulator-Datenstände (.bin) mit Checksummen, virtueller Leistungsprüfstand, Schadensmodell und Freigabeliste.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\E46.Core\E46.Core.csproj" />
+    <ProjectReference Include="..\E46.Simulator\E46.Simulator.csproj" />
+  </ItemGroup>
+</Project>

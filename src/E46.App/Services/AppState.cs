@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using E46.Core.Faults;
 using E46.Core.Profiles;
 using E46.Core.Tracing;
 using E46.Core.Transport;
@@ -6,6 +7,7 @@ using E46.Protocols.Bus;
 using E46.Protocols.Link;
 using E46.Simulator;
 using E46.Transport;
+using E46.Tuning;
 
 namespace E46.App.Services;
 
@@ -26,9 +28,22 @@ public sealed partial class AppState : ObservableObject
     {
         Profile = profile ?? ProfileLoader.LoadDefault();
         SimulatorOptions = simulatorOptions ?? new SimulatorOptions();
+        Knowledge = DtcKnowledgeBase.LoadDefault(Profile.Measurements.Select(m => m.Id).ToHashSet(StringComparer.Ordinal));
+        Hub = new LiveDataHub(this);
     }
 
     public VehicleProfile Profile { get; }
+
+    /// <summary>Reparaturhilfe zu den Fehlercodes.</summary>
+    public DtcKnowledgeBase Knowledge { get; }
+
+    /// <summary>Gemeinsame Live-Datenabfrage aller Seiten.</summary>
+    public LiveDataHub Hub { get; }
+
+    /// <summary>Freigabeliste der Datenstände (Prüfstand → gesperrt/bestanden).</summary>
+    public ApprovalStore Approvals => _approvals ??= new ApprovalStore(Path.Combine(AppFolders.Get("Pruefstand"), "freigaben.json"));
+
+    private ApprovalStore? _approvals;
 
     public SimulatorOptions SimulatorOptions { get; }
 

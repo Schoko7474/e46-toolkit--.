@@ -29,7 +29,11 @@ public sealed class ViewLocator : IDataTemplate
         Control view = param switch
         {
             ConnectionViewModel => new ConnectionView(),
+            DashboardViewModel => new DashboardView(),
             LiveDataViewModel => new LiveDataView(),
+            FaultMemoryViewModel => new FaultMemoryView(),
+            CodingViewModel => new CodingView(),
+            DynoViewModel => new DynoView(),
             TraceViewModel => new TraceView(),
             PlaceholderViewModel => new PlaceholderView(),
             _ => new TextBlock { Text = "Keine Ansicht für " + param.GetType().Name },

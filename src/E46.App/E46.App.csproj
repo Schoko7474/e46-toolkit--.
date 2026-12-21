@@ -5,7 +5,7 @@
     <AssemblyName>E46Toolkit</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <Description>Desktop-App (Avalonia): Verbindung, Live-Daten, Trace.</Description>
+    <Description>Desktop-App (Avalonia): Verbindung, Tacho, Live-Daten, Fehlerspeicher, Codierung, Prüfstand, Trace.</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
@@ -25,6 +25,7 @@
     <ProjectReference Include="..\E46.Transport\E46.Transport.csproj" />
     <ProjectReference Include="..\E46.Simulator\E46.Simulator.csproj" />
     <ProjectReference Include="..\E46.Diagnostics\E46.Diagnostics.csproj" />
+    <ProjectReference Include="..\E46.Tuning\E46.Tuning.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="E46.App.Tests" />

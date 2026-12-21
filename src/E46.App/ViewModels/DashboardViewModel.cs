@@ -1,0 +1,526 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Text.Json;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using E46.App.Services;
+using E46.Core.Profiles;
+using E46.Diagnostics;
+using E46.Simulator;
+
+namespace E46.App.ViewModels;
+
+/// <summary>Gespeicherte Einstellung eines Rundinstruments.</summary>
+public sealed record GaugeConfig(
+    string Measurement,
+    string? Setpoint,
+    double Min,
+    double Max,
+    double? WarnFrom = null,
+    double? DangerFrom = null,
+    double? LowWarnBelow = null);
+
+/// <summary>Auswahleintrag "Messwert" (null-Id = kein Sollwert).</summary>
+public sealed record MeasurementOption(string? Id, string Label, bool SimulatorOnly)
+{
+    public override string ToString() => Label;
+}
+
+public sealed record OptionItem<T>(T Value, string Label)
+{
+    public override string ToString() => Label;
+}
+
+/// <summary>Ein Rundinstrument im Tacho: Anzeige + Einstellungen.</summary>
+public sealed partial class GaugeSlotViewModel : ViewModelBase
+{
+    private readonly DashboardViewModel _owner;
+
+    public GaugeSlotViewModel(DashboardViewModel owner, GaugeConfig config)
+    {
+        _owner = owner;
+        Measurement = owner.MeasurementOptions.FirstOrDefault(o => o.Id == config.Measurement) ?? owner.MeasurementOptions[0];
+        SetpointOption = owner.SetpointOptions.FirstOrDefault(o => o.Id == config.Setpoint) ?? owner.SetpointOptions[0];
+        MinimumEdit = (decimal)config.Min;
+        MaximumEdit = (decimal)config.Max;
+        WarnEdit = (decimal?)config.WarnFrom;
+        DangerEdit = (decimal?)config.DangerFrom;
+        LowWarnEdit = (decimal?)config.LowWarnBelow;
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(Unit), nameof(Decimals))]
+    public partial MeasurementOption Measurement { get; set; }
+
+    [ObservableProperty]
+    public partial MeasurementOption SetpointOption { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Minimum))]
+    public partial decimal MinimumEdit { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Maximum))]
+    public partial decimal MaximumEdit { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WarnFrom))]
+    public partial decimal? WarnEdit { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DangerFrom))]
+    public partial decimal? DangerEdit { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LowWarnBelow))]
+    public partial decimal? LowWarnEdit { get; set; }
+
+    [ObservableProperty]
+    public partial double? Value { get; set; }
+
+    [ObservableProperty]
+    public partial double? Setpoint { get; set; }
+
+    [ObservableProperty]
+    public partial string? Message { get; set; } = "–";
+
+    public string Title => Definition?.Name ?? Measurement.Label;
+
+    public string Unit => Definition?.Unit ?? string.Empty;
+
+    public int Decimals => Definition?.Decimals ?? 0;
+
+    public double Minimum => (double)MinimumEdit;
+
+    public double Maximum => (double)Math.Max(MaximumEdit, MinimumEdit + 1);
+
+    public double? WarnFrom => (double?)WarnEdit;
+
+    public double? DangerFrom => (double?)DangerEdit;
+
+    public double? LowWarnBelow => (double?)LowWarnEdit;
+
+    public MeasurementDefinition? Definition => _owner.Find(Measurement.Id);
+
+    public IEnumerable<string> RequiredIds =>
+        new[] { Measurement.Id, SetpointOption.Id }.OfType<string>();
+
+    public GaugeConfig ToConfig() => new(
+        Measurement.Id ?? "rpm",
+        SetpointOption.Id,
+        Minimum,
+        Maximum,
+        WarnFrom,
+        DangerFrom,
+        LowWarnBelow);
+
+    [RelayCommand]
+    public void Remove() => _owner.RemoveGauge(this);
+
+    public void Apply(LiveSample sample, bool simulation)
+    {
+        if (Measurement.Id is not { } id)
+        {
+            return;
+        }
+
+        if (sample.Values.TryGetValue(id, out var value))
+        {
+            Value = value;
+            Message = null;
+        }
+        else if (sample.Errors.TryGetValue(id, out var error))
+        {
+            Value = null;
+            Message = error.Contains("Simulator", StringComparison.Ordinal) || (!simulation && Measurement.SimulatorOnly)
+                ? "nur Simulator"
+                : "Fehler";
+        }
+
+        Setpoint = SetpointOption.Id is { } sid && sample.Values.TryGetValue(sid, out var set) ? set : null;
+    }
+
+    public void Clear()
+    {
+        Value = null;
+        Setpoint = null;
+        Message = "–";
+    }
+
+    partial void OnMeasurementChanged(MeasurementOption value)
+    {
+        if (_owner.Find(value.Id) is { } definition)
+        {
+            MinimumEdit = (decimal)definition.Min;
+            MaximumEdit = (decimal)definition.Max;
+            WarnEdit = null;
+            DangerEdit = null;
+            LowWarnEdit = null;
+        }
+
+        Clear();
+        _owner.OnLayoutChanged();
+    }
+
+    partial void OnSetpointOptionChanged(MeasurementOption value) => _owner.OnLayoutChanged();
+}
+
+/// <summary>
+/// Tacho-Seite: frei belegbare Rundinstrumente + (im Simulator) Fahrpedal, Lastart, Gang und
+/// Prüfstandsbremse, um den virtuellen Motor frei zu drehen oder unter Volllast zu testen.
+/// </summary>
+public sealed partial class DashboardViewModel : PageViewModel
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    private readonly AppState _state;
+    private readonly DispatcherTimer _statusTimer;
+    private IDisposable? _subscription;
+    private bool _applyingFromEngine;
+
+    public DashboardViewModel(AppState state)
+        : base("Tacho & Fahrpedal", "Icon.Gauge")
+    {
+        _state = state;
+        MeasurementOptions = [.. state.Profile.Measurements.Select(m => new MeasurementOption(m.Id, $"{m.Name} ({m.Group})", m.SimulatorOnly))];
+        SetpointOptions = [new MeasurementOption(null, "kein Sollwert", false), .. MeasurementOptions.Where(o => o.Id!.EndsWith("_set", StringComparison.Ordinal))];
+        foreach (var config in LoadLayout())
+        {
+            Gauges.Add(new GaugeSlotViewModel(this, config));
+        }
+
+        SelectedLoad = LoadOptions[0];
+        SelectedBrake = BrakeOptions[0];
+        _state.PropertyChanged += OnStateChanged;
+        _statusTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => RefreshEngineStatus());
+    }
+
+    public static IReadOnlyList<GaugeConfig> DefaultLayout { get; } =
+    [
+        new("rpm", null, 0, 5000, 4300, 4600),
+        new("speed", null, 0, 260),
+        new("boost_act", "boost_set", 900, 3000, 2600, 2760),
+        new("rail_act", "rail_set", 0, 2000, 1650, 1700),
+        new("maf_act", "maf_set", 0, 1400),
+        new("coolant", null, 40, 130, 105, 115),
+        new("oil_temp", null, 40, 150, 130, 140),
+        new("egt", null, 0, 1000, 750, 850),
+        new("ubatt", null, 10, 16, 14.8, 15.5, 12.0),
+    ];
+
+    public ObservableCollection<GaugeSlotViewModel> Gauges { get; } = [];
+
+    public IReadOnlyList<MeasurementOption> MeasurementOptions { get; }
+
+    public IReadOnlyList<MeasurementOption> SetpointOptions { get; }
+
+    public IReadOnlyList<OptionItem<LoadMode>> LoadOptions { get; } =
+    [
+        new(LoadMode.Neutral, "Leerlauf (ausgekuppelt, frei drehen)"),
+        new(LoadMode.Road, "Straße (Gang eingelegt)"),
+        new(LoadMode.Dyno, "Prüfstand (4. Gang, Wirbelstrombremse)"),
+    ];
+
+    public IReadOnlyList<OptionItem<DynoBrakeMode>> BrakeOptions { get; } =
+    [
+        new(DynoBrakeMode.Load, "Fahrwiderstand – Drehzahl stellt sich ein"),
+        new(DynoBrakeMode.Hold, "Drehzahl halten"),
+    ];
+
+    public IReadOnlyList<int> GearOptions { get; } = [1, 2, 3, 4, 5];
+
+    public bool IsSimulation => _state.IsSimulation;
+
+    public bool IsLiveVehicle => _state.IsLiveVehicle;
+
+    public bool ShowNotConnectedHint => !_state.IsConnected;
+
+    public bool IsRoad => SelectedLoad.Value == LoadMode.Road;
+
+    public bool IsDyno => SelectedLoad.Value == LoadMode.Dyno;
+
+    public bool IsHoldBrake => IsDyno && SelectedBrake.Value == DynoBrakeMode.Hold;
+
+    [ObservableProperty]
+    public partial bool IsEditing { get; set; }
+
+    [ObservableProperty]
+    public partial double Pedal { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRoad), nameof(IsDyno), nameof(IsHoldBrake))]
+    public partial OptionItem<LoadMode> SelectedLoad { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHoldBrake))]
+    public partial OptionItem<DynoBrakeMode> SelectedBrake { get; set; }
+
+    [ObservableProperty]
+    public partial int Gear { get; set; } = 3;
+
+    [ObservableProperty]
+    public partial double BrakeRpm { get; set; } = 2500;
+
+    [ObservableProperty]
+    public partial string EngineStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool LimpMode { get; set; }
+
+    [ObservableProperty]
+    public partial bool EngineRunning { get; set; }
+
+    [ObservableProperty]
+    public partial string? LayoutMessage { get; set; }
+
+    public MeasurementDefinition? Find(string? id) =>
+        id is null ? null : _state.Profile.Measurements.FirstOrDefault(m => m.Id == id);
+
+    [RelayCommand]
+    public void AddGauge()
+    {
+        Gauges.Add(new GaugeSlotViewModel(this, new GaugeConfig("injq", null, 0, 80)));
+        OnLayoutChanged();
+    }
+
+    [RelayCommand]
+    public void ResetLayout()
+    {
+        Gauges.Clear();
+        foreach (var config in DefaultLayout)
+        {
+            Gauges.Add(new GaugeSlotViewModel(this, config));
+        }
+
+        OnLayoutChanged();
+        SaveLayout();
+    }
+
+    [RelayCommand]
+    public void ToggleEditing()
+    {
+        IsEditing = !IsEditing;
+        if (!IsEditing)
+        {
+            SaveLayout();
+        }
+    }
+
+    [RelayCommand]
+    public void SetPedal(string percent) => Pedal = double.Parse(percent, CultureInfo.InvariantCulture);
+
+    [RelayCommand]
+    public void StartEngine()
+    {
+        if (_state.Simulator is not { } sim)
+        {
+            return;
+        }
+
+        sim.Body.StartEngine();
+        TakeControl(sim.Engine);
+        RefreshEngineStatus();
+    }
+
+    [RelayCommand]
+    public void StopEngine()
+    {
+        if (_state.Simulator is not { } sim)
+        {
+            return;
+        }
+
+        Pedal = 0;
+        sim.Engine.Scenario = EngineScenario.IgnitionOn;
+        RefreshEngineStatus();
+    }
+
+    public void RemoveGauge(GaugeSlotViewModel gauge)
+    {
+        Gauges.Remove(gauge);
+        OnLayoutChanged();
+    }
+
+    internal void OnLayoutChanged()
+    {
+        if (IsActive)
+        {
+            Resubscribe();
+        }
+    }
+
+    internal void SaveLayout()
+    {
+        try
+        {
+            File.WriteAllText(LayoutPath, JsonSerializer.Serialize(Gauges.Select(g => g.ToConfig()).ToList(), JsonOptions));
+            LayoutMessage = $"Gespeichert: {LayoutPath}";
+        }
+        catch (IOException ex)
+        {
+            LayoutMessage = $"Speichern fehlgeschlagen: {ex.Message}";
+        }
+    }
+
+    protected override void OnActivated()
+    {
+        Resubscribe();
+        _statusTimer.Start();
+        RefreshEngineStatus();
+    }
+
+    protected override void OnDeactivated()
+    {
+        _statusTimer.Stop();
+        _subscription?.Dispose();
+        _subscription = null;
+    }
+
+    partial void OnPedalChanged(double value)
+    {
+        if (_applyingFromEngine || _state.Simulator is not { } sim)
+        {
+            return;
+        }
+
+        TakeControl(sim.Engine);
+        sim.Engine.ManualPedal = value;
+    }
+
+    partial void OnSelectedLoadChanged(OptionItem<LoadMode> value) => ApplyDrivetrain();
+
+    partial void OnSelectedBrakeChanged(OptionItem<DynoBrakeMode> value) => ApplyDrivetrain();
+
+    partial void OnGearChanged(int value) => ApplyDrivetrain();
+
+    partial void OnBrakeRpmChanged(double value) => ApplyDrivetrain();
+
+    private static string LayoutPath => Path.Combine(AppFolders.Get("Einstellungen"), "tacho.json");
+
+    private static IReadOnlyList<GaugeConfig> LoadLayout()
+    {
+        try
+        {
+            if (File.Exists(LayoutPath) &&
+                JsonSerializer.Deserialize<List<GaugeConfig>>(File.ReadAllText(LayoutPath), JsonOptions) is { Count: > 0 } saved)
+            {
+                return saved;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException)
+        {
+            // Beschädigte Einstellung: Standard verwenden.
+        }
+
+        return DefaultLayout;
+    }
+
+    /// <summary>Fahrpedal/Last aus dieser Seite übernehmen (Szenario "von Hand").</summary>
+    private void TakeControl(EngineModel engine)
+    {
+        if (!engine.IsRunning)
+        {
+            return;
+        }
+
+        if (engine.Scenario != EngineScenario.Manual)
+        {
+            engine.Scenario = EngineScenario.Manual;
+        }
+
+        engine.Load = SelectedLoad.Value;
+        engine.Gear = Gear;
+        engine.BrakeMode = SelectedBrake.Value;
+        engine.BrakeRpm = BrakeRpm;
+        engine.ManualPedal = Pedal;
+    }
+
+    private void ApplyDrivetrain()
+    {
+        if (_state.Simulator is { } sim && sim.Engine.Scenario == EngineScenario.Manual)
+        {
+            TakeControl(sim.Engine);
+        }
+    }
+
+    private void Resubscribe()
+    {
+        _subscription?.Dispose();
+        _subscription = null;
+        foreach (var gauge in Gauges)
+        {
+            gauge.Clear();
+        }
+
+        var ids = Gauges.SelectMany(g => g.RequiredIds).Distinct(StringComparer.Ordinal).ToList();
+        if (ids.Count > 0)
+        {
+            _subscription = _state.Hub.Subscribe(ids, OnSample, TimeSpan.FromMilliseconds(100));
+        }
+    }
+
+    private void OnSample(LiveSample sample)
+    {
+        var simulation = _state.IsSimulation;
+        foreach (var gauge in Gauges)
+        {
+            gauge.Apply(sample, simulation);
+        }
+    }
+
+    private void RefreshEngineStatus()
+    {
+        if (_state.Simulator is not { } sim)
+        {
+            EngineStatus = _state.IsLiveVehicle
+                ? "Echtes Fahrzeug: Der Tacho zeigt nur Ist-Werte. Fahrpedal und Last lassen sich nur im Simulator steuern."
+                : "Nicht verbunden.";
+            LimpMode = false;
+            EngineRunning = false;
+            return;
+        }
+
+        var engine = sim.Engine;
+        EngineRunning = engine.IsRunning;
+        LimpMode = engine.LimpMode;
+        var scenario = engine.Scenario switch
+        {
+            EngineScenario.IgnitionOn => "Motor aus (Zündung an)",
+            EngineScenario.Idle => "Leerlauf (Szenario)",
+            EngineScenario.FreeRev => "Gasstöße (Szenario)",
+            EngineScenario.DynoPull => "Volllastzug (Szenario)",
+            EngineScenario.Drive => "Fahren (Szenario aus 'Codierung & Fahrzeug')",
+            _ => "Fahrpedal von Hand",
+        };
+        var dtcs = engine.Dtc.Entries.Count;
+        EngineStatus = dtcs > 0 ? $"{scenario} · {dtcs} Fehler im Speicher der DDE" : scenario;
+
+        // Läuft ein anderes Szenario, Pedal-Regler mitlaufen lassen (ohne die Steuerung zu übernehmen).
+        if (engine.Scenario != EngineScenario.Manual)
+        {
+            _applyingFromEngine = true;
+            Pedal = Math.Round(engine.Get(EngineModel.Pedal));
+            _applyingFromEngine = false;
+        }
+    }
+
+    private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(AppState.Mode))
+        {
+            return;
+        }
+
+        OnPropertyChanged(nameof(IsSimulation));
+        OnPropertyChanged(nameof(IsLiveVehicle));
+        OnPropertyChanged(nameof(ShowNotConnectedHint));
+        foreach (var gauge in Gauges)
+        {
+            gauge.Clear();
+        }
+
+        RefreshEngineStatus();
+    }
+}

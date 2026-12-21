@@ -132,17 +132,20 @@ public sealed class DiagnosticBus : IAsyncDisposable
     /// <summary>
     /// Sendet eine Anfrage an ein Steuergerät und gibt die positive Antwort zurück.
     /// Blockierte Anfragen werfen <see cref="RequestBlockedException"/>, ohne dass etwas gesendet wird.
+    /// <paramref name="elevation"/> ersetzt die Grundeinstellung für genau diese eine Anfrage
+    /// (z. B. <see cref="RequestPolicy.FaultClear"/> nach Bestätigung durch den Benutzer).
     /// </summary>
     public async Task<EcuReply> RequestAsync(
         EcuDefinition ecu,
         ReadOnlyMemory<byte> request,
         CancellationToken cancellationToken,
-        int? retries = null)
+        int? retries = null,
+        RequestPolicy? elevation = null)
     {
         ArgumentNullException.ThrowIfNull(ecu);
         try
         {
-            Options.Policy.EnsureAllowed(ecu.Protocol, request.Span);
+            (elevation ?? Options.Policy).EnsureAllowed(ecu.Protocol, request.Span, Transport.IsSimulated);
         }
         catch (RequestBlockedException ex)
         {

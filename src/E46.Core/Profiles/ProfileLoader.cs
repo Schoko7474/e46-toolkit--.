@@ -250,7 +250,29 @@ public static class ProfileLoader
                 errors.Add($"{prefix}: Block '{b.Id}' echoLength {echo} ist länger als die Anfrage-Parameter.");
             }
 
-            blocks.Add(new DataBlockDefinition(b.Id, request, echo, b.ResponseLength, b.Verified));
+            blocks.Add(new DataBlockDefinition(b.Id, request, echo, b.ResponseLength, b.Verified, b.SimulatorOnly));
+        }
+
+        FaultMemoryDefinition? faults = null;
+        if (e.Faults is { } fd)
+        {
+            var read = TryHex(fd.Read, $"{prefix}: faults.read", errors);
+            var clear = TryHex(fd.Clear, $"{prefix}: faults.clear", errors);
+            var env = fd.Environment is null ? null : TryHex(fd.Environment, $"{prefix}: faults.environment", errors);
+            if (read.Length > 0 && clear.Length > 0)
+            {
+                if (read[0] == clear[0])
+                {
+                    errors.Add($"{prefix}: faults.read und faults.clear dürfen nicht derselbe Dienst sein.");
+                }
+
+                if (fd.Format == DtcFormat.Byte1StatusCount && env is not null)
+                {
+                    errors.Add($"{prefix}: Umweltbedingungen gibt es nur im Format Sae2Status.");
+                }
+
+                faults = new FaultMemoryDefinition(read, clear, env, fd.Format, fd.Verified);
+            }
         }
 
         if (!ok || identRequest.Length == 0)
@@ -273,6 +295,7 @@ public static class ProfileLoader
             Source = e.Source,
             Ident = new IdentDefinition(identRequest, identEcho, e.Ident.ResponseLength, identFields),
             Blocks = blocks,
+            Faults = faults,
         };
     }
 
@@ -346,6 +369,7 @@ public static class ProfileLoader
             Max = m.Max,
             Verified = m.Verified,
             SimSignal = m.Sim,
+            SimulatorOnly = block.SimulatorOnly,
         };
     }
 
@@ -470,6 +494,8 @@ public static class ProfileLoader
         public IdentDto? Ident { get; set; }
 
         public List<BlockDto>? Blocks { get; set; }
+
+        public FaultsDto? Faults { get; set; }
     }
 
     private sealed class IdentDto
@@ -503,6 +529,21 @@ public static class ProfileLoader
         public int? EchoLength { get; set; }
 
         public int ResponseLength { get; set; }
+
+        public bool Verified { get; set; }
+
+        public bool SimulatorOnly { get; set; }
+    }
+
+    private sealed class FaultsDto
+    {
+        public string? Read { get; set; }
+
+        public string? Clear { get; set; }
+
+        public string? Environment { get; set; }
+
+        public DtcFormat Format { get; set; }
 
         public bool Verified { get; set; }
     }

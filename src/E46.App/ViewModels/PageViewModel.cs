@@ -20,6 +20,37 @@ public abstract class PageViewModel(string title, string iconKey, string? phaseT
     public bool HasPhaseTag => PhaseTag is not null;
 
     public bool IsAvailable { get; } = isAvailable;
+
+    /// <summary>True, solange die Seite angezeigt wird.</summary>
+    public bool IsActive { get; private set; }
+
+    public void SetActive(bool active)
+    {
+        if (IsActive == active)
+        {
+            return;
+        }
+
+        IsActive = active;
+        if (active)
+        {
+            OnActivated();
+        }
+        else
+        {
+            OnDeactivated();
+        }
+    }
+
+    /// <summary>Seite wurde angezeigt (z. B. Live-Werte anfordern).</summary>
+    protected virtual void OnActivated()
+    {
+    }
+
+    /// <summary>Seite wurde verlassen (Anforderungen freigeben).</summary>
+    protected virtual void OnDeactivated()
+    {
+    }
 }
 
 /// <summary>Platzhalter für die Phasen 2–4.</summary>

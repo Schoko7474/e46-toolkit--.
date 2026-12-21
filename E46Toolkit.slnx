@@ -7,6 +7,7 @@
     <Project Path="src/E46.Protocols/E46.Protocols.csproj" />
     <Project Path="src/E46.Simulator/E46.Simulator.csproj" />
     <Project Path="src/E46.Transport/E46.Transport.csproj" />
+    <Project Path="src/E46.Tuning/E46.Tuning.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/E46.App.Tests/E46.App.Tests.csproj" />

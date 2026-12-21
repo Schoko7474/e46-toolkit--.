@@ -7,16 +7,24 @@ namespace E46.Protocols.Bus;
 /// <summary>
 /// Erlaubte Dienste. Jede Anfrage wird VOR dem Senden geprüft; alles, was nicht
 /// ausdrücklich erlaubt ist, wird blockiert und erreicht nie die Leitung.
-/// Phase 1 nutzt <see cref="ReadOnly"/>: nur lesende Dienste und Sitzungsverwaltung.
+/// Grundeinstellung ist <see cref="ReadOnly"/>. Schreibende Dienste gibt es nur als
+/// Freigabe für eine einzelne Anfrage (<see cref="FaultClear"/>, <see cref="SimulatedCoding"/>),
+/// die die App erst nach ausdrücklicher Bestätigung mitgibt.
 /// </summary>
 public sealed class RequestPolicy
 {
-    private RequestPolicy(string name, IReadOnlySet<byte> ds2Commands, IReadOnlySet<byte> kwpServices, IReadOnlySet<byte> kwpSessions)
+    private RequestPolicy(
+        string name,
+        IReadOnlySet<byte> ds2Commands,
+        IReadOnlySet<byte> kwpServices,
+        IReadOnlySet<byte> kwpSessions,
+        bool simulatorOnly = false)
     {
         Name = name;
         Ds2Commands = ds2Commands;
         KwpServices = kwpServices;
         KwpSessions = kwpSessions;
+        SimulatorOnly = simulatorOnly;
     }
 
     /// <summary>Nur lesen: Identifikation, Messwerte, Sitzungsverwaltung. Kein Schreiben, Löschen, Steuern, Flashen.</summary>
@@ -25,6 +33,7 @@ public sealed class RequestPolicy
         new HashSet<byte>
         {
             0x00, // Identifikation
+            0x04, // Fehlerspeicher lesen
             0x0B, // Status / Messwerte lesen
         },
         new HashSet<byte>
@@ -37,8 +46,28 @@ public sealed class RequestPolicy
             KwpCodes.ReadDataByLocalIdentifier,
             KwpCodes.ReadDataByCommonIdentifier,
             KwpCodes.ReadDtcByStatus,
+            KwpCodes.ReadStatusOfDtc,
         },
         new HashSet<byte> { KwpCodes.DefaultSession });
+
+    /// <summary>Lesen + Fehlerspeicher löschen (KWP 0x14, DS2 0x05). Nur pro Anfrage nach Bestätigung.</summary>
+    public static RequestPolicy FaultClear { get; } = ReadOnly.Extend(
+        "Fehlerspeicher löschen",
+        ds2: [0x05],
+        kwp: [KwpCodes.ClearDiagnosticInformation]);
+
+    /// <summary>
+    /// Lesen + Codierdaten lesen/schreiben (DS2 0x08/0x09). Das Codier-Layout ist ein Modell des
+    /// Simulators und am echten Fahrzeug nicht bestätigt: deshalb ausschließlich im Simulator erlaubt.
+    /// </summary>
+    public static RequestPolicy SimulatedCoding { get; } = ReadOnly.Extend(
+        "Codieren (nur Simulator)",
+        ds2: [0x08, 0x09],
+        kwp: [],
+        simulatorOnly: true);
+
+    /// <summary>True: Anfragen mit dieser Freigabe werden an einer echten Leitung immer blockiert.</summary>
+    public bool SimulatorOnly { get; }
 
     public string Name { get; }
 
@@ -101,4 +130,23 @@ public sealed class RequestPolicy
             throw new RequestBlockedException($"Anfrage [{Hex.Format(request)}] blockiert: {reason}.");
         }
     }
+
+    /// <summary>Prüft zusätzlich, ob die Freigabe an dieser Leitung gilt (Simulator oder echtes Kabel).</summary>
+    public void EnsureAllowed(EcuProtocol protocol, ReadOnlySpan<byte> request, bool simulatedTransport)
+    {
+        if (SimulatorOnly && !simulatedTransport)
+        {
+            throw new RequestBlockedException(
+                $"Anfrage [{Hex.Format(request)}] blockiert: Modus '{Name}' ist nur im Simulator erlaubt.");
+        }
+
+        EnsureAllowed(protocol, request);
+    }
+
+    private RequestPolicy Extend(string name, byte[] ds2, byte[] kwp, bool simulatorOnly = false) => new(
+        name,
+        new HashSet<byte>(Ds2Commands.Concat(ds2)),
+        new HashSet<byte>(KwpServices.Concat(kwp)),
+        KwpSessions,
+        simulatorOnly);
 }

@@ -17,9 +17,11 @@ public sealed class MainWindowTests
 
         Assert.Same(vm.Connection, vm.SelectedPage);
         Assert.Equal("NICHT VERBUNDEN", vm.ModeText);
-        Assert.Equal("NUR LESEN", vm.PolicyText);
-        Assert.Equal(6, vm.Pages.Count);
-        Assert.Equal(["Phase 2", "Phase 3", "Phase 4"], vm.Pages.Where(p => p.HasPhaseTag).Select(p => p.PhaseTag));
+        Assert.Equal("NUR LESEN · FREIGABE JE AKTION", vm.PolicyText);
+        Assert.Equal(
+            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Codierung & Fahrzeug", "Prüfstand", "Telegramme", "ECU-Flasher"],
+            vm.Pages.Select(p => p.Title));
+        Assert.Equal(["Phase 4"], vm.Pages.Where(p => p.HasPhaseTag).Select(p => p.PhaseTag));
         Ui.FindView<ConnectionView>(window);
         Assert.False(vm.LiveData.StartCommand.CanExecute(null));
         Ui.Screenshot(window, "01_start.png");
@@ -161,7 +163,7 @@ public sealed class MainWindowTests
 
         vm.LiveData.SelectAllCommand.Execute(null);
         await Ui.WaitAsync(TimeSpan.FromMilliseconds(100));
-        Assert.Equal(7, view.ChartCount);
+        Assert.Equal(11, view.ChartCount); // 7 Fahrzeug + 4 Simulator (Abgas, Moment, Leistung, Rauch)
 
         // Ohne Verbindung startet keine Messung.
         await vm.LiveData.StartCommand.ExecuteAsync(null);

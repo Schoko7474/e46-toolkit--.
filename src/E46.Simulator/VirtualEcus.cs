@@ -1,3 +1,5 @@
+using E46.Core.Coding;
+using E46.Core.Faults;
 using E46.Core.Profiles;
 using E46.Core.Transport;
 using E46.Protocols.Ds2;
@@ -5,10 +7,12 @@ using E46.Protocols.Kwp;
 
 namespace E46.Simulator;
 
-/// <summary>Liefert die Nutzdaten eines Messwertblocks aus dem Motormodell.</summary>
-public sealed class SimSignalSource(VehicleProfile profile, EngineModel engine)
+/// <summary>Liefert die Nutzdaten eines Messwertblocks aus dem Motor- und Karosseriemodell.</summary>
+public sealed class SimSignalSource(VehicleProfile profile, EngineModel engine, BodyModel body)
 {
     public EngineModel Engine { get; } = engine;
+
+    public BodyModel Body { get; } = body;
 
     public byte[] BuildBlock(EcuDefinition ecu, DataBlockDefinition block)
     {
@@ -103,6 +107,46 @@ public sealed class SimDs2Ecu(
         if (FindBlock(request) is { } block)
         {
             return [Ds2Status.Ok, .. Signals.BuildBlock(Definition, block)];
+        }
+
+        var body = Signals.Body;
+        switch (request[0])
+        {
+            case 0x04 when body.HasFaultMemory(Definition.Id):
+            {
+                _ = body.Snapshot(); // Lampen- und Überwachungslogik auf den aktuellen Stand bringen
+                var entries = body.FaultMemory(Definition.Id).Entries;
+                var response = new List<byte> { Ds2Status.Ok, (byte)entries.Count };
+                foreach (var e in entries)
+                {
+                    response.Add((byte)e.Code);
+                    response.Add(DtcCodec.EncodeStatus(e.Present ? DtcState.Present : DtcState.Stored, e.WarningLamp));
+                    response.Add((byte)Math.Clamp(e.Environment.Count, 0, 255));
+                }
+
+                return [.. response];
+            }
+
+            case 0x05 when body.HasFaultMemory(Definition.Id):
+                body.FaultMemory(Definition.Id).Clear();
+                return [Ds2Status.Ok];
+
+            case CodingCatalog.ReadCommand when body.HasCoding(Definition.Id):
+                if (request.Length != 3 || request[1] + request[2] > CodingCatalog.ImageLength || request[2] == 0)
+                {
+                    return [Ds2Status.ParameterError];
+                }
+
+                return [Ds2Status.Ok, .. body.ReadCoding(Definition.Id, request[1], request[2])];
+
+            case CodingCatalog.WriteCommand when body.HasCoding(Definition.Id):
+                if (request.Length < 3 || request[1] + request.Length - 2 > CodingCatalog.ImageLength)
+                {
+                    return [Ds2Status.ParameterError];
+                }
+
+                body.WriteCoding(Definition.Id, request[1], request[2..]);
+                return [Ds2Status.Ok];
         }
 
         return [Ds2Status.UnknownCommand];
@@ -208,6 +252,11 @@ public sealed class SimKwpEcu(
                 return Positive(request, Definition.Ident.EchoLength, IdentBytes);
             }
 
+            if (sid is KwpCodes.ReadDtcByStatus or KwpCodes.ClearDiagnosticInformation or KwpCodes.ReadStatusOfDtc)
+            {
+                return HandleFaults(request);
+            }
+
             if (FindBlock(request) is { } block)
             {
                 return Positive(request, block.EchoLength, Signals.BuildBlock(Definition, block));
@@ -219,6 +268,63 @@ public sealed class SimKwpEcu(
                 : Negative(sid, KwpCodes.NrcServiceNotSupported);
         }
     }
+
+    private byte[] HandleFaults(ReadOnlySpan<byte> request)
+    {
+        var sid = request[0];
+        var memory = Signals.Engine.Dtc;
+        _ = Signals.Engine.Snapshot(); // Eigendiagnose bis jetzt nachrechnen
+        switch (sid)
+        {
+            case KwpCodes.ReadDtcByStatus:
+            {
+                if (request.Length != 4)
+                {
+                    return Negative(sid, KwpCodes.NrcSubFunctionNotSupported);
+                }
+
+                var entries = memory.Entries;
+                var response = new List<byte> { (byte)(sid + KwpCodes.PositiveResponseOffset), (byte)entries.Count };
+                foreach (var e in entries)
+                {
+                    response.Add((byte)(e.Code >> 8));
+                    response.Add((byte)e.Code);
+                    response.Add(Status(e));
+                }
+
+                return [.. response];
+            }
+
+            case KwpCodes.ClearDiagnosticInformation:
+                if (request.Length != 3)
+                {
+                    return Negative(sid, KwpCodes.NrcSubFunctionNotSupported);
+                }
+
+                memory.Clear();
+                return [(byte)(sid + KwpCodes.PositiveResponseOffset), request[1], request[2]];
+
+            default:
+            {
+                if (request.Length != 3)
+                {
+                    return Negative(sid, KwpCodes.NrcSubFunctionNotSupported);
+                }
+
+                var code = (ushort)((request[1] << 8) | request[2]);
+                var entry = memory.Entries.FirstOrDefault(e => e.Code == code);
+                if (entry is null)
+                {
+                    return Negative(sid, KwpCodes.NrcRequestOutOfRange);
+                }
+
+                return [(byte)(sid + KwpCodes.PositiveResponseOffset), 0x01, request[1], request[2], Status(entry), .. entry.Environment.Encode()];
+            }
+        }
+    }
+
+    private static byte Status(SimDtcEntry e) =>
+        DtcCodec.EncodeStatus(e.Present ? DtcState.Present : DtcState.Stored, e.WarningLamp);
 
     private static byte[] Positive(ReadOnlySpan<byte> request, int echoLength, byte[] payload)
     {
