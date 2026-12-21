@@ -1,4 +1,8 @@
-# E46 Toolkit – Architektur
+# Fluxbolt – Architektur
+
+App-Name: **Fluxbolt** (markenneutral; Logo: Blitz in einem Rundinstrument, Dunkelblau/Cyan/Weiß).
+Die Lösung heißt intern weiter `E46Toolkit.slnx`, die Projekte `E46.*` – das Fahrzeug ist ein
+Profil, kein Produktname.
 
 Stand: Phase 1 am Fahrzeug (lesen). Phasen 2–4 (Fehlerspeicher, Codierung, Prüfstand) laufen
 als digitaler Zwilling im Simulator. Fahrzeug: BMW E46 320cd,
@@ -6,7 +10,7 @@ M47D20TÜ (M47TU, 150 PS), Motorsteuergerät DDE 5.0 (vermutlich Bosch EDC16C1, 
 die Bosch-Nummer 0281… folgt).
 
 > **Rahmen.** Private Nutzung an eigenen Motorsport-/Testfahrzeugen ohne Straßenzulassung,
-> nur auf abgesperrtem Gelände, Prüfstand oder Rennstrecke. Das Toolkit enthält keine
+> nur auf abgesperrtem Gelände, Prüfstand oder Rennstrecke. Fluxbolt enthält keine
 > Wegfahrsperren-Funktionen (EWS) und keine Funktionen, die gezielt Abgas- oder
 > Sicherheitssysteme abschalten. Die Datei-Pipeline für Phase 4 prüft die **technische
 > Integrität** einer .bin-Datei (Kennung, Bereiche, Prüfsummen), nicht deren Kennfeldinhalt.
@@ -83,7 +87,7 @@ Grundsätze:
 | `src/E46.Diagnostics` | Steuergeräte-Suche, Live-Daten-Schleife (blockweise), Fehlerspeicher lesen/löschen, Codieren mit Backup und Rücklese-Vergleich, CSV-Aufzeichnung, Probe-Werkzeug für das echte Fahrzeug |
 | `src/E46.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Schadensmodell, Freigabeliste |
 | `src/E46.Cli` | Kommandozeile `e46` |
-| `src/E46.App` | Desktop-App `E46Toolkit.exe` |
+| `src/E46.App` | Desktop-App `Fluxbolt.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
 | `tests/E46.Tests` | 125 Tests: Rahmen (Golden-Telegramme), Profil, Echo/Policy, Simulator-Integration, Motormodell, Fehlerspeicher, Codierung, Bin-Prüfung, Prüfstand |
 | `tests/E46.App.Tests` | 12 UI-Tests (ohne Bildschirm), erzeugen Screenshots |
 
@@ -177,7 +181,7 @@ bleibt dabei „nur lesen“.
 ### Codierung (Phase 3)
 
 `CodingService.WriteAsync`: 1. aktuellen Stand lesen, 2. Backup als JSON mit SHA-256 ablegen
-(`Dokumente\E46Toolkit\Codierung-Backups`), 3. schreiben, 4. zurücklesen und Byte für Byte
+(`Dokumente\Fluxbolt\Codierung-Backups`), 3. schreiben, 4. zurücklesen und Byte für Byte
 vergleichen. Weicht etwas ab, wird das Backup sofort zurückgeschrieben. Backups werden beim
 Laden über den SHA-256 geprüft. Am echten Fahrzeug braucht es später den Codier-Index je
 Steuergerät und bestätigte Bitpositionen. Bis dahin bleibt Codieren auf den Simulator
@@ -186,7 +190,7 @@ beschränkt.
 ### Datenstände und Flashen (Phase 4)
 
 Heute gibt es den **Prüfstand im Simulator** (Abschnitt 8). Er führt eine Freigabeliste
-(`Dokumente\E46Toolkit\Pruefstand\freigaben.json`): Jede gemessene Datei wird mit ihrem
+(`Dokumente\Fluxbolt\Pruefstand\freigaben.json`): Jede gemessene Datei wird mit ihrem
 SHA-256 als „gesperrt“ oder „Prüfstand bestanden“ eingetragen. Eine Sperre ist **endgültig**.
 Erst eine geänderte Datei (neuer Hash) bekommt eine neue Chance. „Bestanden“ ist **keine**
 Flash-Freigabe, sondern eine Voraussetzung dafür.
@@ -292,9 +296,10 @@ Klemme 15, Zentralverriegelung (GM5), Licht und Blinker (LSZ) und Kombi lesen ih
   (benannte Bereiche).
 - **Echte EDC16-Abbilder** (512 KiB / 1 MiB / 2 MiB) werden erkannt und abgelehnt: Deren
   Layout und Checksummen-Verfahren sind nicht umgesetzt.
-- **Volllastmessung (`DynoRunner`):** Stufen 1250–4500 1/min im 4. Gang. Die Bremse hält jede
-  Stufe 3 s, gemessen wird der Mittelwert der letzten 0,5 s. Läuft unabhängig von der Uhr in
-  Sekundenbruchteilen.
+- **Volllastmessung (`DynoRunner`):** Stufen 1500–5000 1/min (250er-Schritte, höchstens bis zur
+  Abregeldrehzahl des Datenstands) im 4. Gang. Die Bremse hält jede Stufe 3 s, gemessen wird der
+  Mittelwert der letzten 0,5 s. Läuft unabhängig von der Uhr in Sekundenbruchteilen; die App
+  zeigt die Stufen danach nacheinander (Kurve wächst, Auto dreht in 3D auf der Rolle).
 - **Schadensmodell (`DamageMonitor`):** Eine Grenze zählt, wenn sie länger als 0,3 s
   überschritten ist.
 
@@ -303,15 +308,24 @@ Klemme 15, Zentralverriegelung (GM5), Licht und Blinker (LSZ) und Kombi lesen ih
 | Ladedruck relativ > 1,75 bar | Turbolader | Schaden |
 | Raildruck > 1700 bar | Injektoren / Hochdruckpumpe | Schaden |
 | Abgastemperatur > 850 °C | Kolben | Schaden |
-| Drehmoment > 400 Nm | Kupplung / ZMS | Warnung |
+| Drehmoment > 420 Nm | Kupplung / ZMS | Warnung |
 | Rauchtrübung > 2,5 1/m | Rauchbegrenzer | Warnung |
 
   Ein Schaden – in der Messung oder im Live-Betrieb mit dem Fahrpedal – sperrt die Datei
   in der Freigabeliste (Abschnitt 6).
 
-Ergebnisse mit den Beispiel-Datenständen: Serie 150 PS / 331 Nm, Stage 1 (moderat) 174 PS /
-380 Nm ohne Schaden, „Zu aggressiv“ 201 PS / 437 Nm mit Schaden an Lader, Einspritzanlage und
-Kolben.
+**Die vier Test-Maps (`TestMaps`, auch als .bin in `Dokumente\Fluxbolt\Maps`):**
+
+| Test-Map | Ergebnis im Modell | Urteil |
+|---|---|---|
+| Original-Serie | 150 PS / 331 Nm | bestanden (Referenz) |
+| Claude Stage 1 | ca. 186 PS / 398 Nm, Abgas deutlich < 850 °C | bestanden, motorsicher |
+| Tuner-Map Aggressiv / Stage 2 | ca. 208 PS / 432 Nm, Lader/Rail/Abgas knapp unter der Grenze | bestanden mit Warnung (Drehmoment > 420 Nm) |
+| Überzüchtetes Test-File | über 240 PS / 515 Nm, 2,1 bar, 1850 bar, λ 1,0 | Schaden an Lader, Einspritzanlage, Kolben → gesperrt |
+
+Die Abgastemperatur im Modell wurde dafür nachkalibriert (Abhängigkeit von λ und Spritmenge),
+damit eine sauber abgestimmte Stage 2 an der Grenze bleibt und erst das überzogene File
+Schäden auslöst. Alle Werte sind Modellwerte, keine Messungen.
 
 ## 9. Desktop-App
 
@@ -329,21 +343,66 @@ Kolben.
   Umweltbedingungen, Bedeutung, typische Ursachen (häufig/möglich/selten), Prüfschritte mit
   Sollzustand und Live-Werten, Hinweise vor dem Löschen. Löschen mit Bestätigung, Bericht
   (`Berichte\`). Im Simulator Defekte ein-/ausbauen und Volllastzüge fahren.
-- **Codierung & Fahrzeug:** Frontansicht (Scheinwerfer, Standlichtringe, Blinker, ZV) und
-  Kombi (Tacho, Drehzahl, Display, Kontrollleuchten mit Beschriftung). 20 Bilder/s aus dem
-  `BodyModel`. Szenario-Knöpfe, Lichtschalter, Ereignisprotokoll. Codierparameter je
-  Steuergerät mit Ist-Stand, „geändert“-Markierung und Testanleitung.
-- **Prüfstand:** Datenstand per Regler (Menge, Ladedruck, Rail, λmin, Überladeschutz) oder
-  als Datei laden/speichern. Prüfergebnis, Checksummen-Korrektur, Hex-Vergleich mit Serie.
-  Sechs Diagramme über der Drehzahl (Datenstand blau, Serie grau, Grenzen gestrichelt,
-  Überschreitungen als Punkt, gemeinsames Fadenkreuz). Alarm mit Bauteil und Begründung,
-  Status der Freigabeliste, Live-Betrieb mit Fahrpedal und Bremsdrehzahl.
+- **Codierung & Fahrzeug:** interaktive **3D-Ansicht** (`CarViewport`) des virtuellen Coupés:
+  linke Maustaste drehen, rechte/mittlere oder Shift verschieben, Mausrad zoomen, Doppelklick
+  zurück; Szene „Studio“ oder „Straße“ (Dämmerung, Straße läuft unter dem Auto durch, Räder
+  drehen mit der Geschwindigkeit). Standlichtringe, Abblendlicht (mit Lichtkegel auf der
+  Straße), Blinker, Rück- und Bremslicht leuchten nach dem `BodyModel`. Import eigener Modelle
+  (.glb/.gltf/.obj, siehe unten). **Fehler-Knöpfe** schreiben einen Fehler sofort ins
+  Steuergerät (LMM P0101, Ladedruck P0299, Glühkerze P0672, AGR P0402, Raildruck P0087,
+  Abblendlicht LSZ 21, zufälliger M47-Fehler); „Zum Fehlerspeicher“ springt zum Auslesen.
+  **Kombi** im E46-Diesel-Stil (`ClusterPreview`): orange Beleuchtung, links klein Tank,
+  Tacho 0–240 km/h mit Kilometerzähler, Drehzahlmesser 0–6000 mit variablem Vorwarnfeld
+  (kalt ab 3000, warm ab 4500) und Rot ab 4750, unten im Drehzahlmesser die Verbrauchsanzeige
+  0–30 l/100 km (im Stand am Anschlag), rechts klein Kühlmittel, Blinkerpfeile,
+  Kontrollleuchten mit Text, Außentemperatur. Fahren & Bedienen: Zündung, Motor an/aus
+  (jederzeit; das Auto rollt dann aus), Anfahren 30 km/h, schneller 80 km/h, Anhalten, ZV,
+  Blinker, Lichtschalter. Das Auto steht, bis es losfahren soll. Die Seite startet den
+  Simulator selbst, alle Knöpfe sind sofort bedienbar. Codierparameter je Steuergerät mit
+  Ist-Stand, „geändert“-Markierung und Testanleitung.
+- **Prüfstand:** vier Test-Maps als Kacheln mit Urteil (motorsicher / an der Grenze /
+  Motorschaden), eigene .bin laden/speichern oder Regler (Menge, Menge oben, Ladedruck, Rail,
+  λmin, Überladeschutz). Prüfergebnis, Checksummen-Korrektur, Hex-Vergleich mit Serie.
+  **Großes Leistungsdiagramm:** PS und Nm über der Drehzahl in zwei übereinanderliegenden
+  Feldern mit gemeinsamer Drehzahlachse (je Feld eine y-Achse), Datenstand blau, Serie grau
+  gestrichelt (schon vor der ersten Messung sichtbar), Spitzenwerte beschriftet, Warngrenze
+  420 Nm, gemeinsames Fadenkreuz mit Ablesewerten. Die Kurve entsteht während der Messung;
+  daneben läuft das Auto in 3D auf dem Rollenprüfstand (oder auf der Straße). Darunter
+  weitere Messgrößen (Ladedruck, Rail, Abgas, Rauch) mit Grenzen. Alarm mit Bauteil und
+  Begründung, Status der Freigabeliste, Live-Betrieb mit Fahrpedal und Bremsdrehzahl.
 - **Telegramme:** jeder gesendete/empfangene Rahmen mit Zeitstempel, Filter, Pause,
   Export.
 - **Kopfzeile:** Modus-Anzeige (SIMULATION orange / LIVE-FAHRZEUG rot / nicht verbunden) und
   „NUR LESEN · FREIGABE JE AKTION“.
-- **Ablage** unter `Dokumente\E46Toolkit\`: `Aufzeichnungen`, `Mitschnitte`, `Berichte`,
-  `Codierung-Backups`, `Pruefstand`, `Einstellungen`.
+- **Ablage** getrennt vom Programm unter `Dokumente\Fluxbolt\` (`AppFolders`):
+  `Aufzeichnungen`, `Mitschnitte`, `Berichte`, `Codierung-Backups`, `Pruefstand`,
+  `Einstellungen` (`tacho.json`, `3d-modell.json`), `Maps`, `3D-Modelle`, `Logs`
+  (`fluxbolt.log`). Der frühere Ordner `Dokumente\E46Toolkit` wird beim ersten Start
+  übernommen (umbenannt, oder fehlende Dateien kopiert – nichts wird überschrieben).
+  `UPDATE.bat` und `START.bat` ersetzen nur Programmdateien.
+
+### 3D-Ansicht
+
+Eigener Software-Renderer (`Rendering/`), damit die App ohne GPU-Abhängigkeit überall gleich
+aussieht: Z-Puffer, Gouraud-Beleuchtung mit eigenem Licht-Set je Szene, Umgebungsspiegelung mit
+Fresnel auf Lack und Glas, Leuchten als additive Glühpunkte mit Tiefentest, Lichtkegel und
+Schatten auf dem Boden, Nebel auf der Straße. Gerendert wird im Hintergrund (rund 20–45 ms
+für 1200×560), nach 0,3 s Ruhe in doppelter Auflösung.
+
+- **Eingebautes Modell** (`E46CoupeModel`): prozedurales Coupé in E46-Proportionen
+  (4,49 m × 1,76 m, Radstand 2,73 m, rund 32 000 Dreiecke): Karosserie mit Radläufen,
+  Glashaus, Doppelscheinwerfer mit Standlichtringen, Niere als Gestaltungsmerkmal (kein
+  Hersteller-Emblem), L-förmige Heckleuchten, Spiegel, Türfugen, 5-Doppelspeichen-Felgen
+  mit Bremsscheibe und Sattel. Koordinaten: Meter, Y oben, +Z vorn, +X linke Seite.
+- **Import** (`ModelImporter`, `CarModelLibrary`): .glb/.gltf (Knoten-Transformationen,
+  Materialfarben, Texturen, eingebettete und externe Puffer; Draco/Meshopt werden mit Hinweis
+  abgelehnt) und .obj (Gruppen, .mtl-Farben und -Texturen, negative Indizes). Das Modell wird
+  automatisch aufgestellt (Z-oben erkannt), auf 4,49 m skaliert, auf den Boden gestellt und
+  nach vorn gedreht (Scheinwerfer vorn). Leuchten und Räder werden an den Teilenamen erkannt
+  (headlight/scheinwerfer, tail/rücklicht, brake, indicator/blinker, wheel/rad/felge …) und
+  leuchten bzw. drehen dann wie beim eingebauten Modell. Höchstens 600 000 Dreiecke und
+  200 MB. Die Datei wird nach `3D-Modelle` kopiert, die Wahl in `Einstellungen\3d-modell.json`
+  gespeichert.
 
 Technisch: MVVM. Alle Seiten holen Live-Werte über einen gemeinsamen `LiveDataHub`. Er fragt
 die Vereinigung aller angemeldeten Messwerte in **einer** Schleife ab, damit sich die Seiten
@@ -359,7 +418,7 @@ e46 scan  [--port COM3]                     Steuergeräte suchen
 e46 live  [--port COM3] --values rpm,boost_act --csv lauf.csv --duration 30
 e46 probe --port COM3 --ecu DDE --detect --lids 00-FF --ident 80-9F --out probe.json
 e46 fehler [--port COM3] [--defekt VntVacuumLeak]   Fehlerspeicher mit Reparaturhilfe
-e46 pruefstand --preset serie|stage1|aggressiv [--export datei.bin]
+e46 pruefstand --preset serie|stage1|stage2|motorschaden [--export datei.bin]
 e46 pruefstand --bin datei.bin              Datei prüfen und messen (Exit-Code 2 bei Schaden)
 ```
 
@@ -406,6 +465,15 @@ UI-Screenshots erzeugen: Umgebungsvariable `E46_SCREENSHOT_DIR` auf einen Ordner
 `dotnet test tests/E46.App.Tests` ausführen.
 
 Windows-Build: `.github/workflows/windows-build.yml` baut und testet jeden Push auf Windows.
-Danach erzeugt der Build über `START.bat /nurbauen` die eigenständige EXE und lädt sie als
-Artefakt und als Release „aktuell“ (ZIP) hoch. Weil der Repository-Name auf einen Punkt endet
+Danach erzeugt der Build über `START.bat /nurbauen` die eigenständige `Fluxbolt.exe` (mit
+eingebettetem Symbol `app.ico`), prüft Produktname und Symbol und lädt sie als Artefakt und
+als Release „aktuell“ (`Fluxbolt-win-x64.zip` mit `UPDATE.bat` und `LIESMICH.txt`) hoch.
+Anschließend testet der Workflow `UPDATE.bat` in einem ZIP-Ordner mit alter EXE: Die EXE muss
+ersetzt werden, eine Datei in `Dokumente\Fluxbolt` muss erhalten bleiben.
+
+Update auf dem PC: `UPDATE.bat` (Git-Ordner: `git fetch`, eigene Änderungen per `git stash`
+sichern, `git pull --ff-only`, App schließen, `START.bat /neu`; ZIP-Ordner: Release „aktuell“
+laden – bei privatem Repository über `gh` oder `FLUXBOLT_GITHUB_TOKEN` –, App schließen, nur
+`Fluxbolt.exe` tauschen). Die Datei läuft aus einer Kopie in `%TEMP%`, damit `git pull` sie
+selbst ersetzen darf. Weil der Repository-Name auf einen Punkt endet
 (den Windows im Ordnernamen entfernt), holt der Workflow den Code selbst nach `C:\e46`.

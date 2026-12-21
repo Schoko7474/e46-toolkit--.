@@ -24,7 +24,7 @@ internal static class Program
           e46 live   [Verbindung] [Live-Optionen] Live-Daten anzeigen/aufzeichnen
           e46 probe  [Verbindung] [Probe-Optionen] Lesende Anfragen am Fahrzeug durchprobieren
           e46 fehler [Verbindung] [--defekt Name]  Fehlerspeicher aller Steuergeräte lesen (mit Reparaturhilfe)
-          e46 pruefstand [--preset serie|stage1|aggressiv] [--bin datei.bin] [--export datei.bin]
+          e46 pruefstand [--preset serie|stage1|stage2|motorschaden] [--bin datei.bin] [--export datei.bin]
                                                   Virtueller Leistungsprüfstand mit Schadensmodell
 
         Verbindung (ohne --port wird IMMER der Simulator benutzt):
@@ -364,12 +364,13 @@ internal static class Program
         }
         else
         {
-            tune = (options.Get("preset") ?? "serie").ToLowerInvariant() switch
+            var preset = options.Get("preset") ?? "serie";
+            tune = (E46.Tuning.TestMaps.Find(preset) ?? (preset.ToLowerInvariant() switch
             {
-                "stage1" => E46.Tuning.TunePresets.Stage1,
-                "aggressiv" or "aggressive" => E46.Tuning.TunePresets.TooAggressive,
-                _ => E46.Tuning.TunePresets.Stock,
-            };
+                "aggressiv" or "aggressive" => E46.Tuning.TestMaps.Stage2,
+                "schaden" or "ueberzuechtet" => E46.Tuning.TestMaps.Overbred,
+                _ => E46.Tuning.TestMaps.Stock,
+            })).Tune;
             name = tune.Name;
         }
 

@@ -73,6 +73,24 @@ public sealed record BodySnapshot
     public string? ClusterText { get; init; }
 
     public double OdometerKm { get; init; }
+
+    /// <summary>Momentanverbrauch in l/h (für die Verbrauchsanzeige im Kombi).</summary>
+    public double FuelRateLph { get; init; }
+
+    /// <summary>Radwinkel in rad (drehende Räder in der 3D-Ansicht).</summary>
+    public double WheelAngle { get; init; }
+
+    /// <summary>Fahrzeug steht auf dem Rollenprüfstand.</summary>
+    public bool OnDyno { get; init; }
+
+    /// <summary>Fahrpedal 0–100 %.</summary>
+    public double Pedal { get; init; }
+
+    /// <summary>Bremslicht (Fahrer bremst oder Fahrzeug verzögert spürbar).</summary>
+    public bool BrakeLights { get; init; }
+
+    /// <summary>Momentanverbrauch in l/100 km; null im Stand.</summary>
+    public double? FuelPer100Km => SpeedKmh > 3 ? FuelRateLph / SpeedKmh * 100 : null;
 }
 
 /// <summary>
@@ -99,6 +117,8 @@ public sealed class BodyModel
     private bool _autoLocked;
     private long _ignitionOnAt;
     private LightSwitchPosition _lightSwitch = LightSwitchPosition.Off;
+    private double _lastSpeed;
+    private long _lastSpeedAt;
 
     public BodyModel(EngineModel engine, TimeProvider? time = null)
     {
@@ -131,6 +151,17 @@ public sealed class BodyModel
         _dtc.TryGetValue(ecuId, out var memory) ? memory : throw new KeyNotFoundException($"Kein Fehlerspeicher für {ecuId}.");
 
     public bool HasFaultMemory(string ecuId) => _dtc.ContainsKey(ecuId);
+
+    public bool Ignition
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _ignition;
+            }
+        }
+    }
 
     public bool HasCoding(string ecuId) => _coding.ContainsKey(ecuId);
 
@@ -196,14 +227,10 @@ public sealed class BodyModel
         Raise("KL15", "Zündung ein (Klemme 15).");
     }
 
+    /// <summary>Zündung aus. Geht jederzeit – während der Fahrt geht der Motor aus und das Fahrzeug rollt aus.</summary>
     public bool IgnitionOff()
     {
-        if (CurrentSpeed() > 3)
-        {
-            Raise("KL15", "Zündung aus abgelehnt: Fahrzeug rollt noch.");
-            return false;
-        }
-
+        var rolling = CurrentSpeed() > 3;
         bool unlock;
         lock (_gate)
         {
@@ -214,16 +241,20 @@ public sealed class BodyModel
 
             _ignition = false;
             _engine.Scenario = EngineScenario.IgnitionOn;
-            unlock = _locked && _autoLocked && IsCodedLocked(CodingCatalog.Ids.AutoUnlockKey);
+            _engine.ManualPedal = 0;
+            unlock = !rolling && _locked && _autoLocked && IsCodedLocked(CodingCatalog.Ids.AutoUnlockKey);
             if (unlock)
             {
                 _locked = false;
             }
 
-            _autoLocked = false;
+            if (!rolling)
+            {
+                _autoLocked = false;
+            }
         }
 
-        Raise("KL15", "Zündung aus, Motor aus.");
+        Raise("KL15", rolling ? "Zündung aus während der Fahrt – Motor aus, Fahrzeug rollt aus." : "Zündung aus, Motor aus.");
         if (unlock)
         {
             Raise("GM5", "Automatisch entriegelt (Zündung aus nach Verriegeln beim Anfahren).");
@@ -245,16 +276,23 @@ public sealed class BodyModel
         Raise("DDE", "Motor gestartet (Leerlauf).");
     }
 
+    /// <summary>Motor sofort abstellen – auch während der Fahrt (das Fahrzeug rollt dann bis zum Stillstand aus).</summary>
     public void StopEngine()
     {
-        if (CurrentSpeed() > 3)
+        var rolling = CurrentSpeed() > 3;
+        var wasRunning = _engine.IsRunning;
+        _engine.ManualPedal = 0;
+        _engine.TargetSpeedKmh = 0;
+        _engine.Scenario = EngineScenario.IgnitionOn;
+        if (!wasRunning)
         {
-            Raise("DDE", "Motor aus abgelehnt: Fahrzeug fährt.");
+            Raise("DDE", "Motor ist bereits aus.");
             return;
         }
 
-        _engine.Scenario = EngineScenario.IgnitionOn;
-        Raise("DDE", "Motor abgestellt (Zündung bleibt an).");
+        Raise("DDE", rolling
+            ? "Motor abgestellt während der Fahrt – Fahrzeug rollt aus (Zündung bleibt an)."
+            : "Motor abgestellt (Zündung bleibt an).");
     }
 
     /// <summary>Losfahren mit Zielgeschwindigkeit (automatisch schalten).</summary>
@@ -266,32 +304,45 @@ public sealed class BodyModel
         Raise("Fahrer", $"Losfahren auf {targetKmh:0} km/h.");
     }
 
-    /// <summary>Anhalten (bremsen bis zum Stillstand, Motor läuft weiter).</summary>
+    /// <summary>Anhalten (bremsen bis zum Stillstand, Motor läuft weiter). Wirkt aus jeder Betriebsart.</summary>
     public void Halt()
     {
-        if (_engine.Scenario != EngineScenario.Drive)
+        var speed = CurrentSpeed();
+        _engine.ManualPedal = 0;
+        if (!_engine.IsRunning)
         {
+            Raise("Fahrer", speed > 1 ? "Anhalten – Motor ist aus, Fahrzeug rollt aus." : "Fahrzeug steht.");
             return;
         }
 
         _engine.TargetSpeedKmh = 0;
-        Raise("Fahrer", "Anhalten.");
+        if (_engine.Scenario != EngineScenario.Drive)
+        {
+            // Aus Handbetrieb/Prüfstand: Fahrer nimmt Gas weg und bremst auf der Straße bis zum Stand.
+            _engine.Scenario = speed > 1 && _engine.Load == LoadMode.Road ? EngineScenario.Drive : EngineScenario.Idle;
+        }
+
+        Raise("Fahrer", speed > 1 ? "Anhalten." : "Fahrzeug steht (Leerlauf).");
     }
 
-    /// <summary>Abschließen mit der Fernbedienung (schaltet vorher die Zündung aus).</summary>
+    /// <summary>
+    /// Abschließen. Im Stand per Fernbedienung (schaltet vorher die Zündung aus, Blinkerquittierung je
+    /// nach Codierung), während der Fahrt über den ZV-Taster in der Mittelkonsole (Zündung bleibt an).
+    /// </summary>
     public bool Lock()
     {
         if (CurrentSpeed() > 3)
         {
-            Raise("GM5", "Abschließen per Fernbedienung nur im Stand.");
-            return false;
+            lock (_gate)
+            {
+                _locked = true;
+            }
+
+            Raise("GM5", "Verriegelt über ZV-Taster (Fahrzeug fährt, Zündung bleibt an).");
+            return true;
         }
 
-        if (!IgnitionOff())
-        {
-            return false;
-        }
-
+        IgnitionOff();
         bool flash;
         lock (_gate)
         {
@@ -306,6 +357,23 @@ public sealed class BodyModel
 
         Raise("GM5", flash ? "Verriegelt – Blinkerquittierung 1×." : "Verriegelt (keine Blinkerquittierung codiert).");
         return true;
+    }
+
+    /// <summary>
+    /// Testknopf: Defekt einbauen und den Fehler sofort ins Steuergerät schreiben (DDE oder LSZ).
+    /// </summary>
+    public SimFaultInfo TriggerFault(SimFault fault)
+    {
+        var info = _engine.InjectFault(fault);
+        if (info.EcuId == "LSZ")
+        {
+            var engine = _engine.Snapshot();
+            var odometer = _engine.OdometerKm;
+            _dtc["LSZ"].Report(SimFaultCatalog.RawCode(info), true, () => Environment(engine, odometer));
+        }
+
+        Raise(info.EcuId, $"Fehler ausgelöst: {info.Code} {info.Title} – im Fehlerspeicher auslesen.");
+        return info;
     }
 
     public void Unlock()
@@ -328,16 +396,22 @@ public sealed class BodyModel
     /// <summary>Blinkerhebel kurz antippen.</summary>
     public void TapIndicator(IndicatorSide side)
     {
+        bool ignition;
         bool comfort;
         lock (_gate)
         {
-            if (!_ignition)
+            ignition = _ignition;
+            comfort = ignition && IsCodedLocked(CodingCatalog.Ids.ComfortIndicator);
+            if (ignition)
             {
-                return;
+                StartFlash(comfort ? 3 : 1, side);
             }
+        }
 
-            comfort = IsCodedLocked(CodingCatalog.Ids.ComfortIndicator);
-            StartFlash(comfort ? 3 : 1, side);
+        if (!ignition)
+        {
+            Raise("LSZ", "Blinker brauchen Zündung (Klemme 15) – erst „Zündung ein“.");
+            return;
         }
 
         Raise("LSZ", comfort ? $"Komfortblinker {Describe(side)}: 3×." : $"Blinker {Describe(side)} angetippt: 1×.");
@@ -365,11 +439,16 @@ public sealed class BodyModel
         var speed = engine[EngineModel.Speed];
         var lowBeamFault = _engine.IsFaultActive(SimFault.LowBeamLeft);
         var odometer = _engine.OdometerKm;
+        var wheelAngle = _engine.WheelAngle;
+        var onDyno = _engine.Scenario == EngineScenario.DynoPull || (_engine.Load == LoadMode.Dyno && _engine.Scenario == EngineScenario.Manual);
         var autoLockedNow = false;
         BodySnapshot snapshot;
         lock (_gate)
         {
             var now = _time.GetTimestamp();
+            var interval = _time.GetElapsedTime(_lastSpeedAt, now).TotalSeconds;
+            var decel = interval is > 0.01 and < 2 ? (_lastSpeed - speed) / 3.6 / interval : 0;
+            var braking = (decel > 0.8 && speed > 1) || (speed is > 0.5 and < 3 && _lastSpeed > speed);
 
             // GM5: Verriegeln beim Anfahren – einmal je Fahrt.
             if (_ignition && !_locked && !_autoLocked && speed > AutoLockSpeedKmh && IsCodedLocked(CodingCatalog.Ids.AutoLock))
@@ -426,7 +505,14 @@ public sealed class BodyModel
                 ChargeWarning = _ignition && (!running || engine[EngineModel.BatteryVoltage] < 12.6),
                 ClusterText = _ignition && IsCodedLocked(CodingCatalog.Ids.DigitalSpeed) ? $"{speed:0} km/h" : null,
                 OdometerKm = odometer,
+                FuelRateLph = running ? engine[EngineModel.InjectionQuantity] * 2 * engine[EngineModel.Rpm] * 60 / 1e6 / 0.835 : 0,
+                WheelAngle = wheelAngle,
+                OnDyno = onDyno,
+                Pedal = engine[EngineModel.Pedal],
+                BrakeLights = _ignition && braking,
             };
+            _lastSpeed = speed;
+            _lastSpeedAt = now;
         }
 
         if (autoLockedNow)

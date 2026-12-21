@@ -88,6 +88,10 @@ public sealed class EngineModel
 
     public const double FinalDrive = 2.35;
     public const double WheelRadius = 0.316;
+
+    /// <summary>Fahrgeschwindigkeit in km/h bei Drehzahl und Gang (ohne Schlupf).</summary>
+    public static double SpeedKmhAt(double rpm, int gear) =>
+        rpm * 2 * Math.PI / 60 * WheelRadius / (GearRatios[Math.Clamp(gear, 1, GearRatios.Count) - 1] * FinalDrive) * 3.6;
     public const double VehicleMass = 1500;
     private const double DrivelineEfficiency = 0.92;
     private const double EngineInertia = 0.22;
@@ -96,6 +100,12 @@ public sealed class EngineModel
     private const double VolumetricEfficiency = 0.85;
     private const double FuelEnergyPerMg = 42.8;
     private const double DynoGear = 4;
+
+    /// <summary>Verzögerung beim Ausrollen ohne Antrieb (Fahrer bremst sanft), m/s².</summary>
+    private const double CoastBrake = 1.2;
+
+    /// <summary>Auslaufen der Prüfstandsrollen ohne Antrieb, m/s².</summary>
+    private const double RollerCoastDown = 2.5;
 
     private const double StepSeconds = 0.01;
     private const double MaxCatchUpSeconds = 10;
@@ -113,6 +123,7 @@ public sealed class EngineModel
     private readonly double _ambient;
     private readonly double _patm;
     private readonly HashSet<SimFault> _faults = [];
+    private readonly HashSet<SimFault> _latched = [];
     private readonly Dictionary<ushort, double> _monitorTimers = [];
     private long _lastTimestamp;
     private EngineScenario _scenario;
@@ -147,6 +158,7 @@ public sealed class EngineModel
     private double _fuelTemp;
     private double _egt;
     private double _vehicleSpeed; // m/s
+    private double _wheelAngle; // rad, für die 3D-Ansicht
     private double _odometerKm = 187_452;
     private double _fuelLevel = 42;
     private bool _clutchSlipping;
@@ -278,8 +290,36 @@ public sealed class EngineModel
         else
         {
             _faults.Remove(fault);
+            _latched.Remove(fault);
         }
     });
+
+    /// <summary>
+    /// Fehler sofort auslösen (Testknöpfe in der Fahrzeugansicht): baut den Defekt ein und schreibt den
+    /// zugehörigen Fehlercode direkt als "vorhanden" in den Fehlerspeicher – unabhängig vom Betriebspunkt.
+    /// Der Code bleibt vorhanden, bis der Defekt repariert ist; Löschen vorher bringt ihn sofort zurück.
+    /// </summary>
+    public SimFaultInfo InjectFault(SimFault fault)
+    {
+        var info = SimFaultCatalog.Get(fault);
+        Write(() =>
+        {
+            _faults.Add(fault);
+            if (info.EcuId != "DDE")
+            {
+                return;
+            }
+
+            _latched.Add(fault);
+            var raw = SimFaultCatalog.RawCode(info);
+            _monitorTimers[raw] = 999;
+            Dtc.Report(raw, WarningLamp(info.Code), CurrentEnvironment);
+        });
+        return info;
+    }
+
+    /// <summary>Radwinkel der Antriebsräder (für drehende Räder in der 3D-Ansicht).</summary>
+    public double WheelAngle => Read(() => _wheelAngle);
 
     /// <summary>Alle Signale zum aktuellen Zeitpunkt (inkl. Messrauschen).</summary>
     public IReadOnlyDictionary<string, double> Snapshot()
@@ -454,6 +494,7 @@ public sealed class EngineModel
 
         // 4. Drehzahl und Fahrzeug
         UpdateDrivetrain(dt, running, load, brake, brakeRpm);
+        UpdateWheels(dt);
 
         // 5. Ladedruck (absolut, hPa)
         var engineLoad = Math.Clamp(_injq / Math.Max(1, _tune.TorqueLimiter.At(_rpm)), 0, 1.3);
@@ -554,7 +595,7 @@ public sealed class EngineModel
         double egtTarget;
         if (running && _injq > 0.3)
         {
-            var exhaustShare = 0.22 + (0.12 * Math.Clamp((_injq - 40) / 40, 0, 1)) + (0.04 * _rpm / 4500);
+            var exhaustShare = 0.22 + (0.10 * Math.Clamp((_injq - 42) / 40, 0, 1)) + (0.04 * _rpm / 4500);
             var heat = _injq * FuelEnergyPerMg * exhaustShare;
             var mass = ((_mafAct / Math.Max(0.3, 1 - _egr)) + _injq) * 1.15e-3;
             egtTarget = _iat + (heat / mass) + 40 + (0.01 * _rpm);
@@ -580,9 +621,10 @@ public sealed class EngineModel
         var resistance = RoadResistance(_vehicleSpeed);
         if (!running)
         {
+            // Motor aus: Drehzahl fällt sofort ab, das Fahrzeug rollt aus (Fahrer bremst sanft bis zum Stillstand).
             _rpm = Math.Max(0, _rpm - (2500 * dt));
             _clutchSlipping = false;
-            _vehicleSpeed = Math.Max(0, _vehicleSpeed - (resistance / VehicleMass * dt));
+            _vehicleSpeed = Math.Max(0, _vehicleSpeed - (((resistance / VehicleMass) + CoastBrake) * dt));
             return;
         }
 
@@ -591,6 +633,18 @@ public sealed class EngineModel
             case LoadMode.Dyno:
             {
                 var ratio = GearRatios[(int)DynoGear - 1] * FinalDrive;
+
+                // Ohne Gas ist ausgekuppelt: Die Rollen laufen aus, das Fahrzeug steht still.
+                // Die Bremse treibt den Motor nie an – erst Gas geben kuppelt ein.
+                var engaged = _pedal >= 3 || _scenario == EngineScenario.DynoPull;
+                if (!engaged)
+                {
+                    _clutchSlipping = false;
+                    _rpm += _torque / EngineInertia * dt * 60 / (2 * Math.PI);
+                    _vehicleSpeed = Math.Max(0, _vehicleSpeed - (RollerCoastDown * dt));
+                    break;
+                }
+
                 if (brake == DynoBrakeMode.Hold)
                 {
                     _rpm += (brakeRpm - _rpm) * Lag(dt, 0.15);
@@ -602,8 +656,9 @@ public sealed class EngineModel
                 }
 
                 _rpm = Math.Max(_rpm, 700);
-                _vehicleSpeed = _rpm * 2 * Math.PI / 60 * WheelRadius / ratio;
-                _clutchSlipping = false;
+                var rollerSpeed = _rpm * 2 * Math.PI / 60 * WheelRadius / ratio;
+                _vehicleSpeed += (rollerSpeed - _vehicleSpeed) * Lag(dt, 0.6);
+                _clutchSlipping = Math.Abs(rollerSpeed - _vehicleSpeed) > 1;
                 break;
             }
 
@@ -639,7 +694,8 @@ public sealed class EngineModel
                     _rpm += (target - _rpm) * Lag(dt, 0.3);
                     var transmitted = _clutchSlipping ? Math.Max(0, _torque) * 0.9 : 0;
                     var wheelForce = transmitted * ratio * DrivelineEfficiency / WheelRadius;
-                    _vehicleSpeed = Math.Max(0, _vehicleSpeed + ((wheelForce - resistance) / VehicleMass * dt));
+                    var driverBrake = _clutchSlipping ? 0 : CoastBrake * VehicleMass; // ausgekuppelt ohne Gas: Fahrer bremst bis zum Stand
+                    _vehicleSpeed = Math.Max(0, _vehicleSpeed + ((wheelForce - resistance - driverBrake) / VehicleMass * dt));
                 }
 
                 break;
@@ -648,7 +704,7 @@ public sealed class EngineModel
             default:
                 _clutchSlipping = false;
                 _rpm += _torque / EngineInertia * dt * 60 / (2 * Math.PI);
-                _vehicleSpeed = Math.Max(0, _vehicleSpeed - (resistance / VehicleMass * dt));
+                _vehicleSpeed = Math.Max(0, _vehicleSpeed - (((resistance / VehicleMass) + CoastBrake) * dt));
                 break;
         }
 
@@ -658,6 +714,8 @@ public sealed class EngineModel
             _rpm = 350; // Leerlaufregler fängt ab (kein Abwürgen im Modell)
         }
     }
+
+    private void UpdateWheels(double dt) => _wheelAngle = (_wheelAngle + (_vehicleSpeed / WheelRadius * dt)) % (2 * Math.PI);
 
     private double CruisePedal(double dt)
     {
@@ -688,23 +746,34 @@ public sealed class EngineModel
     private void RunMonitors(double dt, bool running)
     {
         var load = Math.Clamp(_injq / Math.Max(1, _tune.TorqueLimiter.At(_rpm)), 0, 1.3);
-        Monitor("P0299", running && load > 0.55 && _rpm > 1700 && _boostAct < _boostSet - 300, 2.0, dt, warningLamp: true);
-        Monitor("P0234", running && (_boostAct > _boostSet + 250 || _boostAct > _tune.BoostLimitHpa), 1.0, dt, warningLamp: true);
-        Monitor("P0087", running && _railAct < _railSet - 200, 1.5, dt, warningLamp: true);
-        Monitor("P0088", running && _railAct > _railSet + 150, 1.0, dt, warningLamp: true);
-        Monitor("P0101", running && Has(SimFault.MafDrift) && _rpm > 1200, 3.0, dt, warningLamp: true);
-        Monitor("P0402", running && Has(SimFault.EgrStuckOpen), 3.0, dt, warningLamp: true);
-        Monitor("P0269", running && Has(SimFault.InjectorCylinder3), 4.0, dt, warningLamp: false);
-        Monitor("P0672", Has(SimFault.GlowPlugCylinder2), 2.0, dt, warningLamp: false);
-        Monitor("P0670", Has(SimFault.GlowControlUnit), 2.0, dt, warningLamp: true);
-        Monitor("P2008", running && Has(SimFault.SwirlFlapActuator), 2.0, dt, warningLamp: false);
-        Monitor("P0128", running && Has(SimFault.ThermostatStuckOpen) && _runTime > 15, 1.0, dt, warningLamp: false);
-        Monitor("P0562", running && Has(SimFault.AlternatorWeak), 5.0, dt, warningLamp: false);
+        Monitor("P0299", (running && load > 0.55 && _rpm > 1700 && _boostAct < _boostSet - 300) || Latched(SimFault.VntVacuumLeak) || Latched(SimFault.ChargePipeLeak), 2.0, dt);
+        Monitor("P0234", (running && (_boostAct > _boostSet + 250 || _boostAct > _tune.BoostLimitHpa)) || Latched(SimFault.VntSticking), 1.0, dt);
+        Monitor("P0087", (running && _railAct < _railSet - 200) || Latched(SimFault.FuelFilterClogged), 1.5, dt);
+        Monitor("P0088", (running && _railAct > _railSet + 150) || Latched(SimFault.RailRegulator), 1.0, dt);
+        Monitor("P0101", (running && Has(SimFault.MafDrift) && _rpm > 1200) || Latched(SimFault.MafDrift), 3.0, dt);
+        Monitor("P0402", (running && Has(SimFault.EgrStuckOpen)) || Latched(SimFault.EgrStuckOpen), 3.0, dt);
+        Monitor("P0269", (running && Has(SimFault.InjectorCylinder3)) || Latched(SimFault.InjectorCylinder3), 4.0, dt);
+        Monitor("P0672", Has(SimFault.GlowPlugCylinder2), 2.0, dt);
+        Monitor("P0670", Has(SimFault.GlowControlUnit), 2.0, dt);
+        Monitor("P2008", (running && Has(SimFault.SwirlFlapActuator)) || Latched(SimFault.SwirlFlapActuator), 2.0, dt);
+        Monitor("P0128", (running && Has(SimFault.ThermostatStuckOpen) && _runTime > 15) || Latched(SimFault.ThermostatStuckOpen), 1.0, dt);
+        Monitor("P0562", (running && Has(SimFault.AlternatorWeak)) || Latched(SimFault.AlternatorWeak), 5.0, dt);
     }
 
-    private void Monitor(string code, bool condition, double debounceSeconds, double dt, bool warningLamp)
+    /// <summary>Per Testknopf ausgelöst und noch nicht repariert: Code bleibt vorhanden.</summary>
+    private bool Latched(SimFault fault) => _latched.Contains(fault) && _faults.Contains(fault);
+
+    /// <summary>Codes, bei denen die DDE die Motorkontrollleuchte einschaltet.</summary>
+    private static bool WarningLamp(string code) => code switch
+    {
+        "P0269" or "P0672" or "P2008" or "P0128" or "P0562" => false,
+        _ => true,
+    };
+
+    private void Monitor(string code, bool condition, double debounceSeconds, double dt)
     {
         var raw = DtcCodec.FromSae(code);
+        var warningLamp = WarningLamp(code);
         if (condition)
         {
             var t = _monitorTimers.GetValueOrDefault(raw) + dt;

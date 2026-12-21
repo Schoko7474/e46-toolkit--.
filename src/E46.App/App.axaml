@@ -10,6 +10,10 @@
     </Application.DataTemplates>
 
     <Application.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceInclude Source="/Assets/Brand.axaml" />
+        </ResourceDictionary.MergedDictionaries>
         <!-- Farben -->
         <Color x:Key="BgColor">#0F1115</Color>
         <Color x:Key="SurfaceColor">#171A20</Color>
@@ -52,6 +56,7 @@
         <StreamGeometry x:Key="Icon.Car">M5,11L6.5,6.5H17.5L19,11M17.5,16A1.5,1.5 0 0,1 16,14.5A1.5,1.5 0 0,1 17.5,13A1.5,1.5 0 0,1 19,14.5A1.5,1.5 0 0,1 17.5,16M6.5,16A1.5,1.5 0 0,1 5,14.5A1.5,1.5 0 0,1 6.5,13A1.5,1.5 0 0,1 8,14.5A1.5,1.5 0 0,1 6.5,16M18.92,6C18.72,5.42 18.16,5 17.5,5H6.5C5.84,5 5.28,5.42 5.08,6L3,12V20A1,1 0 0,0 4,21H5A1,1 0 0,0 6,20V19H18V20A1,1 0 0,0 19,21H20A1,1 0 0,0 21,20V12L18.92,6Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Dyno">M2,19H22V21H2V19M7,12A3,3 0 0,1 10,15A3,3 0 0,1 7,18A3,3 0 0,1 4,15A3,3 0 0,1 7,12M17,12A3,3 0 0,1 20,15A3,3 0 0,1 17,18A3,3 0 0,1 14,15A3,3 0 0,1 17,12M3,10L6,4H18L21,10H3Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Shield">M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9L10,17Z</StreamGeometry>
+        </ResourceDictionary>
     </Application.Resources>
 
     <Application.Styles>

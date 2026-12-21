@@ -199,8 +199,8 @@ public sealed partial class DashboardViewModel : PageViewModel
 
     public static IReadOnlyList<GaugeConfig> DefaultLayout { get; } =
     [
-        new("rpm", null, 0, 5000, 4300, 4600),
-        new("speed", null, 0, 260),
+        new("rpm", null, 0, 6000, 4500, 4750),
+        new("speed", null, 0, 240),
         new("boost_act", "boost_set", 900, 3000, 2600, 2760),
         new("rail_act", "rail_set", 0, 2000, 1650, 1700),
         new("maf_act", "maf_set", 0, 1400),
@@ -333,7 +333,7 @@ public sealed partial class DashboardViewModel : PageViewModel
         }
 
         Pedal = 0;
-        sim.Engine.Scenario = EngineScenario.IgnitionOn;
+        sim.Body.StopEngine();
         RefreshEngineStatus();
     }
 
@@ -373,6 +373,12 @@ public sealed partial class DashboardViewModel : PageViewModel
 
     protected override void OnDeactivated()
     {
+        // Seite verlassen = Fuß vom Gas: Das virtuelle Auto bleibt nicht unbemerkt in Fahrt.
+        if (Pedal > 0 && _state.Simulator is { } sim && sim.Engine.Scenario == EngineScenario.Manual)
+        {
+            Pedal = 0;
+        }
+
         _statusTimer.Stop();
         _subscription?.Dispose();
         _subscription = null;
@@ -397,7 +403,7 @@ public sealed partial class DashboardViewModel : PageViewModel
 
     partial void OnBrakeRpmChanged(double value) => ApplyDrivetrain();
 
-    private static string LayoutPath => Path.Combine(AppFolders.Get("Einstellungen"), "tacho.json");
+    private static string LayoutPath => Path.Combine(AppFolders.Get(AppFolders.Settings), "tacho.json");
 
     private static IReadOnlyList<GaugeConfig> LoadLayout()
     {
@@ -406,7 +412,7 @@ public sealed partial class DashboardViewModel : PageViewModel
             if (File.Exists(LayoutPath) &&
                 JsonSerializer.Deserialize<List<GaugeConfig>>(File.ReadAllText(LayoutPath), JsonOptions) is { Count: > 0 } saved)
             {
-                return saved;
+                return saved.Select(Migrate).ToList();
             }
         }
         catch (Exception ex) when (ex is IOException or JsonException)
@@ -416,6 +422,14 @@ public sealed partial class DashboardViewModel : PageViewModel
 
         return DefaultLayout;
     }
+
+    /// <summary>Alte Standardskalen (bis 0.1) auf die E46-Diesel-Skalen heben; eigene Einstellungen bleiben.</summary>
+    private static GaugeConfig Migrate(GaugeConfig config) => config switch
+    {
+        { Measurement: "rpm", Min: 0, Max: 5000, WarnFrom: 4300, DangerFrom: 4600 } => DefaultLayout[0] with { Setpoint = config.Setpoint },
+        { Measurement: "speed", Min: 0, Max: 260, WarnFrom: null, DangerFrom: null } => DefaultLayout[1] with { Setpoint = config.Setpoint },
+        _ => config,
+    };
 
     /// <summary>Fahrpedal/Last aus dieser Seite übernehmen (Szenario "von Hand").</summary>
     private void TakeControl(EngineModel engine)

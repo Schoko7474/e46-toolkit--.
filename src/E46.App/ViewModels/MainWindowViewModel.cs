@@ -54,6 +54,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         ];
         SelectedPage = Connection;
         State.PropertyChanged += OnStateChanged;
+        State.NavigationRequested += type =>
+        {
+            if (Pages.FirstOrDefault(type.IsInstanceOfType) is { } page)
+            {
+                SelectedPage = page;
+            }
+        };
         _statusTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => UpdateStatus());
         _statusTimer.Start();
         UpdateStatus();
@@ -106,7 +113,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public string PolicyText => "NUR LESEN · FREIGABE JE AKTION";
 
-    public string VehicleText => "E46 320cd · M47TU 150 PS · DDE 5.0";
+    public string AppName => Branding.WordMark;
+
+    public string Tagline => Branding.Tagline;
+
+    public string VehicleText => $"Fahrzeugprofil: {State.Profile.Name}";
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {

@@ -4,6 +4,7 @@ using System.Globalization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using E46.App.Rendering;
 using E46.App.Services;
 using E46.Core.Coding;
 using E46.Core.Profiles;
@@ -92,6 +93,9 @@ public sealed partial class CodingEcuViewModel : ViewModelBase
 
 public sealed record BodyEventItem(string Time, string Source, string Text);
 
+/// <summary>Testknopf "Fehler auslösen" (null = zufälliger M47-Fehler).</summary>
+public sealed record FaultTriggerItem(string Label, string Code, SimFault? Fault, bool IsRandom = false);
+
 /// <summary>
 /// Phase 3: Codierung am virtuellen E46 ausprobieren. Links das Fahrzeug (Front + Kombi), das
 /// live auf die Codierdaten im Simulator reagiert, rechts die Codierparameter von GM5, LSZ und Kombi.
@@ -102,6 +106,7 @@ public sealed partial class CodingViewModel : PageViewModel
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     private readonly AppState _state;
     private readonly DispatcherTimer _timer;
+    private readonly Random _random = new();
     private BodyModel? _body;
     private CancellationTokenSource? _cts;
 
@@ -124,11 +129,76 @@ public sealed partial class CodingViewModel : PageViewModel
 
     public IReadOnlyList<CodingEcuViewModel> Ecus { get; }
 
+    /// <summary>Testknöpfe: Fehler sofort ins Steuergerät schreiben.</summary>
+    public IReadOnlyList<FaultTriggerItem> FaultTriggers { get; } =
+    [
+        new("Fehler auslösen: LMM", "P0101", SimFault.MafDrift),
+        new("Fehler: Ladedruck", "P0299", SimFault.VntVacuumLeak),
+        new("Fehler: Glühkerze", "P0672", SimFault.GlowPlugCylinder2),
+        new("Fehler: AGR-Ventil", "P0402", SimFault.EgrStuckOpen),
+        new("Fehler: Raildruck", "P0087", SimFault.FuelFilterClogged),
+        new("Fehler: Abblendlicht links", "LSZ 21", SimFault.LowBeamLeft),
+    ];
+
+    public FaultTriggerItem RandomFaultTrigger { get; } = new("Zufälligen M47-Fehler erzeugen", "DDE", null, IsRandom: true);
+
+    /// <summary>Zuletzt ausgelöster Fehler (für Anzeige und Tests).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFaultMessage))]
+    public partial string? FaultMessage { get; set; }
+
+    [ObservableProperty]
+    public partial SimFaultInfo? LastTriggeredFault { get; set; }
+
+    public bool HasFaultMessage => FaultMessage is not null;
+
     public IReadOnlyList<OptionItem<LightSwitchPosition>> LightPositions { get; }
+
+    /// <summary>3D-Modell (eingebaut oder importiert).</summary>
+    public CarModelLibrary CarModels => _state.CarModels;
+
+    /// <summary>3D-Szene: Straße (Fahrt) statt Studio. Wechselt beim Losfahren automatisch.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SceneKind), nameof(SceneStudio))]
+    public partial bool SceneRoad { get; set; }
+
+    public bool SceneStudio
+    {
+        get => !SceneRoad;
+        set => SceneRoad = !value;
+    }
+
+    public CarScene SceneKind => Snapshot?.OnDyno == true ? CarScene.Dyno : SceneRoad ? CarScene.Road : CarScene.Showroom;
+
+    /// <summary>Import eines 3D-Modells (Pfad kommt aus dem Dateidialog der Ansicht).</summary>
+    public async Task ImportModelAsync(string path)
+    {
+        if (await CarModels.ImportAsync(path))
+        {
+            SetMessage($"3D-Modell übernommen: {CarModels.Description}. Gespeichert in {CarModelLibrary.Folder}.", false);
+        }
+        else
+        {
+            SetMessage(CarModels.Error ?? "3D-Modell konnte nicht geladen werden.", true);
+        }
+    }
+
+    [RelayCommand]
+    private void UseBuiltInModel()
+    {
+        CarModels.UseBuiltIn();
+        SetMessage("Eingebautes E46-Coupé-Modell aktiv.", false);
+    }
+
+    [RelayCommand]
+    private Task RotateModelUpAsync() => CarModels.RotateAsync(1, 0);
+
+    [RelayCommand]
+    private Task RotateModelFrontAsync() => CarModels.RotateAsync(0, 1);
 
     public ObservableCollection<BodyEventItem> Events { get; } = [];
 
-    public string BackupFolder => AppFolders.Get("Codierung-Backups");
+    public string BackupFolder => AppFolders.Get(AppFolders.CodingBackups);
 
     [ObservableProperty]
     public partial BodySnapshot? Snapshot { get; set; }
@@ -288,7 +358,11 @@ public sealed partial class CodingViewModel : PageViewModel
     private void StopEngine() => _body?.StopEngine();
 
     [RelayCommand]
-    private void DriveOff() => _body?.DriveOff(30);
+    private void DriveOff()
+    {
+        _body?.DriveOff(30);
+        SceneRoad = true;
+    }
 
     [RelayCommand]
     private void Halt() => _body?.Halt();
@@ -306,7 +380,81 @@ public sealed partial class CodingViewModel : PageViewModel
     private void IndicatorRight() => _body?.TapIndicator(IndicatorSide.Right);
 
     [RelayCommand]
+    private void DriveFast()
+    {
+        _body?.DriveOff(80);
+        SceneRoad = true;
+    }
+
+    [RelayCommand]
     private void ClearEvents() => Events.Clear();
+
+    /// <summary>Defekt einbauen und den Fehlercode sofort ins Steuergerät schreiben.</summary>
+    [RelayCommand]
+    private void TriggerFault(FaultTriggerItem? item)
+    {
+        if (item is null || _body is not { } body || _state.Simulator is not { } sim)
+        {
+            FaultMessage = "Simulator startet noch – gleich noch einmal klicken.";
+            return;
+        }
+
+        var fault = item.Fault ?? PickRandomFault(sim.Engine);
+        var info = body.TriggerFault(fault);
+        LastTriggeredFault = info;
+        if (fault == SimFault.LowBeamLeft)
+        {
+            LowBeamLeftDefect = true;
+        }
+
+        FaultMessage = $"{info.EcuId} {info.Code} geschrieben: {info.Title}. Symptom: {info.Symptom}. " +
+                       "Jetzt im Tab „Fehlerspeicher“ auslesen, Reparatur-Hilfe ansehen und löschen.";
+    }
+
+    /// <summary>Alle simulierten Defekte reparieren (gespeicherte Fehler bleiben bis zum Löschen).</summary>
+    [RelayCommand]
+    private void RepairFaults()
+    {
+        if (_state.Simulator is not { } sim)
+        {
+            return;
+        }
+
+        foreach (var fault in sim.Engine.ActiveFaults)
+        {
+            sim.Engine.SetFault(fault, false);
+        }
+
+        LowBeamLeftDefect = false;
+        FaultMessage = "Alle Defekte repariert. Die gespeicherten Fehler bleiben, bis sie im Tab „Fehlerspeicher“ gelöscht werden.";
+    }
+
+    [RelayCommand]
+    private void GoToFaultMemory() => _state.RequestNavigation<FaultMemoryViewModel>();
+
+    [RelayCommand]
+    private async Task StartSimulatorAsync()
+    {
+        try
+        {
+            if (await _state.EnsureSimulatorAsync())
+            {
+                SetMessage("Simulator läuft – das virtuelle Fahrzeug ist bereit.", false);
+            }
+        }
+        catch (Exception ex) when (ex is DiagnosticException or IOException or OperationCanceledException or InvalidOperationException)
+        {
+            SetMessage("Simulator konnte nicht starten: " + ex.Message, true);
+        }
+    }
+
+    private SimFault PickRandomFault(EngineModel engine)
+    {
+        var candidates = SimFaultCatalog.All.Where(f => f.EcuId == "DDE").Select(f => f.Fault).ToList();
+        var fresh = candidates.Where(f => !engine.IsFaultActive(f)).ToList();
+        var pool = fresh.Count > 0 ? fresh : candidates;
+        return pool[_random.Next(pool.Count)];
+    }
 
     public bool IsLightOff
     {
@@ -353,7 +501,14 @@ public sealed partial class CodingViewModel : PageViewModel
         }
     }
 
-    partial void OnSnapshotChanged(BodySnapshot? value) => OnPropertyChanged(nameof(StatusLine));
+    partial void OnSnapshotChanged(BodySnapshot? oldValue, BodySnapshot? newValue)
+    {
+        OnPropertyChanged(nameof(StatusLine));
+        if (oldValue?.OnDyno != newValue?.OnDyno)
+        {
+            OnPropertyChanged(nameof(SceneKind));
+        }
+    }
 
     partial void OnChangeCountChanged(int value) => OnPropertyChanged(nameof(WriteText));
 
@@ -363,10 +518,20 @@ public sealed partial class CodingViewModel : PageViewModel
         if (IsSimulation)
         {
             _timer.Start();
-            if (!HasImage && ReadCommand.CanExecute(null))
-            {
-                ReadCommand.Execute(null);
-            }
+            ReadIfNeeded();
+        }
+        else if (!IsLiveVehicle)
+        {
+            // Nichts verbunden: Das virtuelle Fahrzeug startet von selbst, damit alles sofort bedienbar ist.
+            StartSimulatorCommand.Execute(null);
+        }
+    }
+
+    private void ReadIfNeeded()
+    {
+        if (!HasImage && ReadCommand.CanExecute(null))
+        {
+            ReadCommand.Execute(null);
         }
     }
 
@@ -453,9 +618,11 @@ public sealed partial class CodingViewModel : PageViewModel
         body.SetLightSwitch(LightSwitchPosition.Off);
         Snapshot = body.Snapshot();
         SetMessage("Simulator verbunden – „Codierung lesen“ holt die Codierdaten.", false);
+        FaultMessage = null;
         if (IsActive)
         {
             _timer.Start();
+            ReadIfNeeded();
         }
     }
 

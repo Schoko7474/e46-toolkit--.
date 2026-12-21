@@ -449,7 +449,7 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
             }
         }
 
-        var path = Path.Combine(AppFolders.Get("Berichte"), $"fehlerspeicher_{DateTime.Now:yyyyMMdd_HHmmss_fff}.txt");
+        var path = Path.Combine(AppFolders.Get(AppFolders.Reports), $"fehlerspeicher_{DateTime.Now:yyyyMMdd_HHmmss_fff}.txt");
         File.WriteAllText(path, sb.ToString());
         return path;
     }

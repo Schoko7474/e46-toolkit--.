@@ -1,0 +1,62 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Fluxbolt-Logo: Blitz über einem Tacho-Bogen (Dunkelblau/Schwarz, Cyan/Elektrisch-Blau, Weiß).
+        Gleiche Geometrie wie tools/make_icon.py (app.ico) und docs/img/logo.svg, ViewBox 64 × 64.
+    -->
+    <DrawingImage x:Key="Brand.Logo">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Geometry="M15.5,1.5 H48.5 A14,14 0 0 1 62.5,15.5 V48.5 A14,14 0 0 1 48.5,62.5 H15.5 A14,14 0 0 1 1.5,48.5 V15.5 A14,14 0 0 1 15.5,1.5 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                            <GradientStop Offset="0" Color="#101E42" />
+                            <GradientStop Offset="1" Color="#04070F" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#992563EB" Thickness="1.4" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M17.15,49.85 A21,21 0 1 1 46.85,49.85">
+                    <GeometryDrawing.Pen>
+                        <Pen Thickness="4.5" LineCap="Round">
+                            <Pen.Brush>
+                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                                    <GradientStop Offset="0" Color="#22D3EE" />
+                                    <GradientStop Offset="1" Color="#3B82F6" />
+                                </LinearGradientBrush>
+                            </Pen.Brush>
+                        </Pen>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M21.75,45.25 L19.98,47.02 M17.50,35.00 L15.00,35.00 M21.75,24.75 L19.98,22.98 M32.00,20.50 L32.00,18.00 M42.25,24.75 L44.02,22.98 M46.50,35.00 L49.00,35.00 M42.25,45.25 L44.02,47.02">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#CC93C5FD" Thickness="1.6" LineCap="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <!-- Leuchten um den Blitz -->
+                <GeometryDrawing Geometry="M37,6 L17,37 L29.5,37 L23,59 L47,27 L34.5,27 L42,6 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#3322D3EE" Thickness="7" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M37,6 L17,37 L29.5,37 L23,59 L47,27 L34.5,27 L42,6 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#6622D3EE" Thickness="3.5" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M37,6 L17,37 L29.5,37 L23,59 L47,27 L34.5,27 L42,6 Z" Brush="#FFFFFF">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#A5F3FC" Thickness="0.9" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <LinearGradientBrush x:Key="Brand.WordBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+        <GradientStop Offset="0" Color="#22D3EE" />
+        <GradientStop Offset="1" Color="#3B82F6" />
+    </LinearGradientBrush>
+</ResourceDictionary>

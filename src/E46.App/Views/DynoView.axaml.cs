@@ -42,33 +42,58 @@ public sealed partial class DynoView : UserControl
     private static readonly ScottPlot.Color AxisInk = ScottPlot.Color.FromHex("#98A1AD");
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
+    private const string ReadoutHint = "Maus über das Diagramm: Werte je Drehzahl";
+
     private readonly List<DynoChart> _charts = [];
+    private readonly TextBlock _powerReadout = new()
+    {
+        Text = ReadoutHint,
+        FontSize = 12,
+        Foreground = new SolidColorBrush(Avalonia.Media.Color.Parse("#C9CED6")),
+        TextWrapping = TextWrapping.Wrap,
+    };
+
+    private readonly TextBlock _powerEmpty = new()
+    {
+        Text = "Noch keine Messung – Test-Map links wählen und „Volllast-Messung starten“. Die gestrichelte Kurve ist die Serie (150 PS / 330 Nm).",
+        FontSize = 12,
+        Foreground = new SolidColorBrush(Avalonia.Media.Color.Parse("#98A1AD")),
+        TextWrapping = TextWrapping.Wrap,
+    };
+
     private DynoViewModel? _viewModel;
 
     public DynoView()
     {
         InitializeComponent();
         var limits = new DamageLimits();
-        _charts.Add(CreateChart("Leistung", "PS", "0", p => p.PowerPs, null, null, null));
-        _charts.Add(CreateChart("Drehmoment", "Nm", "0", p => p.TorqueNm, limits.TorqueNm, DamageSeverity.Warning, EngineModel.Torque));
+        _charts.Add(CreateChart("Leistung", "PS", "0", p => p.PowerPs, null, null, null, big: true));
+        _charts.Add(CreateChart("Drehmoment", "Nm", "0", p => p.TorqueNm, limits.TorqueNm, DamageSeverity.Warning, EngineModel.Torque, big: true));
         _charts.Add(CreateChart("Ladedruck relativ", "bar", "0.00", p => p.BoostRelBar, limits.BoostRelBar, DamageSeverity.Damage, DamageLimits.BoostRelSignal));
         _charts.Add(CreateChart("Raildruck", "bar", "0", p => p.RailBar, limits.RailBar, DamageSeverity.Damage, EngineModel.RailActual));
         _charts.Add(CreateChart("Abgastemperatur", "°C", "0", p => p.EgtC, limits.EgtC, DamageSeverity.Damage, EngineModel.ExhaustTemperature));
         _charts.Add(CreateChart("Rauchtrübung", "1/m", "0.0", p => p.SootK, limits.SootK, DamageSeverity.Warning, EngineModel.Soot));
-        foreach (var chart in _charts)
+        PowerCard.Child = BuildPowerCard(limits);
+        foreach (var chart in _charts.Where(c => !c.Big))
         {
-            ChartHost.Children.Add(chart.Card);
+            ChartHost.Children.Add(chart.Card!);
         }
     }
 
     /// <summary>Anzahl der Kurvenpunkte des Datenstands im ersten Diagramm (für Tests).</summary>
     internal int PlottedPoints => _charts.Count == 0 ? 0 : _charts[0].TunePoints;
 
+    /// <summary>Anzahl der Punkte der Serienkurve (für Tests).</summary>
+    internal int StockPoints => _charts.Count == 0 ? 0 : _charts[0].StockPoints;
+
     /// <summary>Für Tests: Fadenkreuz auf eine Drehzahl setzen.</summary>
     internal void ShowCrosshair(double rpm) => MoveCrosshair(rpm);
 
-    /// <summary>Text der Werteanzeige eines Diagramms (für Tests).</summary>
+    /// <summary>Text der Werteanzeige eines Diagramms (für Tests; 0 und 1 teilen sich das große Diagramm).</summary>
     internal string ReadoutOf(int index) => _charts[index].Readout.Text ?? string.Empty;
+
+    /// <summary>Großes Diagramm (für Tests und Screenshots).</summary>
+    internal AvaPlot PowerPlot => _charts[0].Control;
 
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -88,6 +113,27 @@ public sealed partial class DynoView : UserControl
         UpdateCharts();
     }
 
+    private Control BuildPowerCard(DamageLimits limits)
+    {
+        var legend = new WrapPanel { ItemSpacing = 14, LineSpacing = 4 };
+        legend.Children.Add(LegendItem("Datenstand", TuneColor, false));
+        legend.Children.Add(LegendItem("Serie 150 PS / 330 Nm", StockColor, true));
+        legend.Children.Add(LegendItem(string.Create(German, $"Warngrenze Drehmoment {limits.TorqueNm:0} Nm"), WarnColor, true));
+        var header = new StackPanel
+        {
+            Spacing = 4,
+            Margin = new Thickness(4, 0, 4, 4),
+            Children =
+            {
+                new TextBlock { Text = "Leistung und Drehmoment über Drehzahl", FontSize = 16, FontWeight = FontWeight.SemiBold },
+                legend,
+                _powerReadout,
+                _powerEmpty,
+            },
+        };
+        return new StackPanel { Spacing = 0, Children = { header, _charts[0].Control, _charts[1].Control } };
+    }
+
     private async void OnLoadFile(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is not { } vm || TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage)
@@ -101,7 +147,7 @@ public sealed partial class DynoView : UserControl
             {
                 Title = "Datenstand laden",
                 AllowMultiple = false,
-                SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(AppFolders.Get("Pruefstand")),
+                SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(AppFolders.Get(AppFolders.Maps)),
                 FileTypeFilter = [new FilePickerFileType("Datenstand (*.bin)") { Patterns = ["*.bin"] }, FilePickerFileTypes.All],
             });
             if (files.Count == 0)
@@ -146,7 +192,7 @@ public sealed partial class DynoView : UserControl
                 Title = "Datenstand speichern",
                 SuggestedFileName = vm.SuggestedFileName,
                 DefaultExtension = "bin",
-                SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(AppFolders.Get("Pruefstand")),
+                SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(AppFolders.Get(AppFolders.Maps)),
                 FileTypeChoices = [new FilePickerFileType("Datenstand (*.bin)") { Patterns = ["*.bin"] }],
             });
             if (file is null)
@@ -174,9 +220,10 @@ public sealed partial class DynoView : UserControl
         Func<DynoPoint, double> select,
         double? limit,
         DamageSeverity? severity,
-        string? signal)
+        string? signal,
+        bool big = false)
     {
-        var control = new AvaPlot { Height = 210 };
+        var control = new AvaPlot { Height = big ? 250 : 210 };
         control.UserInputProcessor.Disable();
         var plot = control.Plot;
         plot.FigureBackground.Color = Surface;
@@ -185,13 +232,23 @@ public sealed partial class DynoView : UserControl
         plot.Axes.FrameWidth(0);
         plot.Grid.MajorLineColor = GridColor;
         plot.Grid.MajorLineWidth = 1;
-        plot.XLabel("Drehzahl [1/min]", 12);
-        plot.YLabel(unit, 12);
+        if (!big || unit == "Nm")
+        {
+            plot.XLabel("Drehzahl [1/min]", 12);
+        }
+
+        plot.YLabel(big ? $"{title} [{unit}]" : unit, big ? 13 : 12);
         plot.Axes.Bottom.Label.ForeColor = AxisInk;
         plot.Axes.Left.Label.ForeColor = AxisInk;
         plot.Axes.Left.TickGenerator = new NumericAutomatic { LabelFormatter = v => v.ToString("#,##0.##", German) };
         plot.Axes.Bottom.TickGenerator = new NumericAutomatic { LabelFormatter = v => v.ToString("0", German) };
         plot.HideLegend();
+        if (big)
+        {
+            control.PointerMoved += (_, e) => OnPointerMoved(control, e);
+            control.PointerExited += (_, _) => HideCrosshair();
+            return new DynoChart(title, unit, format, select, limit, severity, signal, control, _powerReadout, null, big: true);
+        }
 
         // Legende im Kopf der Karte (nicht im Plot): Datenstand, Serie, ggf. Grenze.
         var legend = new WrapPanel { ItemSpacing = 12 };
@@ -206,7 +263,7 @@ public sealed partial class DynoView : UserControl
 
         var readout = new TextBlock
         {
-            Text = "Maus über das Diagramm: Werte je Drehzahl",
+            Text = ReadoutHint,
             FontSize = 11,
             Foreground = new SolidColorBrush(Avalonia.Media.Color.Parse("#98A1AD")),
             TextWrapping = TextWrapping.Wrap,
@@ -224,8 +281,8 @@ public sealed partial class DynoView : UserControl
             Child = new StackPanel { Orientation = Orientation.Vertical, Children = { header, control } },
         };
 
-        var chart = new DynoChart(title, unit, format, select, limit, severity, signal, control, readout, card);
-        control.PointerMoved += (_, e) => OnPointerMoved(chart, e);
+        var chart = new DynoChart(title, unit, format, select, limit, severity, signal, control, readout, card, big: false);
+        control.PointerMoved += (_, e) => OnPointerMoved(control, e);
         control.PointerExited += (_, _) => HideCrosshair();
         return chart;
     }
@@ -259,13 +316,17 @@ public sealed partial class DynoView : UserControl
     {
         var result = _viewModel?.Result;
         var stock = _viewModel?.StockResult;
+        var visible = _viewModel?.VisiblePoints ?? [];
+        var finished = result is not null && _viewModel?.IsAnimating != true;
+        _powerEmpty.IsVisible = result is null;
         foreach (var chart in _charts)
         {
             var plot = chart.Control.Plot;
             plot.Clear();
             chart.Crosshair = null;
             chart.TunePoints = 0;
-            if (result is null)
+            chart.StockPoints = 0;
+            if (result is null && (!chart.Big || stock is null))
             {
                 chart.Control.Refresh();
                 continue;
@@ -277,26 +338,54 @@ public sealed partial class DynoView : UserControl
                 line.LineColor = chart.Severity == DamageSeverity.Damage ? DangerColor : WarnColor;
                 line.LineWidth = 1.5f;
                 line.LinePattern = LinePattern.Dashed;
-                line.EnableAutoscale = true;
+                line.EnableAutoscale = !chart.Big;
             }
 
             if (stock is not null)
             {
-                AddCurve(plot, stock.Points, chart.Select, StockColor, 2);
+                AddCurve(plot, stock.Points, chart.Select, StockColor, 2, dashed: true);
+                chart.StockPoints = stock.Points.Count;
+                if (chart.Big)
+                {
+                    var peak = stock.Points.MaxBy(chart.Select)!;
+                    AddPeakLabel(plot, peak.Rpm, chart.Select(peak), $"Serie {chart.Select(peak).ToString(chart.Format, German)} {chart.Unit}", StockColor, below: true);
+                }
             }
 
-            AddCurve(plot, result.Points, chart.Select, TuneColor, 2.5f);
-            chart.TunePoints = result.Points.Count;
-
-            // Grenzüberschreitungen als Punkt am Spitzenwert (Ring in Kartenfarbe trennt ihn von der Kurve).
-            foreach (var ev in result.Events.Where(e => e.Limit.Signal == chart.Signal))
+            if (visible.Count > 0)
             {
-                var marker = plot.Add.Marker(ev.AtRpm, ev.Peak);
-                marker.MarkerShape = MarkerShape.FilledCircle;
-                marker.MarkerSize = 10;
-                marker.MarkerFillColor = ev.Limit.Severity == DamageSeverity.Damage ? DangerColor : WarnColor;
-                marker.MarkerLineColor = Surface;
-                marker.MarkerLineWidth = 2;
+                AddCurve(plot, visible, chart.Select, TuneColor, chart.Big ? 3f : 2.5f, dashed: false);
+                chart.TunePoints = visible.Count;
+                if (chart.Big)
+                {
+                    var head = visible[^1];
+                    var marker = plot.Add.Marker(head.Rpm, chart.Select(head));
+                    marker.MarkerShape = MarkerShape.FilledCircle;
+                    marker.MarkerSize = 9;
+                    marker.MarkerFillColor = TuneColor;
+                    marker.MarkerLineColor = Surface;
+                    marker.MarkerLineWidth = 2;
+                }
+            }
+
+            if (finished && result is not null)
+            {
+                if (chart.Big)
+                {
+                    var peak = result.Points.MaxBy(chart.Select)!;
+                    AddPeakLabel(plot, peak.Rpm, chart.Select(peak), string.Create(German, $"{chart.Select(peak).ToString(chart.Format, German)} {chart.Unit} bei {Math.Round(peak.Rpm / 10) * 10:0} 1/min"), TuneColor, below: false);
+                }
+
+                // Grenzüberschreitungen als Punkt am Spitzenwert (Ring in Kartenfarbe trennt ihn von der Kurve).
+                foreach (var ev in result.Events.Where(e => e.Limit.Signal == chart.Signal))
+                {
+                    var marker = plot.Add.Marker(ev.AtRpm, ev.Peak);
+                    marker.MarkerShape = MarkerShape.FilledCircle;
+                    marker.MarkerSize = 10;
+                    marker.MarkerFillColor = ev.Limit.Severity == DamageSeverity.Damage ? DangerColor : WarnColor;
+                    marker.MarkerLineColor = Surface;
+                    marker.MarkerLineWidth = 2;
+                }
             }
 
             var crosshair = plot.Add.VerticalLine(0);
@@ -309,14 +398,43 @@ public sealed partial class DynoView : UserControl
             plot.Axes.AutoScale();
             plot.Axes.SetLimitsX(DynoRunner.StartRpm - 100, DynoRunner.EndRpm + 100);
             var limits = plot.Axes.GetLimits();
-            var span = Math.Max(limits.Top - limits.Bottom, 1e-6);
-            plot.Axes.SetLimitsY(Math.Max(0, limits.Bottom - (span * 0.05)), limits.Top + (span * 0.08));
-            chart.Readout.Text = "Maus über das Diagramm: Werte je Drehzahl";
+            if (chart.Big)
+            {
+                // Feste Skala ab 0, damit die Kurve während der Messung nicht springt.
+                var top = Math.Max(limits.Top, chart.Unit == "PS" ? 160 : 360);
+                if (result is not null)
+                {
+                    top = Math.Max(top, result.Points.Max(chart.Select));
+                }
+
+                plot.Axes.SetLimitsY(0, top * 1.16);
+            }
+            else
+            {
+                var span = Math.Max(limits.Top - limits.Bottom, 1e-6);
+                plot.Axes.SetLimitsY(Math.Max(0, limits.Bottom - (span * 0.05)), limits.Top + (span * 0.08));
+            }
+
+            chart.Readout.Text = ReadoutHint;
             chart.Control.Refresh();
         }
     }
 
-    private static void AddCurve(Plot plot, IReadOnlyList<DynoPoint> points, Func<DynoPoint, double> select, ScottPlot.Color color, float width)
+    private static void AddPeakLabel(Plot plot, double x, double y, string text, ScottPlot.Color color, bool below)
+    {
+        var label = plot.Add.Text(text, x, y);
+        label.LabelFontSize = 12;
+        label.LabelBold = !below;
+        label.LabelFontColor = below ? ScottPlot.Color.FromHex("#98A1AD") : ScottPlot.Color.FromHex("#E7E9EC");
+        label.LabelBackgroundColor = Surface.WithAlpha(0.85);
+        label.LabelBorderColor = color;
+        label.LabelBorderWidth = 1;
+        label.LabelPadding = 3;
+        label.LabelAlignment = below ? Alignment.UpperCenter : Alignment.LowerCenter;
+        label.OffsetY = below ? 10 : -10;
+    }
+
+    private static void AddCurve(Plot plot, IReadOnlyList<DynoPoint> points, Func<DynoPoint, double> select, ScottPlot.Color color, float width, bool dashed)
     {
         var xs = points.Select(p => p.Rpm).ToArray();
         var ys = points.Select(select).ToArray();
@@ -324,31 +442,36 @@ public sealed partial class DynoView : UserControl
         scatter.Color = color;
         scatter.LineWidth = width;
         scatter.MarkerSize = 0;
+        scatter.Smooth = points.Count > 2;
+        if (dashed)
+        {
+            scatter.LinePattern = LinePattern.Dashed;
+        }
     }
 
-    private void OnPointerMoved(DynoChart chart, PointerEventArgs e)
+    private void OnPointerMoved(AvaPlot control, PointerEventArgs e)
     {
         if (_viewModel?.Result is null)
         {
             return;
         }
 
-        var position = e.GetPosition(chart.Control);
-        var scale = (float)chart.Control.DisplayScale;
-        var coordinates = chart.Control.Plot.GetCoordinates(new Pixel((float)position.X * scale, (float)position.Y * scale));
+        var position = e.GetPosition(control);
+        var scale = (float)control.DisplayScale;
+        var coordinates = control.Plot.GetCoordinates(new Pixel((float)position.X * scale, (float)position.Y * scale));
         MoveCrosshair(coordinates.X);
     }
 
     private void MoveCrosshair(double rpm)
     {
-        var result = _viewModel?.Result;
-        if (result is null || result.Points.Count == 0)
+        var points = _viewModel?.VisiblePoints;
+        if (points is null || points.Count == 0)
         {
             return;
         }
 
-        var point = result.Points.MinBy(p => Math.Abs(p.Rpm - rpm))!;
-        var index = result.Points.ToList().IndexOf(point);
+        var point = points.MinBy(p => Math.Abs(p.Rpm - rpm))!;
+        var index = points.ToList().IndexOf(point);
         var stockPoint = _viewModel?.StockResult is { } stock && index < stock.Points.Count ? stock.Points[index] : null;
         foreach (var chart in _charts)
         {
@@ -359,15 +482,27 @@ public sealed partial class DynoView : UserControl
 
             line.X = point.Rpm;
             line.IsVisible = true;
-            var text = string.Create(German, $"{point.Rpm:0} 1/min: Datenstand {chart.Select(point).ToString(chart.Format, German)} {chart.Unit}");
-            if (stockPoint is not null)
+            if (!chart.Big)
             {
-                text += $" · Serie {chart.Select(stockPoint).ToString(chart.Format, German)} {chart.Unit}";
+                var text = string.Create(German, $"{point.Rpm:0} 1/min: Datenstand {chart.Select(point).ToString(chart.Format, German)} {chart.Unit}");
+                if (stockPoint is not null)
+                {
+                    text += $" · Serie {chart.Select(stockPoint).ToString(chart.Format, German)} {chart.Unit}";
+                }
+
+                chart.Readout.Text = text;
             }
 
-            chart.Readout.Text = text;
             chart.Control.Refresh();
         }
+
+        var power = string.Create(German, $"{point.Rpm:0} 1/min: Datenstand {point.PowerPs:0} PS / {point.TorqueNm:0} Nm");
+        if (stockPoint is not null)
+        {
+            power += string.Create(German, $" · Serie {stockPoint.PowerPs:0} PS / {stockPoint.TorqueNm:0} Nm");
+        }
+
+        _powerReadout.Text = power;
     }
 
     private void HideCrosshair()
@@ -377,7 +512,7 @@ public sealed partial class DynoView : UserControl
             if (chart.Crosshair is { } line)
             {
                 line.IsVisible = false;
-                chart.Readout.Text = "Maus über das Diagramm: Werte je Drehzahl";
+                chart.Readout.Text = ReadoutHint;
                 chart.Control.Refresh();
             }
         }
@@ -393,8 +528,13 @@ public sealed partial class DynoView : UserControl
         string? signal,
         AvaPlot control,
         TextBlock readout,
-        Border card)
+        Border? card,
+        bool big)
     {
+        public bool Big { get; } = big;
+
+        public int StockPoints { get; set; }
+
         public string Title { get; } = title;
 
         public string Unit { get; } = unit;
@@ -413,7 +553,7 @@ public sealed partial class DynoView : UserControl
 
         public TextBlock Readout { get; } = readout;
 
-        public Border Card { get; } = card;
+        public Border? Card { get; } = card;
 
         public VerticalLine? Crosshair { get; set; }
 

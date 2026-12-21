@@ -1,0 +1,23 @@
+Fluxbolt - Diagnose, Codierung, Tuning (Simulator)
+====================================================
+
+Starten:      Fluxbolt.exe doppelklicken (kein .NET noetig).
+Aktualisieren: UPDATE.bat doppelklicken - laedt die neueste Version von GitHub
+              und tauscht nur Fluxbolt.exe aus.
+
+Deine Daten liegen getrennt vom Programm in:
+    Dokumente\Fluxbolt\
+        Codierung-Backups\   Backups vor jedem Codier-Schreibvorgang
+        Einstellungen\       Tacho-Layout, 3D-Ansicht
+        Logs\                fluxbolt.log (Fehlerprotokoll)
+        Maps\                die vier Test-Maps (.bin) und eigene Dateien
+        3D-Modelle\          importierte .glb/.obj-Modelle
+        Pruefstand\          Freigabeliste (SHA-256 je Datenstand)
+        Berichte\, Aufzeichnungen\, Mitschnitte\
+Ein Update oder das Loeschen des Programmordners fasst diesen Ordner nicht an.
+
+Privates Repository: UPDATE.bat braucht dann die GitHub CLI ("gh auth login")
+oder die Umgebungsvariable FLUXBOLT_GITHUB_TOKEN.
+
+Nur fuer Motorsport-, Show- und Testfahrzeuge ohne Strassenzulassung auf
+abgesperrtem Privatgelaende, Pruefstaenden oder Rennstrecken.

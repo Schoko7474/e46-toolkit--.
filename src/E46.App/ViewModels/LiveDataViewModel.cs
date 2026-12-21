@@ -298,7 +298,7 @@ public sealed partial class LiveDataViewModel : PageViewModel
     private void OpenRecorder(IReadOnlyList<MeasurementDefinition> selection)
     {
         CloseRecorder();
-        var folder = AppFolders.Get("Aufzeichnungen");
+        var folder = AppFolders.Get(AppFolders.Recordings);
         var mode = _state.IsSimulation ? "sim" : "fzg";
         var path = Path.Combine(folder, $"live_{mode}_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
         _recorder = new CsvRecorder(path, selection);

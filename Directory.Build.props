@@ -5,8 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.1.0</Version>
-    <Product>E46 Toolkit (M47TU)</Product>
+    <Version>0.2.0</Version>
+    <Product>Fluxbolt</Product>
     <Copyright>Private Nutzung</Copyright>
     <SatelliteResourceLanguages>de;en</SatelliteResourceLanguages>
   </PropertyGroup>

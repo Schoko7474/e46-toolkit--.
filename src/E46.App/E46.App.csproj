@@ -2,7 +2,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <RootNamespace>E46.App</RootNamespace>
-    <AssemblyName>E46Toolkit</AssemblyName>
+    <AssemblyName>Fluxbolt</AssemblyName>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <Description>Desktop-App (Avalonia): Verbindung, Tacho, Live-Daten, Fehlerspeicher, Codierung, Prüfstand, Trace.</Description>
@@ -26,6 +27,9 @@
     <ProjectReference Include="..\E46.Simulator\E46.Simulator.csproj" />
     <ProjectReference Include="..\E46.Diagnostics\E46.Diagnostics.csproj" />
     <ProjectReference Include="..\E46.Tuning\E46.Tuning.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\app.ico" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="E46.App.Tests" />

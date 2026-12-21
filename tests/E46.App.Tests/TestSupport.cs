@@ -99,6 +99,18 @@ internal static class Ui
         return path;
     }
 
+    /// <summary>Ein einzelnes Steuerelement scharf (2×) als Bild speichern.</summary>
+    public static string SnapshotControl(Control control, string name)
+    {
+        Pump();
+        var size = new PixelSize((int)Math.Ceiling(control.Bounds.Width * 2), (int)Math.Ceiling(control.Bounds.Height * 2));
+        using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(size, new Vector(192, 192));
+        bitmap.Render(control);
+        var path = Path.Combine(ScreenshotDir, name);
+        bitmap.Save(path, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        return path;
+    }
+
     private static string CreateScreenshotDir()
     {
         var dir = Environment.GetEnvironmentVariable("E46_SCREENSHOT_DIR");

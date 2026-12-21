@@ -58,8 +58,8 @@ public sealed record DamageLimits
 
     public double EgtC { get; init; } = 850;
 
-    /// <summary>Warnung Kupplung/ZMS.</summary>
-    public double TorqueNm { get; init; } = 400;
+    /// <summary>Warnung Kupplung/ZMS (Serienkupplung hält im Modell ca. 420 Nm).</summary>
+    public double TorqueNm { get; init; } = 420;
 
     /// <summary>Warnung Rauch (Trübung).</summary>
     public double SootK { get; init; } = 2.5;
@@ -202,7 +202,7 @@ public sealed record DynoResult(
 
     public string Summary => string.Create(
         CultureInfo.GetCultureInfo("de-DE"),
-        $"{PeakPower.PowerPs:0} PS bei {PeakPower.Rpm:0} 1/min · {PeakTorque.TorqueNm:0} Nm bei {PeakTorque.Rpm:0} 1/min");
+        $"{PeakPower.PowerPs:0} PS bei {Math.Round(PeakPower.Rpm / 10) * 10:0} 1/min · {PeakTorque.TorqueNm:0} Nm bei {Math.Round(PeakTorque.Rpm / 10) * 10:0} 1/min");
 }
 
 /// <summary>
@@ -212,8 +212,8 @@ public sealed record DynoResult(
 /// </summary>
 public static class DynoRunner
 {
-    public const double StartRpm = 1250;
-    public const double EndRpm = 4500;
+    public const double StartRpm = 1500;
+    public const double EndRpm = 5000;
     public const double StepRpm = 250;
 
     public static DynoResult Run(TuneMap tune, DamageLimits? limits = null, IEnumerable<SimFault>? faults = null, double holdSeconds = 3.0)
@@ -239,10 +239,12 @@ public static class DynoRunner
         var points = new List<DynoPoint>();
         var time = 0.0;
         const double dt = 0.05;
-        engine.Advance(TimeSpan.FromSeconds(2)); // Anfahren der ersten Stufe
-        time += 2;
+        engine.Advance(TimeSpan.FromSeconds(3)); // Anfahren der ersten Stufe
+        time += 3;
 
-        for (var rpm = StartRpm; rpm <= EndRpm + 1; rpm += StepRpm)
+        // Gemessen wird bis 5000 1/min oder bis zur Abregeldrehzahl des Datenstands (Serie: 4750 1/min).
+        var lastRpm = Math.Min(EndRpm, tune.RevLimitRpm);
+        for (var rpm = StartRpm; rpm <= lastRpm + 1; rpm += StepRpm)
         {
             engine.BrakeRpm = rpm;
             var samples = new List<IReadOnlyDictionary<string, double>>();

@@ -41,9 +41,12 @@ public sealed partial class AppState : ObservableObject
     public LiveDataHub Hub { get; }
 
     /// <summary>Freigabeliste der Datenstände (Prüfstand → gesperrt/bestanden).</summary>
-    public ApprovalStore Approvals => _approvals ??= new ApprovalStore(Path.Combine(AppFolders.Get("Pruefstand"), "freigaben.json"));
+    public ApprovalStore Approvals => _approvals ??= new ApprovalStore(Path.Combine(AppFolders.Get(AppFolders.Dyno), "freigaben.json"));
 
     private ApprovalStore? _approvals;
+
+    /// <summary>3D-Modell der Fahrzeugansicht (eingebaut oder importiert).</summary>
+    public CarModelLibrary CarModels { get; } = new();
 
     public SimulatorOptions SimulatorOptions { get; }
 
@@ -67,6 +70,42 @@ public sealed partial class AppState : ObservableObject
 
     /// <summary>Wird vor dem Trennen ausgelöst, damit laufende Abfragen sauber stoppen können.</summary>
     public event Func<Task>? Disconnecting;
+
+    /// <summary>Eine Seite möchte zu einer anderen Seite wechseln (Typ des Seiten-ViewModels).</summary>
+    public event Action<Type>? NavigationRequested;
+
+    public void RequestNavigation<TPage>() => NavigationRequested?.Invoke(typeof(TPage));
+
+    /// <summary>
+    /// Startet den Simulator, wenn gerade nichts verbunden ist (das virtuelle Fahrzeug ist dann sofort
+    /// bedienbar). Eine Verbindung zum echten Fahrzeug bleibt unangetastet. Gibt true zurück, wenn der
+    /// Simulator danach läuft.
+    /// </summary>
+    public async Task<bool> EnsureSimulatorAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsSimulation)
+        {
+            return true;
+        }
+
+        if (IsLiveVehicle || _connecting)
+        {
+            return false;
+        }
+
+        _connecting = true;
+        try
+        {
+            await ConnectSimulatorAsync(EngineScenario.Idle, cancellationToken);
+            return true;
+        }
+        finally
+        {
+            _connecting = false;
+        }
+    }
+
+    private bool _connecting;
 
     public async Task ConnectSimulatorAsync(EngineScenario scenario, CancellationToken cancellationToken)
     {

@@ -15,9 +15,9 @@ concurrency:
 
 jobs:
   build:
-    name: Bauen, testen, EXE erzeugen
+    name: Bauen, testen, Fluxbolt.exe erzeugen
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
@@ -68,16 +68,30 @@ jobs:
         shell: cmd
         run: call START.bat /nurbauen
 
+      - name: EXE prüfen (Name, Symbol)
+        shell: powershell
+        run: |
+          $exe = Get-Item app/Fluxbolt.exe
+          "{0:N1} MB" -f ($exe.Length / 1MB)
+          if ($exe.VersionInfo.ProductName -ne 'Fluxbolt') { throw "Produktname: $($exe.VersionInfo.ProductName)" }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe.FullName)
+          if ($null -eq $icon) { throw 'Kein Symbol in der EXE' }
+          "Produkt: $($exe.VersionInfo.ProductName) $($exe.VersionInfo.ProductVersion), Symbol $($icon.Width)x$($icon.Height)"
+
       - name: EXE als Artefakt hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: E46Toolkit-win-x64
-          path: C:\e46\app\E46Toolkit.exe
+          name: Fluxbolt-win-x64
+          path: |
+            C:\e46\app\Fluxbolt.exe
+            C:\e46\UPDATE.bat
+            C:\e46\tools\release\LIESMICH.txt
           if-no-files-found: error
 
       - name: ZIP erstellen
         shell: pwsh
-        run: Compress-Archive -Path app/E46Toolkit.exe -DestinationPath E46Toolkit-win-x64.zip -Force
+        run: Compress-Archive -Path app/Fluxbolt.exe, UPDATE.bat, tools/release/LIESMICH.txt -DestinationPath Fluxbolt-win-x64.zip -Force
 
       - name: Download-Seite "aktuell" aktualisieren
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -87,8 +101,28 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete aktuell --yes --cleanup-tag || true
-          gh release create aktuell E46Toolkit-win-x64.zip \
+          gh release create aktuell Fluxbolt-win-x64.zip \
             --prerelease \
             --target "$GITHUB_SHA" \
-            --title "E46 Toolkit – aktueller Stand" \
-            --notes "Automatisch gebaut aus Commit ${GITHUB_SHA::7}. ZIP entpacken und E46Toolkit.exe per Doppelklick starten (kein .NET nötig). Nur für Testfahrzeuge auf abgesperrtem Gelände."
+            --title "Fluxbolt – aktueller Stand" \
+            --notes "Automatisch gebaut aus Commit ${GITHUB_SHA::7}. ZIP entpacken und Fluxbolt.exe per Doppelklick starten (kein .NET nötig). Später einfach UPDATE.bat doppelklicken – deine Daten in Dokumente\\Fluxbolt bleiben erhalten. Nur für Testfahrzeuge auf abgesperrtem Gelände."
+
+      - name: UPDATE.bat testen (ZIP-Ordner mit alter EXE)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: cmd
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FLUXBOLT_UPDATE_NOSTART: "1"
+        run: |
+          mkdir C:\fb-update-test
+          copy /y UPDATE.bat C:\fb-update-test\ >nul
+          echo alte Version> C:\fb-update-test\Fluxbolt.exe
+          mkdir "%USERPROFILE%\Documents\Fluxbolt\Einstellungen" 2>nul
+          echo {"bleibt":true}> "%USERPROFILE%\Documents\Fluxbolt\Einstellungen\update-test.json"
+          pushd C:\fb-update-test
+          call UPDATE.bat < nul
+          popd
+          fc /b C:\fb-update-test\Fluxbolt.exe C:\e46\app\Fluxbolt.exe >nul || (echo Fluxbolt.exe wurde nicht ersetzt & exit /b 1)
+          if not exist C:\fb-update-test\LIESMICH.txt (echo LIESMICH.txt fehlt & exit /b 1)
+          if not exist "%USERPROFILE%\Documents\Fluxbolt\Einstellungen\update-test.json" (echo Benutzerdaten verloren & exit /b 1)
+          echo UPDATE.bat: EXE ersetzt, Benutzerdaten unveraendert.

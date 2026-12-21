@@ -16,6 +16,10 @@ public sealed class MainWindowTests
         var (window, vm) = Ui.OpenMainWindow();
 
         Assert.Same(vm.Connection, vm.SelectedPage);
+        Assert.Equal("Fluxbolt – Diagnose · Codierung · Tuning", window.Title);
+        Assert.DoesNotContain("E46", window.Title, StringComparison.Ordinal);
+        Assert.Equal("FLUXBOLT", window.FindControl<TextBlock>("BrandName")!.Text);
+        Assert.NotNull(window.FindControl<Image>("BrandLogo")?.Source);
         Assert.Equal("NICHT VERBUNDEN", vm.ModeText);
         Assert.Equal("NUR LESEN · FREIGABE JE AKTION", vm.PolicyText);
         Assert.Equal(

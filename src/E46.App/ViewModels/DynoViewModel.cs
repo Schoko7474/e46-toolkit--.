@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Security.Cryptography;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using E46.App.Controls;
+using E46.App.Rendering;
 using E46.App.Services;
 using E46.Core.Tuning;
 using E46.Diagnostics;
@@ -21,8 +23,12 @@ public sealed record TuneSettings(
     double RailOffsetBar,
     double RailMaxBar,
     double SmokeLambdaMin,
-    double BoostLimitHpa)
+    double BoostLimitHpa,
+    double TorqueTopPercent = 0)
 {
+    /// <summary>Reglerstellung des Seriendatenstands.</summary>
+    public static TuneSettings Stock { get; } = new("Eigene Einstellung (Simulator)", 0, 0, 2450, 0, 1600, 1.20, 2650);
+
     public TuneMap Build(string? name = null) => TunePresets.Adjust(
         TuneMap.Stock,
         name ?? Name,
@@ -32,7 +38,38 @@ public sealed record TuneSettings(
         RailOffsetBar,
         RailMaxBar,
         SmokeLambdaMin,
-        BoostLimitHpa);
+        BoostLimitHpa,
+        TorqueTopPercent);
+}
+
+/// <summary>Eine der vier mitgelieferten Test-Maps als Auswahlkachel.</summary>
+public sealed partial class TestMapItemViewModel(TestMap map) : ViewModelBase
+{
+    public TestMap Map { get; } = map;
+
+    public string Title => Map.Title;
+
+    public string Expectation => Map.Expectation;
+
+    public string Description => Map.Description;
+
+    public string FileName => Map.FileName;
+
+    public string VerdictText => Map.Verdict switch
+    {
+        TestMapVerdict.Passed => "✓ motorsicher",
+        TestMapVerdict.PassedWithWarnings => "▲ an der Grenze",
+        _ => "✕ Motorschaden",
+    };
+
+    public bool IsSafe => Map.Verdict == TestMapVerdict.Passed;
+
+    public bool IsBorderline => Map.Verdict == TestMapVerdict.PassedWithWarnings;
+
+    public bool IsDamaging => Map.Verdict == TestMapVerdict.Blocked;
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
 }
 
 public sealed record BinFindingItem(string Icon, string Text, BinFindingLevel Level)
@@ -117,8 +154,11 @@ public sealed partial class DynoViewModel : PageViewModel
     private static readonly string[] LiveIds =
     [
         EngineModel.Rpm, EngineModel.Power, EngineModel.Torque, EngineModel.BoostActual, EngineModel.AtmosphericPressure,
-        EngineModel.RailActual, EngineModel.ExhaustTemperature, EngineModel.Soot, EngineModel.Pedal,
+        EngineModel.RailActual, EngineModel.ExhaustTemperature, EngineModel.Soot, EngineModel.Pedal, EngineModel.Speed,
     ];
+
+    /// <summary>Zeit je Messpunkt beim Zeichnen der Kurve.</summary>
+    private static readonly TimeSpan RevealStep = TimeSpan.FromMilliseconds(140);
 
     private readonly AppState _state;
     private readonly DamageLimits _limits = new();
@@ -130,18 +170,16 @@ public sealed partial class DynoViewModel : PageViewModel
     private Task<DynoResult>? _stockRun;
     private string? _liveSha;
     private string? _liveFileName;
+    private DispatcherTimer? _revealTimer;
+    private ApprovalRecord? _pendingApproval;
+    private bool _mapsWritten;
 
     public DynoViewModel(AppState state)
         : base("Prüfstand", "Icon.Dyno")
     {
         _state = state;
         _liveMonitor = new DamageMonitor(_limits);
-        Presets =
-        [
-            new OptionItem<TuneSettings>(new TuneSettings(TuneMap.Stock.Name, 0, 0, 2450, 0, 1600, 1.20, 2650), "Serie"),
-            new OptionItem<TuneSettings>(new TuneSettings(TunePresets.Stage1.Name, 14, 200, 2650, 0, 1600, 1.15, 2800), "Stage 1 (moderat)"),
-            new OptionItem<TuneSettings>(new TuneSettings(TunePresets.TooAggressive.Name, 30, 620, 3060, 200, 1800, 1.05, 3300), "Zu aggressiv (Schadenstest)"),
-        ];
+        TestMapItems = [.. TestMaps.All.Select(m => new TestMapItemViewModel(m))];
         Limits = [.. _limits.ToList().Select(l => new LimitItem(
             l.Component,
             string.Create(German, $"{l.Quantity} > {l.Limit.ToString(l.Signal == DamageLimits.BoostRelSignal ? "0.00" : "0.#", German)} {l.Unit}"),
@@ -155,14 +193,27 @@ public sealed partial class DynoViewModel : PageViewModel
             new DynoTileViewModel(EngineModel.ExhaustTemperature, "Abgastemp.", "°C", "0", _limits.EgtC * 0.92, _limits.EgtC),
             new DynoTileViewModel(EngineModel.Soot, "Rauch", "1/m", "0.0", _limits.SootK * 0.8, _limits.SootK),
         ];
-        SelectedPreset = Presets[1];
+        ApplySettings(TuneSettings.Stock);
+        SelectMap(TestMapItems[1], announce: false);
+        SetMessage("„Claude Stage 1“ ist geladen. „Volllast-Messung starten“ – oder links eine andere Test-Map wählen.", false);
         _state.PropertyChanged += OnStateChanged;
     }
 
     /// <summary>Neues Messergebnis (für die Diagramme).</summary>
     public event Action? ResultChanged;
 
-    public IReadOnlyList<OptionItem<TuneSettings>> Presets { get; }
+    /// <summary>Die vier mitgelieferten Test-Maps.</summary>
+    public IReadOnlyList<TestMapItemViewModel> TestMapItems { get; }
+
+    /// <summary>Gewählte Test-Map (null: eigene Einstellung oder eigene Datei).</summary>
+    [ObservableProperty]
+    public partial TestMapItemViewModel? SelectedMap { get; set; }
+
+    /// <summary>Wo die Test-Maps als Datei liegen.</summary>
+    public string MapsFolderText => $"Die vier Test-Maps liegen auch als .bin in {AppFolders.Get(AppFolders.Maps)}.";
+
+    /// <summary>Für Tests: Kurve ohne Animation sofort komplett zeigen.</summary>
+    public bool AnimateRun { get; set; } = true;
 
     public IReadOnlyList<LimitItem> Limits { get; }
 
@@ -171,10 +222,10 @@ public sealed partial class DynoViewModel : PageViewModel
     public DamageLimits DamageLimits => _limits;
 
     [ObservableProperty]
-    public partial OptionItem<TuneSettings> SelectedPreset { get; set; }
+    public partial double TorquePercent { get; set; }
 
     [ObservableProperty]
-    public partial double TorquePercent { get; set; }
+    public partial double TorqueTopPercent { get; set; }
 
     [ObservableProperty]
     public partial double BoostOffset { get; set; }
@@ -193,9 +244,6 @@ public sealed partial class DynoViewModel : PageViewModel
 
     [ObservableProperty]
     public partial double BoostLimit { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsCustom { get; set; }
 
     /// <summary>True: Datenstand aus geladener Datei, Regler sind gesperrt.</summary>
     [ObservableProperty]
@@ -224,10 +272,49 @@ public sealed partial class DynoViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RunCommand))]
+    [NotifyPropertyChangedFor(nameof(IsMeasuring))]
     public partial bool IsRunning { get; set; }
 
     [ObservableProperty]
     public partial DynoResult? Result { get; set; }
+
+    /// <summary>Wie viele Messpunkte die Kurve schon zeigt (Animation während der Messung).</summary>
+    [ObservableProperty]
+    public partial int RevealCount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDamage), nameof(IsMeasuring))]
+    public partial bool IsAnimating { get; set; }
+
+    /// <summary>Drehzahl für die 3D-Szene (Messlauf oder Live-Simulator).</summary>
+    [ObservableProperty]
+    public partial double SceneRpm { get; set; }
+
+    /// <summary>Rollen-/Fahrgeschwindigkeit für die 3D-Szene.</summary>
+    [ObservableProperty]
+    public partial double SceneSpeedKmh { get; set; }
+
+    /// <summary>3D-Szene: Prüfstand (true) oder Straße (false).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SceneOnRoad), nameof(SceneKind))]
+    public partial bool SceneOnDyno { get; set; } = true;
+
+    public CarScene SceneKind => SceneOnDyno ? CarScene.Dyno : CarScene.Road;
+
+    /// <summary>3D-Modell (eingebaut oder importiert).</summary>
+    public CarModelLibrary CarModels => _state.CarModels;
+
+    /// <summary>Messung läuft oder Kurve wird noch gezeichnet.</summary>
+    public bool IsMeasuring => IsRunning || IsAnimating;
+
+    public bool SceneOnRoad
+    {
+        get => !SceneOnDyno;
+        set => SceneOnDyno = !value;
+    }
+
+    [ObservableProperty]
+    public partial string SceneText { get; set; } = "Steht · 0 km/h";
 
     [ObservableProperty]
     public partial DynoResult? StockResult { get; set; }
@@ -293,7 +380,10 @@ public sealed partial class DynoViewModel : PageViewModel
 
     public bool HasResult => Result is not null;
 
-    public bool HasDamage => Result?.HasDamage == true;
+    public bool HasDamage => Result?.HasDamage == true && !IsAnimating;
+
+    /// <summary>Punkte, die die Diagramme gerade zeigen.</summary>
+    public IReadOnlyList<DynoPoint> VisiblePoints => Result is { } r ? r.Points.Take(Math.Clamp(RevealCount, 0, r.Points.Count)).ToList() : [];
 
     public bool HasLiveDamage => LiveDamage.Count > 0;
 
@@ -304,10 +394,10 @@ public sealed partial class DynoViewModel : PageViewModel
     public bool HasMessage => Message is not null;
 
     /// <summary>Datenstand, der gemessen bzw. exportiert wird.</summary>
-    public TuneMap? CurrentTune => UsesFile ? _analysis?.Tune : CurrentSettings.Build(IsCustom ? "Eigene Einstellung (Simulator)" : null);
+    public TuneMap? CurrentTune => UsesFile ? _analysis?.Tune : CurrentSettings.Build();
 
     public TuneSettings CurrentSettings => new(
-        SelectedPreset.Value.Name, TorquePercent, BoostOffset, BoostMax, RailOffset, RailMax, LambdaMin, BoostLimit);
+        TuneSettings.Stock.Name, TorquePercent, BoostOffset, BoostMax, RailOffset, RailMax, LambdaMin, BoostLimit, TorqueTopPercent);
 
     /// <summary>Dateiinhalt des aktuellen Datenstands (geladen oder aus den Reglern gebaut).</summary>
     public byte[]? CurrentBytes => UsesFile ? _fileBytes : CurrentTune is { } tune ? SimBin.Build(tune) : null;
@@ -321,21 +411,24 @@ public sealed partial class DynoViewModel : PageViewModel
                 return FileModified ? Path.GetFileNameWithoutExtension(name) + "_cs.bin" : name;
             }
 
-            string[] slugs = ["serie", "stage1", "aggressiv"];
-            var index = Presets is null ? -1 : Presets.ToList().IndexOf(SelectedPreset);
-            var label = IsCustom || index < 0 ? "eigene" : slugs[index];
-            return $"m47tu_sim_{label}.bin";
+            return "m47tu_eigene_einstellung.bin";
         }
     }
 
     public string CurrentSha => CurrentBytes is { } bytes ? Convert.ToHexString(SHA256.HashData(bytes)) : string.Empty;
 
-    private bool CanRun => !IsRunning && CurrentTune is not null && (!UsesFile || (_analysis?.CanTest == true && !ChecksumsWrong));
+    private bool CanRun => !IsRunning && !IsAnimating && CurrentTune is not null && (!UsesFile || (_analysis?.CanTest == true && !ChecksumsWrong));
 
     /// <summary>Lädt eine Datei (vom Datei-Dialog der Ansicht).</summary>
     public void LoadFile(string name, byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
+        LoadFileCore(name, data);
+        SelectedMap = TestMapItems.FirstOrDefault(m => m.Map.BuildBin().AsSpan().SequenceEqual(data));
+    }
+
+    private void LoadFileCore(string name, byte[] data)
+    {
         FileName = name;
         FileModified = false;
         SetFile(data);
@@ -363,9 +456,30 @@ public sealed partial class DynoViewModel : PageViewModel
 
     public void ReportError(string text) => SetMessage(text, true);
 
+    /// <summary>Eine der vier Test-Maps laden (wie eine .bin-Datei).</summary>
+    [RelayCommand]
+    private void SelectTestMap(TestMapItemViewModel? item)
+    {
+        if (item is not null)
+        {
+            SelectMap(item, announce: true);
+        }
+    }
+
+    /// <summary>Regler auf Serie zurücksetzen.</summary>
+    [RelayCommand]
+    private void ResetSliders()
+    {
+        UseSliders();
+        ApplySettings(TuneSettings.Stock);
+        OnTuneChanged();
+        SetMessage("Regler stehen wieder auf Serie.", false);
+    }
+
     [RelayCommand]
     private void UseSliders()
     {
+        SelectedMap = null;
         UsesFile = false;
         _fileBytes = null;
         _analysis = null;
@@ -402,6 +516,7 @@ public sealed partial class DynoViewModel : PageViewModel
 
         IsRunning = true;
         SetMessage(null, false);
+        StopReveal();
         try
         {
             var sha = Convert.ToHexString(SHA256.HashData(bytes));
@@ -410,9 +525,27 @@ public sealed partial class DynoViewModel : PageViewModel
             var run = Task.Run(() => DynoRunner.Run(tune, _limits));
             var stock = await _stockRun;
             var result = await run;
-            StockResult = stock;
-            Result = result;
             var record = _state.Approvals.Record(sha, fileName, result);
+            StockResult = stock;
+            if (AnimateRun && result.Points.Count > 1)
+            {
+                _pendingApproval = record;
+                IsAnimating = true;
+                RevealCount = 1;
+                Result = result;
+                ResultSummary = "Messung läuft …";
+                ResultDelta = null;
+                DamageItems = [];
+                DtcText = null;
+                UpdateRevealScene();
+                ResultChanged?.Invoke();
+                _revealTimer = new DispatcherTimer(RevealStep, DispatcherPriority.Normal, OnRevealTick);
+                _revealTimer.Start();
+                return;
+            }
+
+            RevealCount = result.Points.Count;
+            Result = result;
             ShowResult(result, stock);
             ShowApproval(record);
             ResultChanged?.Invoke();
@@ -427,14 +560,106 @@ public sealed partial class DynoViewModel : PageViewModel
         }
     }
 
+    private void OnRevealTick(object? sender, EventArgs e)
+    {
+        if (Result is not { } result)
+        {
+            StopReveal();
+            return;
+        }
+
+        if (RevealCount < result.Points.Count)
+        {
+            RevealCount++;
+            UpdateRevealScene();
+            ResultChanged?.Invoke();
+            return;
+        }
+
+        FinishReveal();
+    }
+
+    /// <summary>Animation beenden und das Ergebnis anzeigen.</summary>
+    public void FinishReveal()
+    {
+        StopReveal();
+        if (Result is not { } result)
+        {
+            return;
+        }
+
+        RevealCount = result.Points.Count;
+        if (IsAnimating)
+        {
+            IsAnimating = false;
+            if (StockResult is { } stock)
+            {
+                ShowResult(result, stock);
+            }
+
+            ShowApproval(_pendingApproval);
+            _pendingApproval = null;
+        }
+
+        SceneSpeedKmh = 0;
+        SceneRpm = 0;
+        UpdateSceneText();
+        RunCommand.NotifyCanExecuteChanged();
+        ResultChanged?.Invoke();
+    }
+
+    private void StopReveal()
+    {
+        _revealTimer?.Stop();
+        _revealTimer = null;
+    }
+
+    private void UpdateRevealScene()
+    {
+        if (Result is not { } result || RevealCount < 1)
+        {
+            return;
+        }
+
+        var point = result.Points[Math.Min(RevealCount, result.Points.Count) - 1];
+        SceneRpm = point.Rpm;
+        SceneSpeedKmh = EngineModel.SpeedKmhAt(point.Rpm, 4);
+        ResultSummary = string.Create(German, $"Messung läuft … {point.Rpm:0} 1/min · {point.PowerPs:0} PS · {point.TorqueNm:0} Nm");
+        UpdateSceneText();
+    }
+
+    private void UpdateSceneText() => SceneText = SceneSpeedKmh < 0.5
+        ? "Steht · 0 km/h"
+        : string.Create(German, $"{(SceneOnDyno ? "Rolle" : "Straße")} {SceneSpeedKmh:0} km/h · {SceneRpm:0} 1/min · 4. Gang");
+
+    partial void OnSceneOnDynoChanged(bool value) => UpdateSceneText();
+
+    partial void OnIsAnimatingChanged(bool value) => RunCommand.NotifyCanExecuteChanged();
+
+    partial void OnRevealCountChanged(int value) => OnPropertyChanged(nameof(VisiblePoints));
     // ---- Live ----
 
     /// <summary>Aktuellen Datenstand in den simulierten Motor laden und auf den Prüfstand stellen.</summary>
     [RelayCommand]
-    private void ApplyLive()
+    private async Task ApplyLiveAsync(CancellationToken cancellationToken)
     {
-        if (_state.Simulator is not { } sim || CurrentTune is not { } tune)
+        if (CurrentTune is not { } tune)
         {
+            return;
+        }
+
+        if (_state.Simulator is null && !_state.IsLiveVehicle)
+        {
+            SetMessage("Simulator wird gestartet …", false);
+            await _state.EnsureSimulatorAsync(cancellationToken);
+            UpdateMode();
+        }
+
+        if (_state.Simulator is not { } sim)
+        {
+            SetMessage(_state.IsLiveVehicle
+                ? "Live-Prüfstand geht nur im Simulator – am echten Fahrzeug wird nichts geladen."
+                : "Simulator konnte nicht gestartet werden.", true);
             return;
         }
 
@@ -512,16 +737,11 @@ public sealed partial class DynoViewModel : PageViewModel
 
     partial void OnLiveDamageChanged(IReadOnlyList<DamageItem> value) => OnPropertyChanged(nameof(HasLiveDamage));
 
-    partial void OnSelectedPresetChanged(OptionItem<TuneSettings> value)
+    private void ApplySettings(TuneSettings s)
     {
-        if (value is null)
-        {
-            return;
-        }
-
         _applyingPreset = true;
-        var s = value.Value;
         TorquePercent = s.TorquePercent;
+        TorqueTopPercent = s.TorqueTopPercent;
         BoostOffset = s.BoostOffsetHpa;
         BoostMax = s.BoostMaxHpa;
         RailOffset = s.RailOffsetBar;
@@ -529,11 +749,29 @@ public sealed partial class DynoViewModel : PageViewModel
         LambdaMin = s.SmokeLambdaMin;
         BoostLimit = s.BoostLimitHpa;
         _applyingPreset = false;
-        IsCustom = false;
-        OnTuneChanged();
+    }
+
+    private void SelectMap(TestMapItemViewModel item, bool announce)
+    {
+        LoadFileCore(item.FileName, item.Map.BuildBin());
+        SelectedMap = item;
+        if (announce)
+        {
+            SetMessage($"Test-Map „{item.Title}“ geladen ({item.Expectation}). Jetzt „Volllast-Messung starten“.", false);
+        }
+    }
+
+    partial void OnSelectedMapChanged(TestMapItemViewModel? value)
+    {
+        foreach (var item in TestMapItems)
+        {
+            item.IsSelected = ReferenceEquals(item, value);
+        }
     }
 
     partial void OnTorquePercentChanged(double value) => OnSliderChanged();
+
+    partial void OnTorqueTopPercentChanged(double value) => OnSliderChanged();
 
     partial void OnBoostOffsetChanged(double value) => OnSliderChanged();
 
@@ -567,22 +805,69 @@ public sealed partial class DynoViewModel : PageViewModel
     {
         UpdateMode();
         Resubscribe();
+        WriteTestMapsOnce();
+        _ = ShowStockCurveAsync();
+    }
+
+    /// <summary>Serienkurve vorab rechnen, damit das große Diagramm sofort die gestrichelte Referenz zeigt.</summary>
+    public async Task ShowStockCurveAsync()
+    {
+        if (StockResult is not null)
+        {
+            return;
+        }
+
+        _stockRun ??= Task.Run(() => DynoRunner.Run(TuneMap.Stock, _limits));
+        var stock = await _stockRun;
+        if (StockResult is null)
+        {
+            StockResult = stock;
+            ResultChanged?.Invoke();
+        }
     }
 
     protected override void OnDeactivated()
     {
         _subscription?.Dispose();
         _subscription = null;
+
+        // Seite verlassen: Fahrpedal los, der Simulator rollt aus.
+        if (LivePedal > 0)
+        {
+            LivePedal = 0;
+        }
+
+        if (IsAnimating)
+        {
+            FinishReveal();
+        }
     }
 
-    private void OnSliderChanged()
+    private void WriteTestMapsOnce()
     {
-        if (_applyingPreset)
+        if (_mapsWritten)
         {
             return;
         }
 
-        IsCustom = true;
+        _mapsWritten = true;
+        try
+        {
+            TestMaps.WriteTo(AppFolders.Get(AppFolders.Maps));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Error("Test-Maps konnten nicht abgelegt werden", ex);
+        }
+    }
+
+    private void OnSliderChanged()
+    {
+        if (_applyingPreset || UsesFile)
+        {
+            return;
+        }
+
         OnTuneChanged();
     }
 
@@ -746,6 +1031,13 @@ public sealed partial class DynoViewModel : PageViewModel
         }
 
         LiveRpmText = values.TryGetValue(EngineModel.Rpm, out var rpm) ? rpm.ToString("0", German) + " 1/min" : "–";
+        if (!IsAnimating)
+        {
+            SceneRpm = rpm;
+            SceneSpeedKmh = values.TryGetValue(EngineModel.Speed, out var speed) ? speed : 0;
+            UpdateSceneText();
+        }
+
         var fresh = _liveMonitor.Check(values, sample.Seconds);
         if (fresh.Count == 0)
         {

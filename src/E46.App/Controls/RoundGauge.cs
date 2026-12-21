@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 
 namespace E46.App.Controls;
 
@@ -50,15 +51,15 @@ public sealed class RoundGauge : Control
     private const double SweepAngle = 270;
 
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-    private static readonly IBrush Track = new SolidColorBrush(Color.Parse("#1D3550"));
-    private static readonly IBrush Accent = new SolidColorBrush(Color.Parse("#4C9AFF"));
-    private static readonly IBrush Warn = new SolidColorBrush(Color.Parse("#F5A524"));
-    private static readonly IBrush Danger = new SolidColorBrush(Color.Parse("#E5484D"));
-    private static readonly IBrush Ink = new SolidColorBrush(Color.Parse("#E7E9EC"));
-    private static readonly IBrush Muted = new SolidColorBrush(Color.Parse("#98A1AD"));
-    private static readonly IBrush TickInk = new SolidColorBrush(Color.Parse("#4A515C"));
-    private static readonly IBrush Needle = new SolidColorBrush(Color.Parse("#F2F4F7"));
-    private static readonly IBrush Hub = new SolidColorBrush(Color.Parse("#2A2F38"));
+    private static readonly IBrush Track = new ImmutableSolidColorBrush(Color.Parse("#1D3550"));
+    private static readonly IBrush Accent = new ImmutableSolidColorBrush(Color.Parse("#4C9AFF"));
+    private static readonly IBrush Warn = new ImmutableSolidColorBrush(Color.Parse("#F5A524"));
+    private static readonly IBrush Danger = new ImmutableSolidColorBrush(Color.Parse("#E5484D"));
+    private static readonly IBrush Ink = new ImmutableSolidColorBrush(Color.Parse("#E7E9EC"));
+    private static readonly IBrush Muted = new ImmutableSolidColorBrush(Color.Parse("#98A1AD"));
+    private static readonly IBrush TickInk = new ImmutableSolidColorBrush(Color.Parse("#4A515C"));
+    private static readonly IBrush Needle = new ImmutableSolidColorBrush(Color.Parse("#F2F4F7"));
+    private static readonly IBrush Hub = new ImmutableSolidColorBrush(Color.Parse("#2A2F38"));
     private static readonly Typeface Face = new(FontFamily.Default);
     private static readonly Typeface FaceBold = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
 

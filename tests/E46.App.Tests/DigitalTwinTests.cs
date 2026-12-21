@@ -1,5 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using E46.App.Controls;
+using E46.App.Rendering;
 using E46.App.Services;
 using E46.App.ViewModels;
 using E46.App.Views;
@@ -158,16 +160,109 @@ public sealed class DigitalTwinTests
     }
 
     [AvaloniaFact]
-    public async Task Pruefstand_sperrt_zu_aggressiven_Datenstand_und_laesst_Stage1_durch()
+    public async Task Fahrzeug_steht_bis_Losfahren_Motor_aus_rollt_aus_und_Fehlerknoepfe_landen_im_Fehlerspeicher()
+    {
+        var (window, vm) = Ui.OpenMainWindow(Fast);
+        var coding = vm.Coding;
+        vm.SelectedPage = coding;
+        Ui.Pump();
+        var view = Ui.FindView<CodingView>(window);
+
+        // Die Seite startet den Simulator selbst – alle Knöpfe sind sofort bedienbar.
+        await Ui.WaitUntilAsync(() => coding.Snapshot is not null, TimeSpan.FromSeconds(10), "Simulator läuft");
+        var viewport = view.FindControl<CarViewport>("Vehicle3D")!;
+        Assert.Equal(CarScene.Showroom, viewport.Scene);
+        Assert.Same(E46CoupeModel.Instance, viewport.EffectiveModel);
+        Assert.Equal(["Fehler auslösen: LMM", "Fehler: Ladedruck", "Fehler: Glühkerze"], coding.FaultTriggers.Take(3).Select(f => f.Label));
+        Assert.Equal("Zufälligen M47-Fehler erzeugen", coding.RandomFaultTrigger.Label);
+
+        // Motor läuft, Auto steht: 0 km/h, kein Rollen ohne Losfahren.
+        coding.StartEngineCommand.Execute(null);
+        await Ui.WaitUntilAsync(() => coding.Snapshot is { EngineRunning: true }, TimeSpan.FromSeconds(5), "Motor läuft");
+        await Ui.WaitAsync(TimeSpan.FromSeconds(1.5));
+        Assert.Equal(0, coding.Snapshot!.SpeedKmh);
+        Assert.Equal(30, ClusterPreview.ConsumptionReading(coding.Snapshot));
+
+        // Losfahren → Straße, Räder drehen; Motor aus während der Fahrt → rollt auf 0 aus.
+        coding.DriveOffCommand.Execute(null);
+        Assert.True(coding.SceneRoad);
+        Ui.Pump();
+        Assert.Equal(CarScene.Road, viewport.Scene);
+        await Ui.WaitUntilAsync(() => coding.Snapshot is { SpeedKmh: > 20 }, TimeSpan.FromSeconds(20), "Losfahren");
+        viewport.RenderNow(0.5);
+        Assert.True(viewport.FramesRendered > 0);
+        Ui.Screenshot(window, "08a_fahrzeug_3d_strasse.png");
+        var cluster = view.FindControl<ClusterPreview>("Cluster")!;
+        Assert.Same(coding.Snapshot, cluster.Snapshot);
+        cluster.BringIntoView();
+        Ui.Screenshot(window, "08c_kombiinstrument_seite.png");
+        Ui.SnapshotControl(cluster, "08c_kombiinstrument.png");
+        coding.StopEngineCommand.Execute(null);
+        await Ui.WaitUntilAsync(() => coding.Snapshot is { EngineRunning: false }, TimeSpan.FromSeconds(3), "Motor aus");
+        await Ui.WaitUntilAsync(() => coding.Snapshot is { SpeedKmh: < 0.5 }, TimeSpan.FromSeconds(40), "ausrollen");
+        Assert.Equal(0, coding.Snapshot!.Rpm);
+
+        // Fehler-Knöpfe: Code sofort im DDE-Speicher.
+        coding.TriggerFaultCommand.Execute(coding.FaultTriggers[0]);
+        Assert.Equal("P0101", coding.LastTriggeredFault!.Code);
+        Assert.Contains("Fehlerspeicher", coding.FaultMessage, StringComparison.Ordinal);
+        coding.TriggerFaultCommand.Execute(coding.FaultTriggers[1]);
+        coding.TriggerFaultCommand.Execute(coding.FaultTriggers[2]);
+        coding.TriggerFaultCommand.Execute(coding.RandomFaultTrigger);
+        Assert.Equal("DDE", coding.LastTriggeredFault!.EcuId);
+        Ui.Screenshot(window, "08b_fahrzeug_fehler_ausloesen.png");
+
+        coding.GoToFaultMemoryCommand.Execute(null);
+        Ui.Pump();
+        Assert.Same(vm.Faults, vm.SelectedPage);
+        await vm.Faults.ReadAllCommand.ExecuteAsync(null);
+        var codes = vm.Faults.Groups.SelectMany(g => g.Entries).Select(e => e.Code).ToList();
+        Assert.Contains("P0101", codes);
+        Assert.Contains("P0299", codes);
+        Assert.Contains("P0672", codes);
+
+        // Reparieren und löschen.
+        vm.SelectedPage = coding;
+        Ui.Pump();
+        coding.RepairFaultsCommand.Execute(null);
+        vm.SelectedPage = vm.Faults;
+        Ui.Pump();
+        var dde = vm.Faults.Groups.Single(g => g.Id == "DDE");
+        vm.Faults.RequestClear(dde);
+        vm.Faults.ConfirmRepaired = true;
+        vm.Faults.ConfirmNoted = true;
+        await vm.Faults.ConfirmClearCommand.ExecuteAsync(null);
+        Assert.False(vm.Faults.ClearResultIsBad, vm.Faults.ClearResult);
+        Assert.Empty(dde.Entries);
+    }
+
+    [AvaloniaFact]
+    public async Task Pruefstand_misst_die_vier_Test_Maps_und_sperrt_das_Motorschaden_File()
     {
         var (window, vm) = Ui.OpenMainWindow();
         var dyno = vm.Dyno;
+        dyno.AnimateRun = false;
         vm.SelectedPage = dyno;
         Ui.Pump();
         var view = Ui.FindView<DynoView>(window);
         Assert.Equal("NOCH NICHT GEMESSEN", dyno.ApprovalText);
+        Assert.Equal(
+            ["Original-Serie", "Claude Stage 1", "Tuner-Map Aggressiv / Stage 2", "Überzüchtetes Test-File (Motorschaden-Test)"],
+            dyno.TestMapItems.Select(m => m.Title));
+        Assert.Same(dyno.TestMapItems[1], dyno.SelectedMap);
+        Assert.True(dyno.TestMapItems[1].IsSelected);
+        Assert.Equal(4, Directory.GetFiles(AppFolders.Get(AppFolders.Maps), "m47tu_*.bin").Length);
 
-        dyno.SelectedPreset = dyno.Presets[2];
+        // Gestrichelte Serienkurve steht schon vor der ersten Messung im großen Diagramm.
+        await Ui.WaitUntilAsync(() => view.StockPoints > 0, TimeSpan.FromSeconds(10), "Serienkurve");
+        Assert.Equal(0, view.PlottedPoints);
+        Ui.Screenshot(window, "09a_pruefstand_bereit.png");
+
+        // Motorschaden-Test: Schaden, endgültige Sperre.
+        dyno.SelectTestMapCommand.Execute(dyno.TestMapItems[3]);
+        Assert.True(dyno.UsesFile);
+        Assert.True(dyno.TestMapItems[3].IsSelected);
+        Assert.False(dyno.TestMapItems[1].IsSelected);
         await dyno.RunCommand.ExecuteAsync(null);
         Assert.True(dyno.HasDamage);
         Assert.True(dyno.IsBlocked);
@@ -177,27 +272,41 @@ public sealed class DigitalTwinTests
         }
 
         Assert.True(vm.State.Approvals.IsBlocked(dyno.CurrentSha));
-        Assert.Equal(14, view.PlottedPoints);
+        Assert.Equal(dyno.Result!.Points.Count, view.PlottedPoints);
+        Assert.InRange(dyno.Result.Points[0].Rpm, 1450, 1550);
+        Assert.InRange(dyno.Result.Points[^1].Rpm, 4500, 5000);
         view.ShowCrosshair(3010);
-        Assert.StartsWith("3000 1/min: Datenstand", view.ReadoutOf(0));
+        Assert.Matches(@"^(29|30)\d\d 1/min: Datenstand \d+ PS / \d+ Nm", view.ReadoutOf(0));
         Assert.Contains("Serie", view.ReadoutOf(0));
         Ui.Screenshot(window, "09_pruefstand_schaden.png");
         view.FindControl<Avalonia.Controls.Primitives.UniformGrid>("ChartHost")!.BringIntoView();
         Ui.Screenshot(window, "09b_pruefstand_kurven.png");
 
-        dyno.SelectedPreset = dyno.Presets[1];
+        // Stage 2: an der Grenze – besteht mit Warnungen.
+        dyno.SelectTestMapCommand.Execute(dyno.TestMapItems[2]);
         Assert.False(dyno.IsBlocked);
         await dyno.RunCommand.ExecuteAsync(null);
         Assert.False(dyno.HasDamage);
         Assert.True(dyno.IsPassed);
+        Assert.InRange(dyno.Result!.PeakPower.PowerPs, 195, 220);
+
+        // Claude Stage 1: motorsicher, rund 185 PS / 400 Nm.
+        dyno.SelectTestMapCommand.Execute(dyno.TestMapItems[1]);
+        await dyno.RunCommand.ExecuteAsync(null);
+        Assert.False(dyno.HasDamage);
+        Assert.True(dyno.IsPassed);
+        Assert.InRange(dyno.Result!.PeakPower.PowerPs, 178, 192);
+        Assert.InRange(dyno.Result.PeakTorque.TorqueNm, 385, 410);
         Assert.StartsWith("gegenüber Serie +", dyno.ResultDelta);
+        view.FindControl<Avalonia.Controls.Border>("PowerCard")!.BringIntoView();
         Ui.Screenshot(window, "10_pruefstand_stage1.png");
 
         // Verändert, ohne Checksummen anzupassen: erst korrigieren, dann messen.
-        var bytes = SimBin.Build(TunePresets.Stage1);
+        var bytes = TestMaps.ClaudeStage1.BuildBin();
         bytes[SimBin.BoostOffset + 13] ^= 0x10;
         dyno.LoadFile("manipuliert.bin", bytes);
         Assert.True(dyno.UsesFile);
+        Assert.Null(dyno.SelectedMap);
         Assert.True(dyno.ChecksumsWrong);
         Assert.False(dyno.RunCommand.CanExecute(null));
         dyno.CorrectChecksumsCommand.Execute(null);
@@ -208,12 +317,54 @@ public sealed class DigitalTwinTests
         Assert.True(SimBin.Analyze(dyno.GetExportBytes()!).ChecksumsOk);
         Ui.Screenshot(window, "11_pruefstand_datei.png");
 
+        // Unveränderte Test-Map als Datei geladen: wird wiedererkannt.
+        dyno.LoadFile("kopie.bin", TestMaps.Stage2.BuildBin());
+        Assert.Same(dyno.TestMapItems[2], dyno.SelectedMap);
+
         // Echtes EDC16-Abbild (1 MiB): wird erkannt und abgelehnt.
         dyno.LoadFile("echt_edc16.bin", new byte[0x100000]);
         Assert.False(dyno.RunCommand.CanExecute(null));
         Assert.Contains(dyno.Findings, f => f.IsError && f.Text.Contains("EDC16", StringComparison.Ordinal));
         dyno.UseSlidersCommand.Execute(null);
         Assert.True(dyno.RunCommand.CanExecute(null));
+    }
+
+    [AvaloniaFact]
+    public async Task Pruefstand_zeichnet_die_Kurve_waehrend_der_Messung_und_Rad_dreht_auf_der_Rolle()
+    {
+        var (window, vm) = Ui.OpenMainWindow();
+        var dyno = vm.Dyno;
+        vm.SelectedPage = dyno;
+        Ui.Pump();
+        var view = Ui.FindView<DynoView>(window);
+        var scene = view.FindControl<CarViewport>("DynoScene")!;
+        Assert.Equal(CarScene.Dyno, scene.Scene);
+        Assert.Equal(0, dyno.SceneSpeedKmh);
+
+        await dyno.RunCommand.ExecuteAsync(null);
+        Assert.True(dyno.IsAnimating);
+        Assert.True(dyno.IsMeasuring);
+        Assert.False(dyno.HasDamage);
+        var total = dyno.Result!.Points.Count;
+        await Ui.WaitUntilAsync(() => dyno.RevealCount >= total / 2, TimeSpan.FromSeconds(10), "halbe Messung");
+        Assert.InRange(view.PlottedPoints, 2, total - 1);
+        Assert.True(dyno.SceneSpeedKmh > 40, $"{dyno.SceneSpeedKmh} km/h auf der Rolle");
+        Assert.StartsWith("Messung läuft", dyno.ResultSummary, StringComparison.Ordinal);
+        var angle = scene.WheelAngle;
+        scene.Advance(0.5);
+        Assert.NotEqual(angle, scene.WheelAngle);
+        scene.RenderNow(0.5);
+        Ui.Screenshot(window, "09c_pruefstand_messung_laeuft.png");
+
+        await Ui.WaitUntilAsync(() => !dyno.IsAnimating, TimeSpan.FromSeconds(10), "Messung fertig");
+        Assert.Equal(total, view.PlottedPoints);
+        Assert.True(dyno.IsPassed);
+        Assert.Equal(0, dyno.SceneSpeedKmh);
+
+        // Straßen-Ansicht umschalten.
+        dyno.SceneOnRoad = true;
+        Ui.Pump();
+        Assert.Equal(CarScene.Road, scene.Scene);
     }
 
     [AvaloniaFact]
@@ -224,8 +375,8 @@ public sealed class DigitalTwinTests
         var dyno = vm.Dyno;
         vm.SelectedPage = dyno;
         Ui.Pump();
-        dyno.SelectedPreset = dyno.Presets[2];
-        dyno.ApplyLiveCommand.Execute(null);
+        dyno.SelectTestMapCommand.Execute(dyno.TestMapItems[3]);
+        await dyno.ApplyLiveCommand.ExecuteAsync(null);
         Assert.True(dyno.LiveActive);
         Assert.Equal(dyno.CurrentTune!.Name, vm.State.Simulator!.Engine.Tune.Name);
 

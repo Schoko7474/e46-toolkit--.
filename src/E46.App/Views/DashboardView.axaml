@@ -126,7 +126,7 @@
                             <ComboBox ItemsSource="{Binding BrakeOptions}" SelectedItem="{Binding SelectedBrake}" HorizontalAlignment="Stretch" />
                             <StackPanel Spacing="4" IsVisible="{Binding IsHoldBrake}">
                                 <TextBlock Classes="muted" FontSize="12" Text="{Binding BrakeRpm, StringFormat='Bremse hält {0:0} 1/min'}" />
-                                <Slider Minimum="1000" Maximum="4700" Value="{Binding BrakeRpm}" />
+                                <Slider Minimum="1000" Maximum="4750" Value="{Binding BrakeRpm}" />
                             </StackPanel>
                         </StackPanel>
 

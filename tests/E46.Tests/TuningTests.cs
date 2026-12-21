@@ -16,21 +16,79 @@ public sealed class TuningTests
     }
 
     [Fact]
-    public void Dyno_Stage1_GainsPower_StaysBelowLimits()
+    public void Dyno_ClaudeStage1_About185Ps400Nm_HealthyWithoutWarnings()
     {
         var stock = DynoRunner.Run(TunePresets.Stock);
-        var stage1 = DynoRunner.Run(TunePresets.Stage1);
-        Assert.True(stage1.PeakPower.PowerPs > stock.PeakPower.PowerPs + 15, stage1.Summary);
-        Assert.False(stage1.HasDamage, string.Join(" | ", stage1.Events.Select(e => e.Detail)));
-        Assert.True(stage1.Points.Max(p => p.EgtC) < 850);
-        Assert.True(stage1.Points.Max(p => p.BoostRelBar) < 1.75);
+        var stage1 = DynoRunner.Run(TunePresets.ClaudeStage1);
+        Assert.InRange(stage1.PeakPower.PowerPs, 180, 192);
+        Assert.InRange(stage1.PeakTorque.TorqueNm, 390, 410);
+        Assert.True(stage1.PeakPower.PowerPs > stock.PeakPower.PowerPs + 30, stage1.Summary);
+        Assert.Empty(stage1.Events);
+        Assert.True(stage1.Points.Max(p => p.EgtC) < 800, $"AGT {stage1.Points.Max(p => p.EgtC):0}");
+        Assert.True(stage1.Points.Max(p => p.BoostRelBar) <= 1.71);
         Assert.Empty(stage1.DtcCodes);
     }
 
     [Fact]
-    public void Dyno_TooAggressive_BreaksTurboInjectorsAndPistons()
+    public void Dyno_Stage2_About205Ps_AtTheLimit_WarningsButNoDamage()
     {
-        var result = DynoRunner.Run(TunePresets.TooAggressive);
+        var stage2 = DynoRunner.Run(TunePresets.Stage2);
+        Assert.InRange(stage2.PeakPower.PowerPs, 200, 212);
+        Assert.InRange(stage2.PeakTorque.TorqueNm, 425, 445);
+        Assert.False(stage2.HasDamage, string.Join(" | ", stage2.Events.Select(e => e.Detail)));
+        Assert.Contains(stage2.Events, e => e.Limit.Id == "torque" && e.Limit.Severity == DamageSeverity.Warning);
+        Assert.InRange(stage2.Points.Max(p => p.EgtC), 820, 849);
+        Assert.InRange(stage2.Points.Max(p => p.BoostRelBar), 1.70, 1.75);
+    }
+
+    [Fact]
+    public void Dyno_RunsFrom1500To5000_EndsAtTheRevLimiter()
+    {
+        var stock = DynoRunner.Run(TunePresets.Stock);
+        Assert.InRange(stock.Points[0].Rpm, 1470, 1530);
+        Assert.InRange(stock.Points[^1].Rpm, 4720, 4780);
+        Assert.Equal(14, stock.Points.Count);
+
+        var overbred = DynoRunner.Run(TunePresets.Overbred);
+        Assert.InRange(overbred.Points[^1].Rpm, 4970, 5030);
+    }
+
+    [Fact]
+    public void TestMaps_AreFourValidBins_WithExpectedVerdicts()
+    {
+        Assert.Equal(["serie", "stage1", "stage2", "motorschaden"], TestMaps.All.Select(m => m.Id));
+        foreach (var map in TestMaps.All)
+        {
+            var analysis = SimBin.Analyze(map.BuildBin());
+            Assert.True(analysis.CanTest, map.Title);
+            Assert.True(analysis.ChecksumsOk, map.Title);
+            var result = DynoRunner.Run(analysis.Tune!);
+            var verdict = result.HasDamage ? TestMapVerdict.Blocked
+                : result.Events.Count > 0 ? TestMapVerdict.PassedWithWarnings
+                : TestMapVerdict.Passed;
+            Assert.Equal(map.Verdict, verdict);
+        }
+
+        var folder = Path.Combine(Path.GetTempPath(), "e46-maps-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var files = TestMaps.WriteTo(folder);
+            Assert.Equal(4, files.Count);
+            Assert.All(files, f => Assert.True(File.Exists(f)));
+            var before = File.GetLastWriteTimeUtc(files[0]);
+            TestMaps.WriteTo(folder); // unverändert: nicht neu schreiben
+            Assert.Equal(before, File.GetLastWriteTimeUtc(files[0]));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Dyno_Overbred_BreaksTurboInjectorsAndPistons()
+    {
+        var result = DynoRunner.Run(TunePresets.Overbred);
         var ids = result.Events.Where(e => e.Limit.Severity == DamageSeverity.Damage).Select(e => e.Limit.Id).ToHashSet();
         Assert.Contains("turbo", ids);
         Assert.Contains("rail", ids);
@@ -41,15 +99,15 @@ public sealed class TuningTests
     [Fact]
     public void SimBin_RoundTrip_KeepsTune_AndChecksumsMatch()
     {
-        var data = SimBin.Build(TunePresets.Stage1);
+        var data = SimBin.Build(TunePresets.ClaudeStage1);
         var analysis = SimBin.Analyze(data);
         Assert.True(analysis.IsSimulatorBin);
         Assert.True(analysis.ChecksumsOk);
         Assert.False(analysis.HasErrors, string.Join(" | ", analysis.Findings.Select(f => f.Text)));
         Assert.NotNull(analysis.Tune);
-        Assert.Equal(TunePresets.Stage1.TorqueLimiter.Values, analysis.Tune!.TorqueLimiter.Values, (a, b) => Math.Abs(a - b) < 0.01);
-        Assert.Equal(TunePresets.Stage1.BoostTarget.Values, analysis.Tune.BoostTarget.Values, (a, b) => Math.Abs(a - b) <= 0.5);
-        Assert.Equal(TunePresets.Stage1.SmokeLambdaMin, analysis.Tune.SmokeLambdaMin, 3);
+        Assert.Equal(TunePresets.ClaudeStage1.TorqueLimiter.Values, analysis.Tune!.TorqueLimiter.Values, (a, b) => Math.Abs(a - b) < 0.01);
+        Assert.Equal(TunePresets.ClaudeStage1.BoostTarget.Values, analysis.Tune.BoostTarget.Values, (a, b) => Math.Abs(a - b) <= 0.5);
+        Assert.Equal(TunePresets.ClaudeStage1.SmokeLambdaMin, analysis.Tune.SmokeLambdaMin, 3);
     }
 
     [Fact]
@@ -91,7 +149,7 @@ public sealed class TuningTests
         try
         {
             var store = new ApprovalStore(path);
-            var bad = DynoRunner.Run(TunePresets.TooAggressive);
+            var bad = DynoRunner.Run(TunePresets.Overbred);
             var record = store.Record("abc", "zu_aggressiv.bin", bad);
             Assert.Equal(BinApproval.Blocked, record.Status);
 

@@ -5,6 +5,25 @@
              x:Class="E46.App.Views.CodingView"
              x:DataType="vm:CodingViewModel">
 
+    <UserControl.Styles>
+        <Style Selector="Button.faultButton">
+            <Setter Property="Background" Value="#26E5484D" />
+            <Setter Property="BorderBrush" Value="#88E5484D" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="MinHeight" Value="52" />
+        </Style>
+        <Style Selector="Button.faultButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#40E5484D" />
+            <Setter Property="BorderBrush" Value="#E5484D" />
+        </Style>
+        <Style Selector="Button.faultButton.random">
+            <Setter Property="Background" Value="#C43A3F" />
+            <Setter Property="BorderBrush" Value="#E5484D" />
+        </Style>
+    </UserControl.Styles>
+
     <Grid ColumnDefinitions="*,440" Margin="24,20,24,20">
 
         <!-- Virtuelles Fahrzeug -->
@@ -21,46 +40,120 @@
                                Text="▲ Codieren ist nur im Simulator freigegeben. Das Codier-Layout (Byte/Bit) ist am echten E46 nicht bestätigt – der Bus blockiert die Codier-Telegramme am Kabel." />
                 </Border>
                 <Border Classes="notice info" IsVisible="{Binding !IsSimulation}">
-                    <TextBlock TextWrapping="Wrap" FontSize="12"
-                               Text="Unter „Verbindung“ den Simulator starten – dann erscheint hier das virtuelle Fahrzeug." />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <TextBlock TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"
+                                   Text="Das virtuelle Fahrzeug startet automatisch. Falls nicht: hier den Simulator starten." />
+                        <Button Grid.Column="1" x:Name="StartSimulatorButton" Content="Simulator starten" Command="{Binding StartSimulatorCommand}" Classes="accent" />
+                    </Grid>
                 </Border>
 
-                <Border Classes="card" Padding="12" IsVisible="{Binding IsSimulation}">
+                <Border Classes="card" Padding="0" ClipToBounds="True">
+                    <Grid RowDefinitions="Auto,Auto">
+                        <Grid Height="400">
+                            <ctl:CarViewport x:Name="Vehicle3D" Snapshot="{Binding Snapshot}" Scene="{Binding SceneKind}" Model="{Binding CarModels.Current}" />
+                            <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="12" Padding="10,5" CornerRadius="6" Background="#B30F1115">
+                                <TextBlock x:Name="StatusLine" Text="{Binding StatusLine}" FontSize="12" FontWeight="SemiBold" />
+                            </Border>
+                            <Border VerticalAlignment="Top" HorizontalAlignment="Right" Margin="12" Padding="4" CornerRadius="6" Background="#B30F1115">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <RadioButton x:Name="SceneStudioRadio" GroupName="CarScene" Content="Studio" IsChecked="{Binding SceneStudio}" FontSize="12" />
+                                    <RadioButton x:Name="SceneRoadRadio" GroupName="CarScene" Content="Straße" IsChecked="{Binding SceneRoad}" FontSize="12" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="12,8" FontSize="11" Foreground="#C9CED6"
+                                       Text="Ziehen: drehen · Rechts/Shift: verschieben · Mausrad: zoomen · Doppelklick: zurück" />
+                        </Grid>
+                        <StackPanel Grid.Row="1" Spacing="8" Margin="12,10">
+                            <WrapPanel ItemSpacing="6" LineSpacing="6">
+                                <Button x:Name="ImportModelButton" Content="3D-Modell importieren (.glb/.obj)…" Click="OnImportModel" FontSize="12" />
+                                <Button Content="Eingebautes Modell" Command="{Binding UseBuiltInModelCommand}" FontSize="12" />
+                                <Button Content="↻ Hochachse" Command="{Binding RotateModelUpCommand}" FontSize="12"
+                                        ToolTip.Tip="Importiertes Modell um 90° um die Querachse drehen (liegt es auf dem Rücken oder steht hochkant?)" />
+                                <Button Content="↻ Front" Command="{Binding RotateModelFrontCommand}" FontSize="12"
+                                        ToolTip.Tip="Importiertes Modell um 90° um die Hochachse drehen (zeigt die Front in die falsche Richtung?)" />
+                            </WrapPanel>
+                            <TextBlock x:Name="ModelDescription" Text="{Binding CarModels.Description}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border Classes="card" BorderBrush="#88E5484D" BorderThickness="1" IsVisible="{Binding !IsLiveVehicle}">
                     <StackPanel Spacing="10">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="FAHRZEUG" Classes="caption" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" x:Name="StatusLine" Text="{Binding StatusLine}" Classes="muted" FontSize="12" />
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="FEHLER AUSLÖSEN (SIMULATOR)" Classes="caption" Foreground="{StaticResource DangerBrush}" />
+                                <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                           Text="Schreibt den Fehler sofort ins Steuergerät. Danach im Tab „Fehlerspeicher“ auslesen, Reparatur-Hilfe ansehen und löschen." />
+                            </StackPanel>
+                            <Button Grid.Column="1" x:Name="GoToFaultMemoryButton" Content="Zum Fehlerspeicher →" Command="{Binding GoToFaultMemoryCommand}"
+                                    VerticalAlignment="Top" />
                         </Grid>
-                        <ctl:VehiclePreview x:Name="Vehicle" Snapshot="{Binding Snapshot}" MaxWidth="640" HorizontalAlignment="Center" />
-                        <ctl:ClusterPreview x:Name="Cluster" Snapshot="{Binding Snapshot}" MaxWidth="600" HorizontalAlignment="Center" />
+                        <ItemsControl x:Name="FaultTriggerList" ItemsSource="{Binding FaultTriggers}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="3" ColumnSpacing="8" RowSpacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FaultTriggerItem">
+                                    <Button Classes="faultButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Command="{Binding $parent[ItemsControl].((vm:CodingViewModel)DataContext).TriggerFaultCommand}"
+                                            CommandParameter="{Binding}">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Code}" Classes="mono" FontSize="11" Foreground="#FFB4B6" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <UniformGrid Columns="2" ColumnSpacing="8">
+                            <Button x:Name="RandomFaultButton" Classes="faultButton random" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Command="{Binding TriggerFaultCommand}" CommandParameter="{Binding RandomFaultTrigger}">
+                                <TextBlock Text="⚡ Zufälligen M47-Fehler erzeugen" FontWeight="SemiBold" />
+                            </Button>
+                            <Button x:Name="RepairFaultsButton" Content="Alle Defekte reparieren" Command="{Binding RepairFaultsCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        </UniformGrid>
+                        <Border Classes="notice warn" IsVisible="{Binding HasFaultMessage}">
+                            <TextBlock x:Name="FaultMessageText" Text="{Binding FaultMessage}" TextWrapping="Wrap" FontSize="12" />
+                        </Border>
                     </StackPanel>
                 </Border>
 
                 <Border Classes="card" IsVisible="{Binding IsSimulation}">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="SZENARIEN" Classes="caption" />
+                        <TextBlock Text="FAHREN &amp; BEDIENEN" Classes="caption" />
                         <WrapPanel ItemSpacing="6" LineSpacing="6">
                             <Button x:Name="IgnitionOnButton" Content="Zündung ein" Command="{Binding IgnitionOnCommand}" />
-                            <Button Content="Zündung aus" Command="{Binding IgnitionOffCommand}" />
+                            <Button x:Name="IgnitionOffButton" Content="Zündung aus" Command="{Binding IgnitionOffCommand}" />
                             <Button x:Name="StartEngineButton" Content="Motor starten" Command="{Binding StartEngineCommand}" />
-                            <Button Content="Motor aus" Command="{Binding StopEngineCommand}" />
-                            <Button x:Name="DriveOffButton" Content="Losfahren (&gt; 15 km/h)" Command="{Binding DriveOffCommand}" />
-                            <Button Content="Anhalten" Command="{Binding HaltCommand}" />
+                            <Button x:Name="StopEngineButton" Content="Motor aus" Command="{Binding StopEngineCommand}" />
+                            <Button x:Name="DriveOffButton" Content="Anfahren / Losfahren (30 km/h)" Command="{Binding DriveOffCommand}" Classes="accent" />
+                            <Button x:Name="DriveFastButton" Content="Schneller (80 km/h)" Command="{Binding DriveFastCommand}" />
+                            <Button x:Name="HaltButton" Content="Anhalten" Command="{Binding HaltCommand}" />
                             <Button x:Name="LockButton" Content="Abschließen" Command="{Binding LockCarCommand}" />
                             <Button Content="Aufschließen" Command="{Binding UnlockCarCommand}" />
-                            <Button Content="◀ Blinker links" Command="{Binding IndicatorLeftCommand}" />
+                            <Button x:Name="IndicatorLeftButton" Content="◀ Blinker links" Command="{Binding IndicatorLeftCommand}" />
                             <Button Content="Blinker rechts ▶" Command="{Binding IndicatorRightCommand}" />
                         </WrapPanel>
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                             <TextBlock Text="Lichtschalter" Classes="muted" FontSize="12" VerticalAlignment="Center" />
-<StackPanel Grid.Column="1" x:Name="LightSwitch" Orientation="Horizontal" Spacing="16">
+                            <StackPanel Grid.Column="1" x:Name="LightSwitch" Orientation="Horizontal" Spacing="16">
                                 <RadioButton GroupName="Licht" Content="0" IsChecked="{Binding IsLightOff}" />
                                 <RadioButton GroupName="Licht" Content="Standlicht" IsChecked="{Binding IsLightParking}" />
-                                <RadioButton GroupName="Licht" Content="Abblendlicht" IsChecked="{Binding IsLightLowBeam}" />
+                                <RadioButton x:Name="LowBeamRadio" GroupName="Licht" Content="Abblendlicht" IsChecked="{Binding IsLightLowBeam}" />
                             </StackPanel>
                         </Grid>
                         <ToggleSwitch IsChecked="{Binding LowBeamLeftDefect}"
                                       OnContent="Abblendlicht links defekt (Simulator)" OffContent="Abblendlicht links defekt (Simulator)" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card" Padding="12" IsVisible="{Binding IsSimulation}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="KOMBIINSTRUMENT" Classes="caption" />
+                        <ctl:ClusterPreview x:Name="Cluster" Snapshot="{Binding Snapshot}" MaxWidth="900" HorizontalAlignment="Center" />
                     </StackPanel>
                 </Border>
 

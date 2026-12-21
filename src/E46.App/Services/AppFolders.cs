@@ -1,10 +1,52 @@
 namespace E46.App.Services;
 
-/// <summary>Ablageorte der App (Dokumente\E46Toolkit\…).</summary>
+/// <summary>
+/// Ablageorte der Benutzerdaten: <c>Dokumente\Fluxbolt\…</c> – getrennt vom Programmordner, damit ein
+/// Update (UPDATE.bat) die Programmdateien ersetzen kann, ohne Backups, Einstellungen, Logs,
+/// Maps oder 3D-Modelle anzufassen.
+/// </summary>
 public static class AppFolders
 {
+    /// <summary>Aufzeichnungen der Live-Daten (CSV).</summary>
+    public const string Recordings = "Aufzeichnungen";
+
+    /// <summary>Telegramm-Mitschnitte.</summary>
+    public const string Traces = "Mitschnitte";
+
+    /// <summary>Fehlerspeicher-Berichte.</summary>
+    public const string Reports = "Berichte";
+
+    /// <summary>Backups der Codierdaten.</summary>
+    public const string CodingBackups = "Codierung-Backups";
+
+    /// <summary>Prüfstand: Freigabeliste.</summary>
+    public const string Dyno = "Pruefstand";
+
+    /// <summary>Einstellungen (Tacho-Layout, 3D-Ansicht …).</summary>
+    public const string Settings = "Einstellungen";
+
+    /// <summary>Test-Maps und eigene .bin-Dateien.</summary>
+    public const string Maps = "Maps";
+
+    /// <summary>Importierte 3D-Modelle (.glb/.obj).</summary>
+    public const string Models = "3D-Modelle";
+
+    /// <summary>Fehlerprotokoll der App.</summary>
+    public const string Logs = "Logs";
+
+    private static readonly Lock Gate = new();
+    private static bool _migrated;
+
     /// <summary>Für Tests umlenkbar.</summary>
     public static string? RootOverride { get; set; }
+
+    /// <summary>Für Tests: anstelle von „Dokumente“.</summary>
+    public static string? DocumentsOverride { get; set; }
+
+    /// <summary>Meldung der Übernahme aus dem alten Ordner (null = nichts übernommen).</summary>
+    public static string? MigrationNote { get; private set; }
+
+    public static IReadOnlyList<string> All { get; } = [Recordings, Traces, Reports, CodingBackups, Dyno, Settings, Maps, Models, Logs];
 
     public static string Root
     {
@@ -15,13 +57,24 @@ public static class AppFolders
                 return overridden;
             }
 
-            var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            if (string.IsNullOrEmpty(documents))
+            var documents = Documents;
+            var root = Path.Combine(documents, Branding.DataFolderName);
+            MigrateOnce(Path.Combine(documents, Branding.LegacyDataFolderName), root);
+            return root;
+        }
+    }
+
+    private static string Documents
+    {
+        get
+        {
+            if (DocumentsOverride is { } d)
             {
-                documents = AppContext.BaseDirectory;
+                return d;
             }
 
-            return Path.Combine(documents, "E46Toolkit");
+            var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            return string.IsNullOrEmpty(documents) ? AppContext.BaseDirectory : documents;
         }
     }
 
@@ -30,5 +83,70 @@ public static class AppFolders
         var path = Path.Combine(Root, name);
         Directory.CreateDirectory(path);
         return path;
+    }
+
+    /// <summary>Für Tests: Übernahme erneut erlauben.</summary>
+    internal static void ResetMigration()
+    {
+        lock (Gate)
+        {
+            _migrated = false;
+            MigrationNote = null;
+        }
+    }
+
+    /// <summary>
+    /// Übernimmt einmalig die Daten aus dem alten Ordner <c>Dokumente\E46Toolkit</c>: Ist der neue Ordner
+    /// noch nicht da, wird der alte umbenannt; sonst werden fehlende Dateien kopiert. Nichts wird gelöscht
+    /// oder überschrieben.
+    /// </summary>
+    internal static void MigrateOnce(string legacy, string root)
+    {
+        lock (Gate)
+        {
+            if (_migrated)
+            {
+                return;
+            }
+
+            _migrated = true;
+            if (!Directory.Exists(legacy))
+            {
+                return;
+            }
+
+            try
+            {
+                if (!Directory.Exists(root))
+                {
+                    Directory.Move(legacy, root);
+                    MigrationNote = $"Daten aus „{legacy}“ nach „{root}“ übernommen.";
+                    return;
+                }
+
+                var copied = 0;
+                foreach (var file in Directory.EnumerateFiles(legacy, "*", SearchOption.AllDirectories))
+                {
+                    var target = Path.Combine(root, Path.GetRelativePath(legacy, file));
+                    if (File.Exists(target))
+                    {
+                        continue;
+                    }
+
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.Copy(file, target);
+                    copied++;
+                }
+
+                if (copied > 0)
+                {
+                    MigrationNote = $"{copied} Dateien aus „{legacy}“ übernommen (der alte Ordner bleibt bestehen).";
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                MigrationNote = $"Alte Daten konnten nicht übernommen werden: {ex.Message}";
+            }
+        }
     }
 }
