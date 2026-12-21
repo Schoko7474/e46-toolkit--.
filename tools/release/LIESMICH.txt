@@ -1,5 +1,5 @@
-Fluxbolt - Diagnose, Codierung, Tuning (Simulator)
-====================================================
+Fluxbolt 0.3.0 - Diagnose, Codierung, Tuning (Simulator)
+==========================================================
 
 Starten:      Fluxbolt.exe doppelklicken (kein .NET noetig).
 Aktualisieren: UPDATE.bat doppelklicken - laedt die neueste Version von GitHub
@@ -8,7 +8,8 @@ Aktualisieren: UPDATE.bat doppelklicken - laedt die neueste Version von GitHub
 Deine Daten liegen getrennt vom Programm in:
     Dokumente\Fluxbolt\
         Codierung-Backups\   Backups vor jedem Codier-Schreibvorgang
-        Einstellungen\       Tacho-Layout, 3D-Ansicht
+        Einstellungen\       Tacho-Layout, 3D-Ansicht, Fahrzeugwahl
+        Lichtspiele\         eigene Lichtshows aus dem Lichtspiel-Editor
         Logs\                fluxbolt.log (Fehlerprotokoll)
         Maps\                die vier Test-Maps (.bin) und eigene Dateien
         3D-Modelle\          importierte .glb/.obj-Modelle
