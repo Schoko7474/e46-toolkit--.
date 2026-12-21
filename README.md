@@ -8,11 +8,28 @@ Mit eingebautem **digitalem Zwilling** (Motor, Karosserie, Kombi, Prüfstand, 3D
 damit alles erst am PC ausprobiert werden kann. Der Name ist markenneutral; das Fahrzeug ist
 nur ein Profil.
 
+Im Simulator stehen drei Fahrzeuge zur Wahl (oben in der Kopfzeile), je mit eigenem Motor,
+Steuergeräten, Kennlinien, Kombi und Prüfstandsgrenzen:
+
+| Fahrzeug | Motor | Leistung | Echtes Fahrzeug |
+|---|---|---|---|
+| BMW E46 320cd Coupé (2003) | M47TU, DDE 5.0 | 150 PS / 330 Nm | K-Line, nur lesen |
+| BMW E91 318d Touring (2007) | N47, DDE 7.1, DPF | 143 PS / 300 Nm | nur Simulator (D-CAN folgt) |
+| BMW F06 640d Gran Coupé (2013) | N57Z Biturbo, DDE 7.31, DPF | 313 PS / 630 Nm | nur Simulator |
+
 > Private Nutzung an eigenen Motorsport-, Show- und Testfahrzeugen ohne Straßenzulassung,
 > nur auf abgesperrtem Privatgelände, Prüfstand oder Rennstrecke. Am echten Fahrzeug ist die
 > App **nur lesend**. Fehlerspeicher-Löschen braucht eine Bestätigung je Vorgang. Codieren und
 > Datenstände laufen bisher **nur im Simulator**. Keine Wegfahrsperren- und keine
 > Abgas-Abschaltfunktionen.
+
+| Codierung & Fahrzeug: 3D-Vorschau, Fahren, Codierliste | Lichtspiel-Editor („Show-Modus“) |
+|---|---|
+| ![Codierung](docs/img/08_codierung_fahrzeug.png) | ![Lichtspiel](docs/img/13_lichtspiel.png) |
+
+| Service & Fahrzeug-Check: km- und FIN-Abgleich | DPF-Regeneration (E91 318d) |
+|---|---|
+| ![Service](docs/img/14_service_check.png) | ![DPF](docs/img/14b_service_dpf_e91.png) |
 
 | Virtuelles Fahrzeug in 3D (Straße) | E46-Diesel-Kombiinstrument |
 |---|---|
@@ -25,6 +42,10 @@ nur ein Profil.
 | Motorschaden-Test: Datei gesperrt | Fehlerspeicher mit Reparaturhilfe |
 |---|---|
 | ![Schaden](docs/img/09_pruefstand_schaden.png) | ![Fehlerspeicher](docs/img/07_fehlerspeicher_reparaturhilfe.png) |
+
+| Prüfstand mit E91 318d | Fehler auslösen (im Fehlerspeicher) |
+|---|---|
+| ![E91](docs/img/15_fahrzeug_e91.png) | ![Fehler auslösen](docs/img/08b_fehler_ausloesen.png) |
 
 ## Herunterladen und starten (Windows)
 
@@ -64,7 +85,8 @@ Alles, was du erzeugst, liegt **getrennt vom Programm** in `Dokumente\Fluxbolt\`
 | Ordner | Inhalt |
 |---|---|
 | `Codierung-Backups\` | Backup (JSON + SHA-256) vor jedem Codier-Schreibvorgang |
-| `Einstellungen\` | Tacho-Layout (`tacho.json`), 3D-Modell-Wahl (`3d-modell.json`) |
+| `Einstellungen\` | Tacho-Layout (`tacho.json`), 3D-Modell-Wahl (`3d-modell.json`), Fahrzeugwahl (`fahrzeug.json`) |
+| `Lichtspiele\` | eigene Lichtshows (JSON) aus dem Lichtspiel-Editor |
 | `Logs\` | `fluxbolt.log` – Fehlerprotokoll der App |
 | `Maps\` | die vier Test-Maps als .bin und eigene Dateien |
 | `3D-Modelle\` | importierte .glb/.gltf/.obj (mit .mtl/.bin/Texturen) |
@@ -79,23 +101,54 @@ Daten aus dem früheren Ordner `Dokumente\E46Toolkit` werden beim ersten Start �
 
 | Seite | Inhalt | Echtes Auto | Simulator |
 |---|---|---|---|
-| Verbindung | Simulator oder K+DCAN-Kabel, Steuergeräte-Suche, Fehler-Einspeisung | ✅ lesen | ✅ |
-| Tacho & Fahrpedal | Frei belegbare Rundinstrumente (Drehzahl 0–6000 mit Warnung ab 4500 und Rot ab 4750, Geschwindigkeit, Ladedruck Soll/Ist, Rail, Luftmasse, Kühlmittel, Öl, Abgastemperatur, Batterie …), Layout wird gespeichert. Fahrpedal 0–100 %, Last (frei drehen, Straße, Prüfstand mit Bremse) | nur Anzeige | ✅ |
-| Live-Daten | Diagramme je Größe, Min/Max, CSV-Aufzeichnung | ✅ lesen | ✅ |
-| Fehlerspeicher | DDE, GM5, LSZ, Kombi lesen. Je Code: Bedeutung, typische M47TU-Ursachen, Prüfschritte mit Live-Werten, Hinweise vor dem Löschen. Löschen erst nach zwei Bestätigungen, danach Vorher/Nachher-Vergleich und Bericht | ✅ lesen, Löschen mit Bestätigung | ✅ |
-| Codierung & Fahrzeug | **3D-Modell** (drehen, zoomen, verschieben; Studio oder Straße bei Dämmerung) mit leuchtenden Standlichtringen, Abblendlicht, Blinkern, Rück- und Bremslichtern und drehenden Rädern. **Import** eigener .glb/.gltf/.obj. **Fehler-Knöpfe**: LMM, Ladedruck, Glühkerze, AGR, Raildruck, Abblendlicht, zufälliger M47-Fehler. **Kombi** im E46-Diesel-Stil. Fahren & Bedienen: Zündung, Motor an/aus (jederzeit, das Auto rollt aus), Anfahren 30 km/h, schneller 80 km/h, Anhalten, ZV, Blinker, Licht. Das Auto steht, bis du losfährst. Codierung mit Backup, Rücklese-Vergleich, Wiederherstellung | ❌ gesperrt | ✅ |
-| Prüfstand | **Vier Test-Maps** (siehe unten) oder eigene .bin, Prüfung und Checksummen-Korrektur, Hex-Vergleich mit Serie. **Volllastmessung 1500–5000 1/min** im 4. Gang: großes Diagramm PS und Nm über Drehzahl, gestrichelte Serienkurve (150 PS / 330 Nm), die Kurve entsteht während der Messung, das Auto dreht dazu in 3D auf der Rolle (oder fährt auf der Straße). Schadensmodell: Lader > 1,75 bar, Rail > 1700 bar, Abgas > 850 °C. Ein Schaden sperrt die Datei (SHA-256). Live-Betrieb mit Fahrpedal | – | ✅ |
-| Telegramme | Jeder Rahmen mit Zeitstempel, Filter, Export | ✅ | ✅ |
+| Verbindung | Simulator (je gewähltem Fahrzeug) oder K+DCAN-Kabel, Steuergeräte-Suche | lesen | ja |
+| Tacho & Fahrpedal | Frei belegbare Rundinstrumente (Drehzahl mit Warn- und Rotbereich je Motor, Geschwindigkeit, Ladedruck Soll/Ist, Rail, Luftmasse, Kühlmittel, Öl, Abgastemperatur, Batterie …), Layout wird gespeichert. Zeiger laufen im Bildschirmtakt weich nach. Fahrpedal 0–100 %, Last (frei drehen, Straße, Prüfstand mit Bremse) | nur Anzeige | ja |
+| Live-Daten | Diagramme je Größe, Min/Max, CSV-Aufzeichnung | lesen | ja |
+| Fehlerspeicher | Alle Steuergeräte lesen. Je Code: Bedeutung, typische Ursachen, Prüfschritte mit Live-Werten, Hinweise vor dem Löschen. Löschen erst nach zwei Bestätigungen, danach Vorher/Nachher-Vergleich und Bericht. **Fehler auslösen (Simulator)**: LMM, Ladedruck, Glühkerze, AGR, Raildruck, Abblendlicht, zufälliger Fehler | lesen, Löschen mit Bestätigung | ja |
+| Codierung & Fahrzeug | **Vorschau** mit Splitter und Zoom, Umschalter „3D-Fahrzeug / Kombiinstrument“. 3D-Modell (drehen, zoomen, verschieben; Studio oder Straße bei Dämmerung) mit Standlichtringen, Abblend- und Fernlicht, Nebelscheinwerfern, Blinkern, Rück- und Bremslichtern, drehenden Rädern; Import eigener .glb/.gltf/.obj. **Fahren & Bedienen**: Zündung, Motor, Anfahren, schneller, Anhalten, ZV, Blinker, Licht. **Codierliste** mit 42 Funktionen in GM5, LSZ, Kombi, IHKA und PDC (gruppiert, durchsuchbar, Wirkung am virtuellen Auto), Backup und Rücklese-Vergleich. **Lichtspiel-Editor** (siehe unten) | gesperrt | ja |
+| Service & Check | **Gebrauchtwagen-Check**: Kilometerstand aus Kombi, LSZ/FRM, CAS, DDE und Getriebe gleichzeitig lesen und vergleichen, FIN über alle Steuergeräte abgleichen (Alarm bei Abweichung). **Service-Intervalle** (SIA beim E46, CBS bei E91/F06) zurücksetzen. **Batterie registrieren** (Kapazität, Blei-Säure/AGM, IBS). **DPF**: Ruß, Asche, Differenzdruck, Zwangsregeneration mit Vorbedingungen (Kühlmittel > 75 °C, Motor läuft, Tank, keine Fehler) | lesen (km, FIN) | ja |
+| Prüfstand | **Vier Test-Maps** je Fahrzeug oder eigene .bin, Prüfung und Checksummen-Korrektur, Hex-Vergleich mit Serie. **Volllastmessung** im Prüfstandsgang: großes Diagramm PS und Nm über Drehzahl, gestrichelte Serienkurve, die Kurve entsteht während der Messung, das Auto dreht dazu in 3D in der Prüfstandshalle (oder fährt auf der Straße). Schadensmodell je Motor (Lader, Rail, Abgas, Kupplung). Ein Schaden sperrt die Datei (SHA-256). Live-Betrieb mit Fahrpedal | – | ja |
+| Telegramme | Jeder Rahmen mit Zeitstempel, Filter, Export | ja | ja |
 | ECU-Flasher | geplant (Phase 4 am Fahrzeug) | – | – |
+
+### Codierliste (Simulator)
+
+Die Liste orientiert sich an dem, was gängige Codier-Werkzeuge für den E46 anbieten:
+
+- **GM5**: Verriegeln beim Anfahren, Entriegeln bei Zündung aus, automatisch wiederverriegeln,
+  selektives Entriegeln, Blinkerquittierung und akustische Quittierung (je Verriegeln und
+  Entriegeln), Komfortöffnen und -schließen über den Funkschlüssel, Außenspiegel anklappen,
+  Heckklappe per Funk, Innenlicht-Nachleuchten, Panikalarm
+- **LSZ**: Tagfahrlicht über Abblendlicht, US-Standlicht/Angel Eyes als Tagfahrlicht,
+  Rückleuchten mit Tagfahrlicht, Komfortblinker (Tippblinken 3× oder 5×), Heimleuchten
+  (Follow-me-home), Begrüßungslicht, Nebel bei Fernlicht, Kaltüberwachung, LED-Rückleuchten,
+  Bremslicht blinkt bei Gefahrenbremsung
+- **Kombi**: digitale Geschwindigkeit, Momentanverbrauch, Öltemperatur, Begrüßungstext,
+  Gurt-Gong, Geschwindigkeitswarnung, Serviceanzeige beim Start
+- **IHKA**: Sitzheizungs-, Klima- und Umluft-Memory, Restwärme, AUC ab Start
+- **PDC**: automatisch im Rückwärtsgang, vorne beim Anfahren, lauterer Warnton,
+  Anhängerbetrieb, Radio leiser bei Warnung
+
+Jede Funktion zeigt, was sie tut und wie man sie im Simulator testet.
+
+### Lichtspiel („BimmerLights“-Modus, nur virtuell)
+
+Eine frei programmierbare Lichtshow für Show- und Track-Fahrzeuge: Schritt-Sequenzer mit
+Abblendlicht, Fernlicht, Standlichtringen, Blinkern links und rechts, Nebelscheinwerfern und
+Rückleuchten, Takt 50–1000 ms, Wiederholen, Vorlagen (Begrüßung, Wechselblinken, Stroboskop,
+Herzschlag Angel Eyes, Lauflicht, Finale), Speichern und Laden als JSON. Die Show läuft live am 3D-Modell. Am echten
+Fahrzeug wäre das ein Stellgliedtest (schreibend) – der Editor ist dort ausgeblendet.
 
 ### Die vier Test-Maps (nur Simulator)
 
 | Test-Map | Ergebnis im Modell | Urteil |
 |---|---|---|
-| Original-Serie | 150 PS / 330 Nm | ✓ motorsicher (Referenz) |
-| Claude Stage 1 | ca. 186 PS / 398 Nm | ✓ motorsicher |
-| Tuner-Map Aggressiv / Stage 2 | ca. 208 PS / 432 Nm | ▲ an der Grenze (Drehmoment über 420 Nm, Kupplung/ZMS) |
-| Überzüchtetes Test-File | über 240 PS, Lader/Injektoren/Kolben | ✕ Motorschaden, Datei gesperrt |
+| Original-Serie | 150 PS / 330 Nm | motorsicher (Referenz) |
+| Claude Stage 1 | ca. 186 PS / 398 Nm | motorsicher |
+| Tuner-Map Aggressiv / Stage 2 | ca. 208 PS / 432 Nm | an der Grenze (Drehmoment über 420 Nm, Kupplung/ZMS) |
+| Überzüchtetes Test-File | über 240 PS, Lader/Injektoren/Kolben | Motorschaden, Datei gesperrt |
+
+Werte für den E46 320cd. E91 318d und F06 640d haben eigene Test-Maps und Grenzen.
 
 Die Werte stammen aus dem Motormodell des Simulators, nicht von einem echten Prüfstand. Die
 Dateien liegen zusätzlich als .bin in `Dokumente\Fluxbolt\Maps`.
@@ -123,20 +176,22 @@ dotnet run --project src/E46.Cli -- scan --port COM3 --trace scan.txt
 dotnet test E46Toolkit.slnx
 ```
 
-139 Kern-Tests (Telegramme, Profil, Sicherheits-Policy, Motormodell, Fahrzeugbedienung,
-Fehlerspeicher, Codierung mit Backup, Bin-Prüfung, Checksummen, Prüfstand, Test-Maps,
-Freigabeliste) und 21 App-Tests (alle Seiten, Fehler-Knöpfe bis zum Löschen, Prüfstand mit
-den vier Test-Maps, 3D-Renderer, .obj/.glb-Import, Datenordner-Übernahme, Kombi). Die UI-Tests
+184 Kern-Tests (Telegramme, drei Fahrzeugprofile, Sicherheits-Policy, Motormodelle,
+Fahrzeugbedienung, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service-Funktionen,
+Bin-Prüfung, Checksummen, Prüfstand, Test-Maps, Freigabeliste) und 29 App-Tests (alle Seiten,
+Tacho-Tab nach vielen Wechseln, Fehler-Knöpfe bis zum Löschen, Prüfstand, Fahrzeugwechsel,
+Service & Check, Lichtspiel am 3D-Modell, 3D-Renderer, .obj/.glb-Import, Kombi). Die UI-Tests
 laufen ohne Bildschirm und erzeugen Screenshots (`E46_SCREENSHOT_DIR`).
 
 ## Aufbau
 
 ```
-src/E46.Core          Fahrzeugprofil (JSON), Fehlercode-Wissen, Codier-Katalog, Kennlinien
+src/E46.Core          Fahrzeuge und Profile (JSON), Fehlercode-Wissen, Codier-Katalog,
+                      Kennlinien, Lichtspiel, Service-Telegramme
 src/E46.Protocols     DS2, KWP2000, K-Line-Echo, DiagnosticBus mit Nur-Lese-Policy
 src/E46.Transport     Serielles K-Line-Kabel (FTDI), Port-Erkennung
-src/E46.Simulator     Virtueller E46: Motormodell, DDE/GM5/LSZ/Kombi, Karosserie, Defekte
-src/E46.Diagnostics   Suche, Live-Daten, Fehlerspeicher, Codierung (Backup), CSV
+src/E46.Simulator     Virtuelle Fahrzeuge: Motormodelle, Steuergeräte, Karosserie, Service, Defekte
+src/E46.Diagnostics   Suche, Live-Daten, Fehlerspeicher, Codierung (Backup), Service, CSV
 src/E46.Tuning        Simulator-.bin, Checksummen, Prüfstand, Schadensmodell, Freigabeliste
 src/E46.Cli           Kommandozeile „e46“
 src/E46.App           Desktop-App „Fluxbolt“ (Avalonia), 3D-Software-Renderer, Import .glb/.obj

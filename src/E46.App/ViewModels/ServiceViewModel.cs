@@ -403,7 +403,7 @@ public sealed partial class ServiceViewModel : PageViewModel
     public bool HasDpf => Vehicle.Engine.HasDpf;
 
     public string DpfNote => HasDpf
-        ? string.Create(German, $"{Vehicle.Engine.Code}: Die DDE regeneriert ab ca. {EngineModel.DpfRegenThreshold:0} g Ruß selbst (Fahrt über 50 km/h). Die Zwangsregeneration im Stand braucht Kühlmittel über {EngineModel.DpfMinCoolant:0} °C, stehendes Fahrzeug, keinen Notlauf und mindestens 1/4 Tank.")
+        ? string.Create(German, $"{Vehicle.Engine.Code}: Die DDE regeneriert ab ca. {EngineModel.DpfRegenThreshold:0} g Ruß selbst (Fahrt über 50 km/h). Die Zwangsregeneration im Stand braucht Kühlmittel über {EngineModel.DpfMinCoolant:0} °C, stehendes Fahrzeug, keinen Notlauf und mindestens 15 % Tank (1/4 empfohlen).")
         : $"Der {Vehicle.ShortName} ({Vehicle.Year}, {Vehicle.Engine.Code}) hat keinen Dieselpartikelfilter – Regeneration entfällt.";
 
     [ObservableProperty]
@@ -558,7 +558,7 @@ public sealed partial class ServiceViewModel : PageViewModel
             new(coolant is { } cc ? string.Create(German, $"Kühlmittel über {EngineModel.DpfMinCoolant:0} °C (jetzt {cc:0} °C)") : $"Kühlmittel über {EngineModel.DpfMinCoolant:0} °C", coolant > EngineModel.DpfMinCoolant),
             new("Fahrzeug steht", speed is < 1),
             new("Kein Notlauf", !limp),
-            new(fuel is { } ff ? string.Create(German, $"Tank mindestens 1/4 (jetzt {ff:0} l)") : "Tank mindestens 1/4", fuel >= Vehicle.FuelTankLiters * 0.15),
+            new(fuel is { } ff ? string.Create(German, $"Tank nicht fast leer, mind. 15 % (jetzt {ff:0} l)") : "Tank nicht fast leer, mind. 15 %", fuel >= Vehicle.FuelTankLiters * 0.15),
         ];
     }
 

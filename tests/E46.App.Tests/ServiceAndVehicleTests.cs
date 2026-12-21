@@ -89,6 +89,12 @@ public sealed class ServiceAndVehicleTests
         Assert.Same(ClusterStyle.E9xDiesel, vm.Coding.ClusterStyle);
         Assert.Contains("CBS", vm.Service.ServiceSystemText, StringComparison.Ordinal);
         Ui.Pump();
+
+        // Die neue Prüfstandsseite zeigt die 3D-Szene (erstes Bild nach dem Wechsel).
+        var scene = Ui.FindView<DynoView>(window).FindControl<CarViewport>("DynoScene")!;
+        scene.RenderNow(0.5);
+        Assert.True(scene.FramesRendered > 0);
+        Ui.Pump();
         Ui.Screenshot(window, "15_fahrzeug_e91.png");
 
         // Scan findet die Steuergeräte des E91 (Rollen-IDs, Kurznamen JBE/FRM2/CAS3).
