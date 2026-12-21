@@ -52,31 +52,35 @@
                                                     LowWarnBelow="{Binding LowWarnBelow}"
                                                     Unit="{Binding Unit}" Decimals="{Binding Decimals}"
                                                     Message="{Binding Message}" />
-                                    <StackPanel Spacing="6" IsVisible="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).IsEditing}">
-                                        <TextBlock Text="Messwert" Classes="muted" FontSize="11" />
-                                        <ComboBox ItemsSource="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).MeasurementOptions}"
-                                                  SelectedItem="{Binding Measurement}" HorizontalAlignment="Stretch" />
-                                        <TextBlock Text="Sollwert-Marke" Classes="muted" FontSize="11" />
-                                        <ComboBox ItemsSource="{Binding $parent[ItemsControl].((vm:DashboardViewModel)DataContext).SetpointOptions}"
-                                                  SelectedItem="{Binding SetpointOption}" HorizontalAlignment="Stretch" />
-                                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6" RowSpacing="2">
-                                            <TextBlock Text="Min" Classes="muted" FontSize="11" />
-                                            <TextBlock Grid.Column="1" Text="Max" Classes="muted" FontSize="11" />
-                                            <NumericUpDown Grid.Row="1" Value="{Binding MinimumEdit}" FormatString="0.##" ShowButtonSpinner="False" />
-                                            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding MaximumEdit}" FormatString="0.##" ShowButtonSpinner="False" />
-                                            <TextBlock Grid.Row="2" Text="Warnung ab" Classes="muted" FontSize="11" />
-                                            <TextBlock Grid.Row="2" Grid.Column="1" Text="Grenze ab" Classes="muted" FontSize="11" />
-                                            <NumericUpDown Grid.Row="3" Value="{Binding WarnEdit}" FormatString="0.##" ShowButtonSpinner="False" PlaceholderText="aus" />
-                                            <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding DangerEdit}" FormatString="0.##" ShowButtonSpinner="False" PlaceholderText="aus" />
-                                        </Grid>
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                            <StackPanel>
-                                                <TextBlock Text="Warnung unter" Classes="muted" FontSize="11" />
-                                                <NumericUpDown Value="{Binding LowWarnEdit}" FormatString="0.##" ShowButtonSpinner="False" PlaceholderText="aus" />
-                                            </StackPanel>
-                                            <Button Grid.Column="1" Content="Entfernen" Command="{Binding RemoveCommand}" VerticalAlignment="Bottom" />
-                                        </Grid>
-                                    </StackPanel>
+                                    <ContentControl Content="{Binding Editor}">
+                                        <ContentControl.ContentTemplate>
+                                            <DataTemplate x:DataType="vm:GaugeSlotViewModel">
+                                                <StackPanel Spacing="6">
+                                                    <TextBlock Text="Messwert" Classes="muted" FontSize="11" />
+                                                    <ComboBox ItemsSource="{Binding MeasurementOptions}" SelectedItem="{Binding Measurement}" HorizontalAlignment="Stretch" />
+                                                    <TextBlock Text="Sollwert-Marke" Classes="muted" FontSize="11" />
+                                                    <ComboBox ItemsSource="{Binding SetpointOptions}" SelectedItem="{Binding SetpointOption}" HorizontalAlignment="Stretch" />
+                                                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6" RowSpacing="2">
+                                                        <TextBlock Text="Min" Classes="muted" FontSize="11" />
+                                                        <TextBlock Grid.Column="1" Text="Max" Classes="muted" FontSize="11" />
+                                                        <NumericUpDown Grid.Row="1" Value="{Binding MinimumEdit}" FormatString="0.##" ShowButtonSpinner="False" />
+                                                        <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding MaximumEdit}" FormatString="0.##" ShowButtonSpinner="False" />
+                                                        <TextBlock Grid.Row="2" Text="Warnung ab" Classes="muted" FontSize="11" />
+                                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Grenze ab" Classes="muted" FontSize="11" />
+                                                        <NumericUpDown Grid.Row="3" Value="{Binding WarnEdit}" FormatString="0.##" ShowButtonSpinner="False" PlaceholderText="aus" />
+                                                        <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding DangerEdit}" FormatString="0.##" ShowButtonSpinner="False" PlaceholderText="aus" />
+                                                    </Grid>
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                        <StackPanel>
+                                                            <TextBlock Text="Warnung unter" Classes="muted" FontSize="11" />
+                                                            <NumericUpDown Value="{Binding LowWarnEdit}" FormatString="0.##" ShowButtonSpinner="False" PlaceholderText="aus" />
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1" Content="Entfernen" Command="{Binding RemoveCommand}" VerticalAlignment="Bottom" />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ContentControl.ContentTemplate>
+                                    </ContentControl>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>

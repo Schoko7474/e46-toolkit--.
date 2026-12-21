@@ -90,8 +90,27 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     partial void OnSelectedPageChanged(PageViewModel oldValue, PageViewModel newValue)
     {
         // Beim ersten Setzen ist der alte Wert null (Feld noch nicht initialisiert).
-        (oldValue as PageViewModel)?.SetActive(false);
-        (newValue as PageViewModel)?.SetActive(true);
+        // Ein Fehler beim Aktivieren darf die Navigation nie blockieren: Er wird protokolliert,
+        // die Seite wird trotzdem angezeigt.
+        SafeSetActive(oldValue, false);
+        SafeSetActive(newValue, true);
+    }
+
+    private static void SafeSetActive(PageViewModel? page, bool active)
+    {
+        if (page is null)
+        {
+            return;
+        }
+
+        try
+        {
+            page.SetActive(active);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error($"Seite „{page.Title}“ {(active ? "aktivieren" : "verlassen")}", ex);
+        }
     }
 
     [ObservableProperty]

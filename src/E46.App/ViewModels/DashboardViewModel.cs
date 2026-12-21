@@ -50,12 +50,66 @@ public sealed partial class GaugeSlotViewModel : ViewModelBase
         LowWarnEdit = (decimal?)config.LowWarnBelow;
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title), nameof(Unit), nameof(Decimals))]
-    public partial MeasurementOption Measurement { get; set; }
+    /// <summary>
+    /// Gewählter Messwert. Null wird ignoriert: Eine ComboBox, die beim Seitenwechsel kurz ihre
+    /// Liste verliert, schreibt sonst null zurück – danach ließ sich der Tacho nicht mehr öffnen.
+    /// </summary>
+    public MeasurementOption Measurement
+    {
+        get => _measurement;
+        set
+        {
+            if (value is null)
+            {
+                RestoreBinding(nameof(Measurement));
+                return;
+            }
 
-    [ObservableProperty]
-    public partial MeasurementOption SetpointOption { get; set; }
+            if (SetProperty(ref _measurement, value))
+            {
+                OnPropertyChanged(nameof(Title));
+                OnPropertyChanged(nameof(Unit));
+                OnPropertyChanged(nameof(Decimals));
+                OnMeasurementChanged(value);
+            }
+        }
+    }
+
+    private MeasurementOption _measurement = null!;
+
+    /// <summary>Sollwert-Marke (null wird wie bei <see cref="Measurement"/> ignoriert).</summary>
+    public MeasurementOption SetpointOption
+    {
+        get => _setpointOption;
+        set
+        {
+            if (value is null)
+            {
+                RestoreBinding(nameof(SetpointOption));
+                return;
+            }
+
+            if (SetProperty(ref _setpointOption, value))
+            {
+                OnSetpointOptionChanged(value);
+            }
+        }
+    }
+
+    private MeasurementOption _setpointOption = null!;
+
+    /// <summary>Auswahllisten direkt am Eintrag (nicht über die Vorfahren-Bindung der Seite).</summary>
+    public IReadOnlyList<MeasurementOption> MeasurementOptions => _owner.MeasurementOptions;
+
+    public IReadOnlyList<MeasurementOption> SetpointOptions => _owner.SetpointOptions;
+
+    /// <summary>Nur im Bearbeiten-Modus gesetzt: Die Einstell-Elemente werden erst dann erzeugt.</summary>
+    public GaugeSlotViewModel? Editor => _owner.IsEditing ? this : null;
+
+    internal void NotifyEditing() => OnPropertyChanged(nameof(Editor));
+
+    private void RestoreBinding(string property) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => OnPropertyChanged(property), Avalonia.Threading.DispatcherPriority.Background);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Minimum))]
@@ -149,7 +203,7 @@ public sealed partial class GaugeSlotViewModel : ViewModelBase
         Message = "–";
     }
 
-    partial void OnMeasurementChanged(MeasurementOption value)
+    private void OnMeasurementChanged(MeasurementOption value)
     {
         if (_owner.Find(value.Id) is { } definition)
         {
@@ -164,7 +218,7 @@ public sealed partial class GaugeSlotViewModel : ViewModelBase
         _owner.OnLayoutChanged();
     }
 
-    partial void OnSetpointOptionChanged(MeasurementOption value) => _owner.OnLayoutChanged();
+    private void OnSetpointOptionChanged(MeasurementOption value) => _owner.OnLayoutChanged();
 }
 
 /// <summary>
@@ -245,6 +299,14 @@ public sealed partial class DashboardViewModel : PageViewModel
 
     [ObservableProperty]
     public partial bool IsEditing { get; set; }
+
+    partial void OnIsEditingChanged(bool value)
+    {
+        foreach (var gauge in Gauges)
+        {
+            gauge.NotifyEditing();
+        }
+    }
 
     [ObservableProperty]
     public partial double Pedal { get; set; }

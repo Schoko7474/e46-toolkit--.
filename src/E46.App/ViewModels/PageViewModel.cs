@@ -31,6 +31,7 @@ public abstract class PageViewModel(string title, string iconKey, string? phaseT
             return;
         }
 
+        // Der Zustand wird vorher gesetzt: Wirft das Aktivieren, räumt das spätere Verlassen trotzdem auf.
         IsActive = active;
         if (active)
         {
