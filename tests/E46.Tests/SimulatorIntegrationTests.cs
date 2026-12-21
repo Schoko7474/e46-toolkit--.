@@ -289,15 +289,25 @@ public sealed class SimulatorIntegrationTests
         var (bus, _, _) = await TestVehicle.ConnectAsync();
         await using var _ = bus;
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        cts.CancelAfter(TimeSpan.FromMilliseconds(300));
+        cts.CancelAfter(TimeSpan.FromSeconds(20)); // Notbremse, falls der Abbruch nicht greift
 
+        // Abbruch mitten im Lauf (nach dem zweiten Messwertsatz) – unabhängig davon, wie schnell
+        // der Rechner ist: Die Schleife muss danach ohne Ausnahme und ohne weiteren Satz enden.
         var count = 0;
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var cancelledAt = TimeSpan.Zero;
         await foreach (var _2 in new LiveDataService(bus).RunAsync(bus.Profile.Measurements, TimeSpan.FromMilliseconds(20), cts.Token))
         {
             count++;
+            if (count == 2)
+            {
+                cancelledAt = stopwatch.Elapsed;
+                await cts.CancelAsync();
+            }
         }
 
-        Assert.True(count > 0);
+        Assert.Equal(2, count);
+        Assert.True(stopwatch.Elapsed - cancelledAt < TimeSpan.FromSeconds(3), $"Ende {(stopwatch.Elapsed - cancelledAt).TotalMilliseconds:0} ms nach dem Abbruch");
     }
 
     /// <summary>Stehende Uhr: das Modell bewegt sich nur über Advance().</summary>
