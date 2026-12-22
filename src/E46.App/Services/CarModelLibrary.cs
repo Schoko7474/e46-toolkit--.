@@ -6,7 +6,7 @@ namespace E46.App.Services;
 
 /// <summary>
 /// Welches 3D-Modell die App zeigt: das eingebaute E46 Coupé oder ein importiertes .glb/.obj.
-/// Importierte Dateien werden nach <c>Dokumente\Fluxbolt\3D-Modelle</c> kopiert; die Wahl
+/// Importierte Dateien werden nach <c>Dokumente\TrackCore\3D-Modelle</c> kopiert; die Wahl
 /// (Datei, Drehung) steht in <c>Einstellungen\3d-modell.json</c> und überlebt Updates.
 /// </summary>
 public sealed partial class CarModelLibrary : ObservableObject

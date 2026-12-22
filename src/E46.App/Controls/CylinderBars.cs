@@ -37,8 +37,8 @@ public sealed class CylinderBars : Control
     private const double LabelHeight = 20;
 
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-    private static readonly Typeface Regular = new("avares://Fluxbolt/Assets/Fonts#Barlow");
-    private static readonly Typeface Bold = new("avares://Fluxbolt/Assets/Fonts#Barlow Semi Condensed", FontStyle.Normal, FontWeight.SemiBold);
+    private static readonly Typeface Regular = new("avares://TrackCore/Assets/Fonts#Barlow");
+    private static readonly Typeface Bold = new("avares://TrackCore/Assets/Fonts#Barlow Semi Condensed", FontStyle.Normal, FontWeight.SemiBold);
     private static readonly IImmutableBrush Text = Brush("#EEF2F6");
     private static readonly IImmutableBrush Muted = Brush("#9AA7B6");
     private static readonly IImmutableBrush Band = Brush("#1F3DCB80");

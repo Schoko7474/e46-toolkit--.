@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: Bauen, testen, Fluxbolt.exe erzeugen
+    name: Bauen, testen, TrackCore.exe erzeugen
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -71,9 +71,9 @@ jobs:
       - name: EXE prüfen (Name, Symbol)
         shell: powershell
         run: |
-          $exe = Get-Item app/Fluxbolt.exe
+          $exe = Get-Item app/TrackCore.exe
           "{0:N1} MB" -f ($exe.Length / 1MB)
-          if ($exe.VersionInfo.ProductName -ne 'Fluxbolt') { throw "Produktname: $($exe.VersionInfo.ProductName)" }
+          if ($exe.VersionInfo.ProductName -ne 'TrackCore') { throw "Produktname: $($exe.VersionInfo.ProductName)" }
           Add-Type -AssemblyName System.Drawing
           $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe.FullName)
           if ($null -eq $icon) { throw 'Kein Symbol in der EXE' }
@@ -81,12 +81,19 @@ jobs:
 
       - name: ZIP erstellen
         shell: pwsh
-        run: Compress-Archive -Path app/Fluxbolt.exe, Install-Desktop.bat, UPDATE.bat, tools/release/LIESMICH.txt -DestinationPath Fluxbolt-win-x64.zip -Force
+        run: |
+          $dateien = 'Install-Desktop.bat', 'UPDATE.bat', 'tools/release/LIESMICH.txt'
+          Compress-Archive -Path (@('app/TrackCore.exe') + $dateien) -DestinationPath TrackCore-win-x64.zip -Force
+          # Der UPDATE.bat bis Version 0.6 sucht genau diesen Namen mit einer Fluxbolt.exe darin. Ohne die Datei
+          # fänden vorhandene Installationen das Update nicht.
+          New-Item uebergang -ItemType Directory -Force | Out-Null
+          Copy-Item app/TrackCore.exe uebergang/Fluxbolt.exe
+          Compress-Archive -Path (@('uebergang/Fluxbolt.exe') + $dateien) -DestinationPath Fluxbolt-win-x64.zip -Force
 
       # Startet das fertige Programm wirklich. Scheitert ein Start, gibt es kein Release.
-      - name: Starttest (Einrichten, Fluxbolt.exe starten, Fehlermeldung)
+      - name: Starttest (Einrichten, TrackCore.exe starten, Fehlermeldung)
         shell: pwsh
-        run: ./tools/ci/Starttest.ps1 -Zip Fluxbolt-win-x64.zip
+        run: ./tools/ci/Starttest.ps1 -Zip TrackCore-win-x64.zip
 
       - name: Bilder vom Starttest sichern
         if: always()
@@ -99,9 +106,9 @@ jobs:
       - name: EXE als Artefakt hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: Fluxbolt-win-x64
+          name: TrackCore-win-x64
           path: |
-            C:\e46\app\Fluxbolt.exe
+            C:\e46\app\TrackCore.exe
             C:\e46\Install-Desktop.bat
             C:\e46\UPDATE.bat
             C:\e46\tools\release\LIESMICH.txt
@@ -115,31 +122,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete aktuell --yes --cleanup-tag || true
-          gh release create aktuell Fluxbolt-win-x64.zip \
+          gh release create aktuell TrackCore-win-x64.zip Fluxbolt-win-x64.zip \
             --prerelease \
             --target "$GITHUB_SHA" \
-            --title "Fluxbolt – aktueller Stand" \
-            --notes "Automatisch gebaut aus Commit ${GITHUB_SHA::7}. ZIP entpacken und Install-Desktop.bat doppelklicken: Fluxbolt liegt dann auf dem Desktop und im Startmenü. Oder Fluxbolt.exe direkt starten (kein .NET nötig). Vor der Veröffentlichung wurde das Programm auf Windows gestartet und geprüft. Später einfach UPDATE.bat doppelklicken – deine Daten in Dokumente\\Fluxbolt bleiben erhalten. Nur für Testfahrzeuge auf abgesperrtem Gelände."
+            --title "TrackCore – aktueller Stand" \
+            --notes "Automatisch gebaut aus Commit ${GITHUB_SHA::7}. **TrackCore-win-x64.zip** laden, entpacken und Install-Desktop.bat doppelklicken: TrackCore liegt dann auf dem Desktop und im Startmenü. Oder TrackCore.exe direkt starten (kein .NET nötig). Vor der Veröffentlichung wurde das Programm auf Windows gestartet und geprüft. Später einfach UPDATE.bat doppelklicken – deine Daten in Dokumente\\TrackCore bleiben erhalten. Bis Version 0.6 hieß das Programm Fluxbolt: Install-Desktop.bat löst die alte Installation ab, und der erste Start übernimmt die Daten aus Dokumente\\Fluxbolt. Fluxbolt-win-x64.zip braucht nur der alte UPDATE.bat. Nur für Testfahrzeuge auf abgesperrtem Gelände."
 
-      - name: UPDATE.bat testen (ZIP-Ordner mit alter EXE)
+      - name: UPDATE.bat testen (Umstieg von Fluxbolt 0.6, normales Update)
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        shell: cmd
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          FLUXBOLT_UPDATE_NOSTART: "1"
-        run: |
-          mkdir C:\fb-update-test
-          copy /y UPDATE.bat C:\fb-update-test\ >nul
-          echo alte Version> C:\fb-update-test\Fluxbolt.exe
-          echo alte Version> "%LOCALAPPDATA%\Fluxbolt\Fluxbolt.exe"
-          mkdir "%USERPROFILE%\Documents\Fluxbolt\Einstellungen" 2>nul
-          echo {"bleibt":true}> "%USERPROFILE%\Documents\Fluxbolt\Einstellungen\update-test.json"
-          pushd C:\fb-update-test
-          call UPDATE.bat < nul
-          popd
-          fc /b C:\fb-update-test\Fluxbolt.exe C:\e46\app\Fluxbolt.exe >nul || (echo Fluxbolt.exe wurde nicht ersetzt & exit /b 1)
-          fc /b "%LOCALAPPDATA%\Fluxbolt\Fluxbolt.exe" C:\e46\app\Fluxbolt.exe >nul || (echo Eingerichtete Kopie wurde nicht ersetzt & exit /b 1)
-          if not exist C:\fb-update-test\Install-Desktop.bat (echo Install-Desktop.bat fehlt & exit /b 1)
-          if not exist C:\fb-update-test\LIESMICH.txt (echo LIESMICH.txt fehlt & exit /b 1)
-          if not exist "%USERPROFILE%\Documents\Fluxbolt\Einstellungen\update-test.json" (echo Benutzerdaten verloren & exit /b 1)
-          echo UPDATE.bat: EXE ersetzt, Benutzerdaten unveraendert.
+        run: ./tools/ci/Updatetest.ps1

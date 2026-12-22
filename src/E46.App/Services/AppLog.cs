@@ -2,12 +2,12 @@ using System.Globalization;
 
 namespace E46.App.Services;
 
-/// <summary>Einfaches Fehlerprotokoll unter <c>Dokumente\Fluxbolt\Logs\fluxbolt.log</c> (für Fehlermeldungen an den Entwickler).</summary>
+/// <summary>Einfaches Fehlerprotokoll unter <c>Dokumente\TrackCore\Logs\trackcore.log</c> (für Fehlermeldungen an den Entwickler).</summary>
 public static class AppLog
 {
     private static readonly Lock Gate = new();
 
-    public static string FilePath => Path.Combine(AppFolders.Get(AppFolders.Logs), "fluxbolt.log");
+    public static string FilePath => Path.Combine(AppFolders.Get(AppFolders.Logs), "trackcore.log");
 
     public static void Info(string text) => Write("INFO", text);
 

@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace E46.App.Services;
 
 /// <summary>
-/// Schutznetz: Jeder Fehler, der die App beenden würde, landet in <c>Dokumente\Fluxbolt\Logs\crash.log</c> und
+/// Schutznetz: Jeder Fehler, der die App beenden würde, landet in <c>Dokumente\TrackCore\Logs\crash.log</c> und
 /// wird als Windows-Meldung angezeigt. Die App verschwindet damit nie lautlos.
 /// </summary>
 public static class CrashGuard

@@ -1,5 +1,24 @@
 # Änderungen
 
+## 0.7.0 – 2026-12-22: Fluxbolt heißt jetzt TrackCore
+
+Download: `TrackCore-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken.
+**Vorhandene Installation:** `UPDATE.bat` zweimal doppelklicken. Der erste Lauf holt die neue Version noch unter dem
+alten Dateinamen, der zweite ersetzt Programmdateien und Verknüpfungen.
+
+### Neu
+- **Neuer Name:** TrackCore mit dem Untertitel „Diagnose · Codierung · Prüfstand & Kennfeld-Werkstatt“ in Fenster, Titelleiste, Skripten, Release und Doku. Die Programmdatei heißt `TrackCore.exe`, das Protokoll `trackcore.log`.
+- **Neues Logo:** dunkler Sechskant mit Tacho-Ring und leuchtendem Blitz, als Vektorgrafik in der Kopfzeile und als Windows-Symbol in zehn Größen von 16 bis 256 Pixel. Kleine Größen haben eine eigene, vereinfachte Zeichnung.
+- **Daten kommen mit:** Der erste Start übernimmt `Dokumente\Fluxbolt` nach `Dokumente\TrackCore` – Einstellungen, Protokolle, Backups, Maps und alles andere – und meldet das oben im Fenster. Gibt es den neuen Ordner schon oder ist eine Datei geöffnet, werden fehlende Dateien kopiert, und der alte Ordner bleibt stehen. Überschrieben oder gelöscht wird nichts. Dasselbe gilt für den Ausweichordner `%LOCALAPPDATA%\Fluxbolt\Daten`.
+- **`Install-Desktop.bat` löst die alte Installation ab:** Programmdateien in `%LOCALAPPDATA%\Fluxbolt` und die Verknüpfungen „Fluxbolt“ verschwinden, Daten dort bleiben.
+
+### Gut zu wissen
+- Hast du Fluxbolt.exe beim „Überwachten Ordnerzugriff“ von Windows zugelassen, braucht TrackCore.exe dieselbe Freigabe. TrackCore sagt das beim Start.
+- Aus `FLUXBOLT_GITHUB_TOKEN` wird `TRACKCORE_GITHUB_TOKEN`. `UPDATE.bat` nimmt den alten Namen weiter an.
+- Repository und Projektdateien (`E46Toolkit.slnx`, `E46.*`) heißen unverändert.
+
+Getestet: 428 Kern-Tests, 100 UI-Tests, der Starttest und der Umstieg von Fluxbolt 0.6 auf Windows in der CI.
+
 ## 0.6.0 – 2026-12-22
 
 Download: `Fluxbolt-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken;

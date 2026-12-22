@@ -5,8 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.6.0</Version>
-    <Product>Fluxbolt</Product>
+    <Version>0.7.0</Version>
+    <Product>TrackCore</Product>
     <Copyright>Private Nutzung</Copyright>
     <SatelliteResourceLanguages>de;en</SatelliteResourceLanguages>
   </PropertyGroup>

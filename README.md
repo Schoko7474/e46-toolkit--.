@@ -1,8 +1,8 @@
-<p align="center"><img src="docs/img/logo-256.png" width="128" alt="Fluxbolt-Logo: Blitz in einem Rundinstrument"></p>
+<p align="center"><img src="docs/img/logo-512.png" width="160" alt="TrackCore-Logo: Sechskant mit Tacho-Ring und Blitz"></p>
 
-# Fluxbolt
+# TrackCore
 
-**Diagnose · Codierung · Tuning** für BMW, VW, Audi, Seat und Škoda. Fluxbolt erkennt Protokoll,
+**Diagnose · Codierung · Prüfstand & Kennfeld-Werkstatt** für BMW, VW, Audi, Seat und Škoda. TrackCore erkennt Protokoll,
 Fahrgestellnummer und Fahrzeug selbst und bringt für jedes Fahrzeug einen **digitalen Zwilling** mit
 (Motor, Karosserie, Kombi, 3D-Modell), damit alles erst am PC ausprobiert werden kann. Der Diagnose-Stack
 ist eigenständig und läuft ohne EDIABAS/INPA.
@@ -105,23 +105,37 @@ Ein K+DCAN-Kabel kann das CAN-Protokoll der VAG-Fahrzeuge nicht. Die App sagt da
 
 ## Herunterladen und starten (Windows)
 
-**Am einfachsten:** Unter *Releases → „Fluxbolt – aktueller Stand“* liegt nach jedem
-erfolgreichen Build `Fluxbolt-win-x64.zip` (Fluxbolt.exe, Install-Desktop.bat, UPDATE.bat, LIESMICH.txt).
+**Am einfachsten:** Unter *Releases → „TrackCore – aktueller Stand“* liegt nach jedem
+erfolgreichen Build `TrackCore-win-x64.zip` (TrackCore.exe, Install-Desktop.bat, UPDATE.bat, LIESMICH.txt).
 ZIP ganz entpacken und **`Install-Desktop.bat` doppelklicken**: Das Programm kommt nach
-`%LOCALAPPDATA%\Fluxbolt`, „Fluxbolt“ liegt danach auf dem Desktop und im Startmenü. Administratorrechte
-und .NET sind nicht nötig. Ohne Einrichten geht es auch: `Fluxbolt.exe` direkt starten.
+`%LOCALAPPDATA%\TrackCore`, „TrackCore“ liegt danach auf dem Desktop und im Startmenü. Administratorrechte
+und .NET sind nicht nötig. Ohne Einrichten geht es auch: `TrackCore.exe` direkt starten.
 
 Die EXE ist nicht signiert. Zeigt Windows „Der Computer wurde durch Windows geschützt“, hilft
 *Weitere Informationen → Trotzdem ausführen*.
 
-### Wenn Fluxbolt nicht startet
+### Umstieg von Fluxbolt
 
-Fluxbolt meldet jeden Startfehler in einem Fenster und schreibt ihn nach
-`Dokumente\Fluxbolt\Logs\crash.log`. Ist „Dokumente“ gesperrt, liegen Protokoll und Daten in
-`%LOCALAPPDATA%\Fluxbolt\Daten`. `Fluxbolt.exe --absturztest` löst zur Probe einen Fehler aus.
+Bis Version 0.6 hieß das Programm Fluxbolt. Zwei Wege führen zu TrackCore:
+
+- **`UPDATE.bat` zweimal doppelklicken.** Der erste Lauf lädt die neue Version noch unter dem alten Dateinamen und
+  erneuert `UPDATE.bat` selbst. Der zweite ersetzt Programmdateien und Verknüpfungen durch TrackCore.
+- **Oder** `TrackCore-win-x64.zip` laden, entpacken und `Install-Desktop.bat` doppelklicken. Die alte Installation
+  in `%LOCALAPPDATA%\Fluxbolt` und ihre Verknüpfungen werden abgelöst.
+
+Der erste Start übernimmt Einstellungen, Protokolle, Backups und alles andere aus `Dokumente\Fluxbolt` nach
+`Dokumente\TrackCore` und sagt das oben im Fenster. Normalerweise wird der Ordner nur umbenannt. Gibt es
+`Dokumente\TrackCore` schon oder ist eine Datei gerade geöffnet, kopiert TrackCore die fehlenden Dateien, und der alte
+Ordner bleibt als Sicherung stehen. Überschrieben oder gelöscht wird nichts.
+
+### Wenn TrackCore nicht startet
+
+TrackCore meldet jeden Startfehler in einem Fenster und schreibt ihn nach
+`Dokumente\TrackCore\Logs\crash.log`. Ist „Dokumente“ gesperrt, liegen Protokoll und Daten in
+`%LOCALAPPDATA%\TrackCore\Daten`. `TrackCore.exe --absturztest` löst zur Probe einen Fehler aus.
 
 **Aus dem Quellcode:** Repository klonen und **`START.bat` doppelklicken**. Beim ersten
-Start und nach jedem `git pull` baut die Datei die App nach `app\Fluxbolt.exe` und startet sie.
+Start und nach jedem `git pull` baut die Datei die App nach `app\TrackCore.exe` und startet sie.
 Dafür wird das [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) gebraucht.
 
 ```
@@ -134,30 +148,30 @@ UPDATE.bat          neueste Version von GitHub holen (siehe unten)
 
 ### Aktualisieren mit einem Klick: `UPDATE.bat`
 
-`UPDATE.bat` doppelklicken. Die Datei erkennt selbst, wie Fluxbolt installiert ist:
+`UPDATE.bat` doppelklicken. Die Datei erkennt selbst, wie TrackCore installiert ist:
 
 - **Git-Ordner** (mit `START.bat`): `git pull`, App schließen, neu bauen, starten. Eigene
   Änderungen am Quellcode werden vorher mit `git stash` gesichert, nicht gelöscht.
-- **ZIP-Ordner**: lädt `Fluxbolt-win-x64.zip` aus dem Release „aktuell“ und tauscht nur
-  `Fluxbolt.exe` (plus die Skripte und LIESMICH.txt) aus. Weil das Repository privat ist,
+- **ZIP-Ordner**: lädt `TrackCore-win-x64.zip` aus dem Release „aktuell“ und tauscht nur
+  `TrackCore.exe` (plus die Skripte und LIESMICH.txt) aus. Weil das Repository privat ist,
   braucht das die [GitHub CLI](https://cli.github.com) (einmal `gh auth login`) oder die
-  Umgebungsvariable `FLUXBOLT_GITHUB_TOKEN`.
+  Umgebungsvariable `TRACKCORE_GITHUB_TOKEN`.
 
 Eine mit `Install-Desktop.bat` eingerichtete Kopie wird in beiden Fällen mit aktualisiert.
 
 Kein Ordner muss von Hand gelöscht werden. Der CI-Build prüft `UPDATE.bat` bei jedem Push:
-alte EXE wird ersetzt, Benutzerdaten bleiben.
+Umstieg von Fluxbolt 0.6, alte EXE wird ersetzt, Benutzerdaten bleiben.
 
 ### Wo deine Daten liegen
 
-Alles, was du erzeugst, liegt **getrennt vom Programm** in `Dokumente\Fluxbolt\`:
+Alles, was du erzeugst, liegt **getrennt vom Programm** in `Dokumente\TrackCore\`:
 
 | Ordner | Inhalt |
 |---|---|
 | `Codierung-Backups\` | Backup (JSON + SHA-256) vor jedem Codier-Schreibvorgang |
 | `Einstellungen\` | Tacho-Layout je Fahrzeug (`tacho.json`, `tacho_<fahrzeug>.json`), 3D-Modell-Wahl (`3d-modell.json`), Fahrzeugwahl (`fahrzeug.json`), bestätigte Fahrzeuge zu Fahrgestellnummern (`fahrgestellnummern.json`, nur lokal) |
 | `Lichtspiele\` | eigene Lichtshows (JSON) aus dem Lichtspiel-Editor |
-| `Logs\` | `fluxbolt.log` – Fehlerprotokoll der App, `crash.log` – Abstürze mit Ursache |
+| `Logs\` | `trackcore.log` – Fehlerprotokoll der App, `crash.log` – Abstürze mit Ursache |
 | `Maps\` | Test-Maps als .bin und eigene Dateien |
 | `Original-Dateien\` | Sicherungskopie jeder in der Kennfeld-Werkstatt geladenen Originaldatei |
 | `3D-Modelle\` | importierte .glb/.gltf/.obj (mit .mtl/.bin/Texturen) |
@@ -188,7 +202,7 @@ Daten aus dem früheren Ordner `Dokumente\E46Toolkit` werden beim ersten Start �
 
 Für BMW E- und F-Modelle, die als reine Rennstrecken- und Driftfahrzeuge laufen. Die Seite arbeitet **nur mit Dateien**:
 
-1. **Original laden** (das ausgelesene Backup). Fluxbolt zeigt Steuergerätefamilie, Bosch-Hardware- und
+1. **Original laden** (das ausgelesene Backup). TrackCore zeigt Steuergerätefamilie, Bosch-Hardware- und
    Softwarenummer und legt eine Sicherungskopie an. Das Original wird nie überschrieben.
 2. **Eigene Datei laden.** Die Befunde nennen falsche Größe, andere Hardware oder Software, verschlüsselte oder leere
    Dateien. Ist ein Fahrzeug verbunden, werden dessen Kennungen mit der Datei verglichen.
@@ -196,7 +210,7 @@ Für BMW E- und F-Modelle, die als reine Rennstrecken- und Driftfahrzeuge laufen
    **Motorschutz-Check** bewertet Ladedruck, Raildruck und Begrenzer gegen dein Original. Ohne Definition steht dort
    „nicht prüfbar“, nie „in Ordnung“.
 4. **Hex-Vergleich** Original gegen eigene Datei, jeder geänderte Bereich mit Adresse zum Anklicken.
-5. **Prüfsummen korrigieren und speichern.** Fluxbolt sucht das Verfahren im Original und rechnet nur Prüfsummen neu,
+5. **Prüfsummen korrigieren und speichern.** TrackCore sucht das Verfahren im Original und rechnet nur Prüfsummen neu,
    die sich dort nachweisen lassen. Findet es keine, sagt es das und ändert nichts.
 
 Kein Kennfeldinhalt wird gesperrt, auch keine Werte über den Motorschutz-Grenzen.
@@ -286,7 +300,7 @@ eine Klopfregelung. Saugmotoren haben nur Serie und Stage 1:
 | Golf 6 GTI CCZB | 215 PS / 285 Nm | 242 PS / 319 Nm | 254 PS / 341 Nm |
 
 Die Werte stammen aus dem Motormodell des Simulators, nicht von einem echten Prüfstand. Die
-Dateien liegen zusätzlich als .bin in `Dokumente\Fluxbolt\Maps`.
+Dateien liegen zusätzlich als .bin in `Dokumente\TrackCore\Maps`.
 
 ### Hardware-Setup (nur Simulator)
 
@@ -333,7 +347,7 @@ dotnet test E46Toolkit.slnx
 428 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
 Fahrzeugkatalog, Sicherheits-Policy, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher,
 Codierliste mit Wirkung, Lichtspiel, Service-Funktionen, Injektor-Abgleich, Performance-Timer, Bin-Prüfung,
-Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt) und 94 App-Tests (alle Seiten, Start mit jedem Fahrzeug
+Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt) und 100 App-Tests (alle Seiten, Start mit jedem Fahrzeug
 und mit beschädigten Einstellungen, Kabel-Assistent und
 Nur-Lesen-Schutz, Fahrzeugauswahl, gesperrte Fahrzeuge,
 Tacho-Tab nach vielen Wechseln, Fehler-Knöpfe bis zum Löschen, Prüfstand, Fahrzeugwechsel,
@@ -351,7 +365,7 @@ src/E46.Simulator     Virtuelle Fahrzeuge: Motormodelle, Steuergeräte, Karosser
 src/E46.Diagnostics   Automatische Erkennung, Suche, Live-Daten, Fehlerspeicher, Codierung (Backup), Service, Injektor-Abgleich, CSV
 src/E46.Tuning        Simulator-.bin, Checksummen, Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste
 src/E46.Cli           Kommandozeile „e46“
-src/E46.App           Desktop-App „Fluxbolt“ (Avalonia), 3D-Software-Renderer, Import .glb/.obj
+src/E46.App           Desktop-App „TrackCore“ (Avalonia), 3D-Software-Renderer, Import .glb/.obj
 tests/                xUnit-Tests (Kern + UI)
 docs/ARCHITEKTUR.md   Architektur, Sicherheitskonzept, Protokolle, Phasen
 START.bat, UPDATE.bat Starten/Bauen und Ein-Klick-Update

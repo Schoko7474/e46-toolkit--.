@@ -7,7 +7,7 @@ using E46.Transport;
 
 namespace E46.App.Services;
 
-/// <summary>Schreibt den Telegramm-Mitschnitt als Textdatei nach <c>Dokumente\Fluxbolt\Traces</c>.</summary>
+/// <summary>Schreibt den Telegramm-Mitschnitt als Textdatei nach <c>Dokumente\TrackCore\Traces</c>.</summary>
 public static class TraceExport
 {
     /// <summary>Programmversion ohne Build-Anhang.</summary>

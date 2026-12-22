@@ -57,7 +57,7 @@ public static class HardwareAssistant
                     [
                         "Der Netzwerkanschluss muss seine Adresse automatisch beziehen (DHCP). WLAN am besten ausschalten.",
                         "Nach „Zündung an“ etwa 30 Sekunden warten, bis Windows eine Adresse 169.254.x.x vergeben hat.",
-                        "Fragt die Windows-Firewall nach, Fluxbolt im privaten Netzwerk erlauben.",
+                        "Fragt die Windows-Firewall nach, TrackCore im privaten Netzwerk erlauben.",
                     ]);
             case AdapterKind.CanAdapter when selected is null:
                 return new SetupCheck(
@@ -173,6 +173,6 @@ public static class HardwareAssistant
     }
 
     public static SetupCheck CheckSafeRead(bool on) => on
-        ? new SetupCheck(SetupState.Ok, "An. Fluxbolt sendet am Fahrzeug nur Lesebefehle.", [])
+        ? new SetupCheck(SetupState.Ok, "An. TrackCore sendet am Fahrzeug nur Lesebefehle.", [])
         : new SetupCheck(SetupState.Warning, "Aus. Für die erste Verbindung einschalten.", []);
 }

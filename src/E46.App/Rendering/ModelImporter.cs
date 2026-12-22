@@ -1045,7 +1045,7 @@ public static partial class ModelImporter
 
         var json = JsonSerializer.Serialize(new
         {
-            asset = new { version = "2.0", generator = "Fluxbolt" },
+            asset = new { version = "2.0", generator = "TrackCore" },
             scene = 0,
             scenes = new[] { new { nodes = Enumerable.Range(0, nodes.Count).ToArray() } },
             nodes,

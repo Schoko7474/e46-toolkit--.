@@ -17,7 +17,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            CrashGuard.Fatal("Fluxbolt konnte nicht starten oder weiterlaufen", ex);
+            CrashGuard.Fatal("TrackCore konnte nicht starten oder weiterlaufen", ex);
             return 1;
         }
     }

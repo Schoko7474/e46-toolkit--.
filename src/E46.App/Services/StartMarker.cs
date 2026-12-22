@@ -4,8 +4,8 @@ using System.Diagnostics;
 namespace E46.App.Services;
 
 /// <summary>
-/// Merkt sich in <c>%LOCALAPPDATA%\Fluxbolt\start.txt</c>, ob der letzte Start bis zum Fenster kam. Ein Absturz im
-/// Grafiktreiber beendet den Prozess, ohne dass .NET ihn abfangen könnte; danach zeichnet Fluxbolt bis zur nächsten
+/// Merkt sich in <c>%LOCALAPPDATA%\TrackCore\start.txt</c>, ob der letzte Start bis zum Fenster kam. Ein Absturz im
+/// Grafiktreiber beendet den Prozess, ohne dass .NET ihn abfangen könnte; danach zeichnet TrackCore bis zur nächsten
 /// Version ohne Grafikkarte.
 /// </summary>
 public static class StartMarker
@@ -32,7 +32,7 @@ public static class StartMarker
                 software = aborted || saved[1] == Software;
                 if (aborted)
                 {
-                    Note = "Der letzte Start ist abgebrochen, bevor das Fenster offen war. Fluxbolt zeichnet jetzt ohne Grafikkarte; ein neuer Grafiktreiber behebt das meist dauerhaft.";
+                    Note = "Der letzte Start ist abgebrochen, bevor das Fenster offen war. TrackCore zeichnet jetzt ohne Grafikkarte; ein neuer Grafiktreiber behebt das meist dauerhaft.";
                     AppLog.Info(Note);
                 }
             }

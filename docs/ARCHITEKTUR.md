@@ -1,10 +1,12 @@
-# Fluxbolt – Architektur
+# TrackCore – Architektur
 
-App-Name: **Fluxbolt** (markenneutral; Logo: Blitz in einem Rundinstrument, Dunkelblau/Cyan/Weiß).
+App-Name: **TrackCore** (markenneutral, bis Version 0.6 „Fluxbolt“). Das Logo – Sechskant, Tacho-Ring, Blitz – zeichnet
+`tools/make_icon.py`; daraus entstehen `Brand.axaml` (App), `app.ico` (16–256 px, kleine Größen vereinfacht) und
+`docs/img/logo.svg`.
 Die Lösung heißt intern weiter `E46Toolkit.slnx`, die Projekte `E46.*` – das Fahrzeug ist ein
 Profil, kein Produktname.
 
-Stand (Version 0.6.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
+Stand (Version 0.7.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
 Codierung, Service-Funktionen und Prüfstand laufen als digitaler Zwilling im Simulator, die
 Kennfeld-Werkstatt arbeitet mit echten .bin-Dateien. Der Katalog kennt 501 Modelle von BMW, VW, Audi, Seat und
 Škoda; Tuning ist für alle BMW E- und F-Baureihen und drei VW freigegeben.
@@ -12,7 +14,7 @@ Referenzfahrzeug ist der BMW E46 320cd von 2004, M47D20TÜ (M47TU, 150 PS), Moto
 (vermutlich Bosch EDC16C1, Bestätigung über die Bosch-Nummer 0281… folgt).
 
 > **Rahmen.** Private Nutzung an eigenen Motorsport-/Testfahrzeugen ohne Straßenzulassung,
-> nur auf abgesperrtem Gelände, Prüfstand oder Rennstrecke. Fluxbolt enthält keine
+> nur auf abgesperrtem Gelände, Prüfstand oder Rennstrecke. TrackCore enthält keine
 > Wegfahrsperren-Funktionen (EWS) und keine Funktionen, die an echten Steuergeräten Abgas- oder
 > Sicherheitssysteme abschalten. Das Hardware-Setup des Prüfstands verändert nur das Motormodell. Die
 > Kennfeld-Werkstatt prüft die **technische Integrität** einer .bin-Datei (Kennung, Bereiche, Prüfsummen) und
@@ -92,9 +94,9 @@ Grundsätze:
 | `src/E46.Diagnostics` | Automatische Erkennung (`Detection/`), Steuergeräte-Suche, Live-Daten-Schleife (blockweise), Fehlerspeicher lesen/löschen, Codieren mit Backup und Rücklese-Vergleich, Service-Client (km/FIN lesen, Service, Batterie, DPF), Injektor-Abgleich (`InjectorBalance`), CSV-Aufzeichnung, Probe-Werkzeug für das echte Fahrzeug |
 | `src/E46.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste; `EcuFiles/` für echte .bin-Dateien (Kennung, Vergleich, Kennfeldsuche, Definitionen, Motorschutz, Prüfsummen) |
 | `src/E46.Cli` | Kommandozeile `e46` |
-| `src/E46.App` | Desktop-App `Fluxbolt.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
+| `src/E46.App` | Desktop-App `TrackCore.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
 | `tests/E46.Tests` | 428 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt |
-| `tests/E46.App.Tests` | 94 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
+| `tests/E46.App.Tests` | 100 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 
@@ -246,7 +248,7 @@ Der Gebrauchtwagen-Check **liest** nur: Kilometerstand und Fahrgestellnummer aus
 Steuergerät, das sie speichert (Kombi, LSZ/FRM, EWS/CAS, DDE, Getriebe), und vergleicht sie.
 Weicht ein Kilometerstand um mehr als 1 000 km nach unten ab oder trägt ein Steuergerät eine
 andere FIN, schlägt die Seite Alarm und nennt das Steuergerät. EWS/CAS wird dabei
-ausschließlich für Kilometerstand und FIN gelesen – Fluxbolt hat keine
+ausschließlich für Kilometerstand und FIN gelesen – TrackCore hat keine
 Wegfahrsperren-Funktionen. Service zurücksetzen, Batterie registrieren und die
 DPF-Zwangsregeneration schreiben und laufen deshalb nur im Simulator. Die Zwangsregeneration
 prüft vorher: Motor läuft, Kühlmittel über 75 °C, Fahrzeug steht, kein Notlauf, Tank nicht
@@ -262,7 +264,7 @@ schnellem Takt bleiben bei mindestens 120 ms je Schritt.
 ### Codierung (Phase 3)
 
 `CodingService.WriteAsync`: 1. aktuellen Stand lesen, 2. Backup als JSON mit SHA-256 ablegen
-(`Dokumente\Fluxbolt\Codierung-Backups`), 3. schreiben, 4. zurücklesen und Byte für Byte
+(`Dokumente\TrackCore\Codierung-Backups`), 3. schreiben, 4. zurücklesen und Byte für Byte
 vergleichen. Weicht etwas ab, wird das Backup sofort zurückgeschrieben. Backups werden beim
 Laden über den SHA-256 geprüft. Am echten Fahrzeug braucht es später den Codier-Index je
 Steuergerät und bestätigte Bitpositionen. Bis dahin bleibt Codieren auf den Simulator
@@ -271,7 +273,7 @@ beschränkt.
 ### Datenstände und Kennfeld-Werkstatt (Phase 4)
 
 Der **Prüfstand im Simulator** (Abschnitt 8) führt eine Freigabeliste
-(`Dokumente\Fluxbolt\Pruefstand\freigaben.json`): Jede gemessene Datei wird mit ihrem
+(`Dokumente\TrackCore\Pruefstand\freigaben.json`): Jede gemessene Datei wird mit ihrem
 SHA-256 als „gesperrt“ oder „Prüfstand bestanden“ eingetragen. Eine Sperre ist **endgültig**.
 Erst eine geänderte Datei (neuer Hash) bekommt eine neue Chance. „Bestanden“ gilt für das Motormodell und ist
 **keine** Freigabe für ein echtes Fahrzeug.
@@ -282,7 +284,7 @@ Die **Kennfeld-Werkstatt** (`E46.Tuning/EcuFiles`) bearbeitet echte .bin-Dateien
 |---|---|---|
 | Kennung | `EcuFileInspector` | Steuergerätefamilie, Bosch-Nummern 0281/0261 und 1037/1039, Größe, SHA-256; erkennt verschlüsselte, leere und Simulator-Dateien |
 | Vergleich | `ByteDiff`, `EcuWorkshop` | Original gegen eigene Datei; Kennungen des verbundenen Fahrzeugs werden mitgeprüft. Befunde warnen, sie sperren nichts |
-| Kennfelder | `MapDefinitionReader`, `MapFinder` | Namen und Adressen kommen aus der Definition des Benutzers (`.xdf`, `.csv`). Ohne sie sucht der Finder Strukturen aus Länge, Achsen und Daten und nennt sie „vermutlich Kennfeld“. Fluxbolt liefert selbst keine Adressen mit |
+| Kennfelder | `MapDefinitionReader`, `MapFinder` | Namen und Adressen kommen aus der Definition des Benutzers (`.xdf`, `.csv`). Ohne sie sucht der Finder Strukturen aus Länge, Achsen und Daten und nennt sie „vermutlich Kennfeld“. TrackCore liefert selbst keine Adressen mit |
 | Motorschutz | `MotorGuard` | Höchstwert des Originals plus Reserve: Ladedruck relativ +20 % (Diesel) / +30 % (Benziner) und 0,05 bar, Raildruck +5 %, Begrenzer +20 %. Begrenzer auf Maximalwert gilt als aufgehoben. Ohne passende Definition „nicht prüfbar“, nie „in Ordnung“ |
 | Prüfsummen | `ChecksumDetector`, `ChecksumCorrector` | Ein Verfahren gilt nur, wenn es am Original nachrechenbar ist (siehe unten) |
 
@@ -301,7 +303,7 @@ Flash-Dienste sind enthalten, `RequestPolicy` weist sie weiter ab. Offen ist je 
 3. ein Ablauf, der an einem Steuergerät auf dem Tisch erprobt ist, mit Wiederaufsetzen nach Abbruch,
    Batteriespannung ≥ 13,0 V und Backup als Vorbedingung.
 
-EDC17, MEVD17 und neuere (`EcuFamilies.IsSigned`) prüfen zusätzlich eine Signatur des Herstellers. Fluxbolt umgeht sie
+EDC17, MEVD17 und neuere (`EcuFamilies.IsSigned`) prüfen zusätzlich eine Signatur des Herstellers. TrackCore umgeht sie
 nicht und weist im Befund darauf hin. Bis die Punkte geklärt sind, liest und schreibt ein dafür gebautes Werkzeug;
 die Werkstatt liefert die geprüfte Datei. Sie ist bisher nur mit nachgebauten Dateien getestet.
 
@@ -446,7 +448,7 @@ Klemme 15, Zentralverriegelung (GM5), Licht und Blinker (LSZ) und Kombi lesen ih
   Ein Schaden – in der Messung oder im Live-Betrieb mit dem Fahrpedal – sperrt die Datei
   in der Freigabeliste (Abschnitt 6).
 
-**Die vier Test-Maps (`TestMaps`, auch als .bin in `Dokumente\Fluxbolt\Maps`):**
+**Die vier Test-Maps (`TestMaps`, auch als .bin in `Dokumente\TrackCore\Maps`):**
 
 | Test-Map | Ergebnis im Modell | Urteil |
 |---|---|---|
@@ -563,11 +565,13 @@ Richtwerte und nicht am Fahrzeug bestätigt.
 - **Design:** dunkle Motorsport-Oberfläche mit Karten, Akzent Orange (#FF8A2B) und Cyan
   (#2BC4E8), Schrift Barlow / Barlow Semi Condensed (OFL, eingebettet), Navigation in Gruppen
   (Diagnose, Fahrzeug, Tuning, Protokoll), Beschriftungen in Satzschreibung.
-- **Ablage** getrennt vom Programm unter `Dokumente\Fluxbolt\` (`AppFolders`):
+- **Ablage** getrennt vom Programm unter `Dokumente\TrackCore\` (`AppFolders`):
   `Aufzeichnungen`, `Traces` (bis 0.3.0 `Mitschnitte`, wird umbenannt), `Berichte`, `Codierung-Backups`, `Pruefstand`,
   `Einstellungen` (`tacho*.json`, `3d-modell.json`, `fahrzeug.json`, `fahrgestellnummern.json`), `Lichtspiele`, `Maps`, `Original-Dateien`, `3D-Modelle`, `Logs`
-  (`fluxbolt.log`). Der frühere Ordner `Dokumente\E46Toolkit` wird beim ersten Start
-  übernommen (umbenannt, oder fehlende Dateien kopiert – nichts wird überschrieben).
+  (`trackcore.log`). Der erste Start übernimmt den früheren Ordner `Dokumente\Fluxbolt` (ohne ihn
+  `Dokumente\E46Toolkit`) und den Ausweichordner `%LOCALAPPDATA%\Fluxbolt\Daten` (`AppFolders.Migrate`): umbenennen, oder
+  fehlende Dateien kopieren, wenn es den neuen Ordner schon gibt oder eine Datei offen ist. Nichts wird überschrieben oder
+  gelöscht. `Einstellungen\uebernommen.txt` merkt sich das, damit später gelöschte Dateien nicht zurückkommen.
   `UPDATE.bat` und `START.bat` ersetzen nur Programmdateien.
 
 ### Start und Schutznetz
@@ -577,9 +581,9 @@ Zustand des Rechners scheitern:
 
 | Lage | Verhalten |
 |---|---|
-| „Dokumente“ nicht beschreibbar | `AppFolders` macht eine Schreibprobe und weicht nach `%LOCALAPPDATA%\Fluxbolt\Daten` aus, zuletzt nach `%TEMP%`; Hinweis im Fenster |
+| „Dokumente“ nicht beschreibbar | `AppFolders` macht eine Schreibprobe und weicht nach `%LOCALAPPDATA%\TrackCore\Daten` aus, zuletzt nach `%TEMP%`; Hinweis im Fenster |
 | Einstellung beschädigt | Standardwert; eine beschädigte Freigabeliste wird als `freigaben.defekt.json` aufgehoben. Ist sie nur gerade nicht lesbar, wird sie nicht überschrieben (Sperren bleiben) |
-| Unerwarteter Fehler beim Aufbau der Seiten | Abgesicherter Start mit Standardwerten in `%LOCALAPPDATA%\Fluxbolt\Abgesichert` |
+| Unerwarteter Fehler beim Aufbau der Seiten | Abgesicherter Start mit Standardwerten in `%LOCALAPPDATA%\TrackCore\Abgesichert` |
 | Prozess stirbt vor dem Fenster (Grafiktreiber) | `StartMarker` erkennt es beim nächsten Start und schaltet bis zur nächsten Version auf Software-Darstellung |
 | Fehler beim Fahrzeugwechsel | Rückkehr zum bisherigen Fahrzeug |
 | Fehler bei der Bedienung | Protokoll und Hinweis, die App läuft weiter (höchstens 25-mal je Sitzung) |
@@ -662,7 +666,7 @@ Telegramm-Mitschnitt mit.
 
 **In der App:** Seite „Verbindung“ → „Echtes Fahrzeug“ → die Schritte rechts abarbeiten →
 „Verbinden“ → erkanntes Fahrzeug prüfen → „Steuergeräte suchen“ → „Raw-Trace speichern“. Der Nur-Lesen-Schutz bleibt an. Die Datei
-aus `Dokumente\Fluxbolt\Traces` enthält alle gesendeten und empfangenen Bytes mit Zeitstempel (sie
+aus `Dokumente\TrackCore\Traces` enthält alle gesendeten und empfangenen Bytes mit Zeitstempel (sie
 kann die Fahrgestellnummer enthalten).
 
 **Mit der Kommandozeile (gründlicher):**
@@ -709,18 +713,19 @@ UI-Screenshots erzeugen: Umgebungsvariable `E46_SCREENSHOT_DIR` auf einen Ordner
 `dotnet test tests/E46.App.Tests` ausführen.
 
 Windows-Build: `.github/workflows/windows-build.yml` baut und testet jeden Push auf Windows.
-Danach erzeugt der Build über `START.bat /nurbauen` die eigenständige `Fluxbolt.exe` (mit
+Danach erzeugt der Build über `START.bat /nurbauen` die eigenständige `TrackCore.exe` (mit
 eingebettetem Symbol `app.ico`) und prüft Produktname und Symbol. `tools/ci/Starttest.ps1` entpackt das fertige
-ZIP, richtet es mit `Install-Desktop.bat` ein, prüft die Verknüpfungen und startet `Fluxbolt.exe` in sieben
-Ausgangslagen (Fenster da, reagiert, hat ein Symbol, liegt auf dem Bildschirm, schließt mit Rückgabewert 0).
+ZIP, richtet es mit `Install-Desktop.bat` über einer nachgestellten Fluxbolt-Installation ein, prüft die Verknüpfungen
+und startet `TrackCore.exe` in zehn Ausgangslagen, darunter drei mit Daten aus `Dokumente\Fluxbolt` (Fenster da, reagiert, hat ein Symbol, liegt auf dem Bildschirm, schließt mit Rückgabewert 0).
 Dazu löst er einen Startfehler aus und prüft Meldung und `crash.log`. Erst danach geht das ZIP als Artefakt und als
-Release „aktuell“ (`Fluxbolt-win-x64.zip` mit `Install-Desktop.bat`, `UPDATE.bat` und `LIESMICH.txt`) hoch.
-Anschließend testet der Workflow `UPDATE.bat` in einem ZIP-Ordner mit alter EXE: Die EXE muss
-ersetzt werden, eine Datei in `Dokumente\Fluxbolt` muss erhalten bleiben.
+Release „aktuell“ (`TrackCore-win-x64.zip` mit `Install-Desktop.bat`, `UPDATE.bat` und `LIESMICH.txt`) hoch.
+Daneben liegt `Fluxbolt-win-x64.zip`: derselbe Inhalt, die EXE noch als `Fluxbolt.exe`. Nur diesen Namen findet der
+`UPDATE.bat` von Version 0.6. Anschließend prüft `tools/ci/Updatetest.ps1` am veröffentlichten Release den Umstieg mit
+diesem alten `UPDATE.bat`, den Umzug der alten Installation und das normale Update.
 
 Update auf dem PC: `UPDATE.bat` (Git-Ordner: `git fetch`, eigene Änderungen per `git stash`
 sichern, `git pull --ff-only`, App schließen, `START.bat /neu`; ZIP-Ordner: Release „aktuell“
-laden – bei privatem Repository über `gh` oder `FLUXBOLT_GITHUB_TOKEN` –, App schließen, nur
-`Fluxbolt.exe` tauschen; die eingerichtete Kopie in `%LOCALAPPDATA%\Fluxbolt` wird mit erneuert). Die Datei läuft aus einer Kopie in `%TEMP%`, damit `git pull` sie
+laden – bei privatem Repository über `gh` oder `TRACKCORE_GITHUB_TOKEN` –, App schließen, nur
+`TrackCore.exe` tauschen; die eingerichtete Kopie in `%LOCALAPPDATA%\TrackCore` wird mit erneuert). Die Datei läuft aus einer Kopie in `%TEMP%`, damit `git pull` sie
 selbst ersetzen darf. Weil der Repository-Name auf einen Punkt endet
 (den Windows im Ordnernamen entfernt), holt der Workflow den Code selbst nach `C:\e46`.

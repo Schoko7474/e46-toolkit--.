@@ -7,7 +7,7 @@
         mc:Ignorable="d" d:DesignWidth="1400" d:DesignHeight="900"
         x:Class="E46.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="Fluxbolt – Diagnose · Codierung · Tuning"
+        Title="TrackCore – Diagnose · Codierung · Prüfstand &amp; Kennfeld-Werkstatt"
         Icon="/Assets/app.ico"
         Width="1440" Height="920" MinWidth="1000" MinHeight="600"
         WindowStartupLocation="CenterScreen">
@@ -19,11 +19,11 @@
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,10">
             <Grid ColumnDefinitions="218,Auto,*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Image x:Name="BrandLogo" Source="{StaticResource Brand.Logo}" Width="38" Height="38" />
+                    <Image x:Name="BrandLogo" Source="{StaticResource Brand.Logo}" Width="50" Height="50" />
                     <StackPanel VerticalAlignment="Center" Spacing="0">
                         <TextBlock x:Name="BrandName" Text="{Binding AppName}" FontFamily="{StaticResource DisplayFont}"
                                    FontSize="21" FontWeight="Bold" LetterSpacing="2.2" />
-                        <TextBlock Text="{Binding Tagline}" FontSize="11" FontWeight="Medium"
+                        <TextBlock x:Name="BrandTagline" Text="{Binding Tagline}" FontSize="10.5" FontWeight="Medium" TextWrapping="Wrap" MaxWidth="156"
                                    Foreground="{StaticResource Brand.WordBrush}" />
                     </StackPanel>
                 </StackPanel>

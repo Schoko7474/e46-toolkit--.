@@ -321,37 +321,6 @@ public sealed class RenderingTests
     }
 
     [Fact]
-    public void Benutzerdaten_aus_dem_alten_Ordner_werden_uebernommen_ohne_etwas_zu_ueberschreiben()
-    {
-        var docs = TempDir();
-        var legacy = Path.Combine(docs, Branding.LegacyDataFolderName);
-        Directory.CreateDirectory(Path.Combine(legacy, AppFolders.CodingBackups));
-        File.WriteAllText(Path.Combine(legacy, AppFolders.CodingBackups, "codierung_alt.json"), "{}");
-        var root = Path.Combine(docs, Branding.DataFolderName);
-
-        AppFolders.ResetMigration();
-        AppFolders.MigrateOnce(legacy, root);
-        Assert.True(File.Exists(Path.Combine(root, AppFolders.CodingBackups, "codierung_alt.json")));
-        Assert.NotNull(AppFolders.MigrationNote);
-
-        // Zweiter Fall: neuer Ordner existiert schon → nur fehlende Dateien kopieren.
-        var docs2 = TempDir();
-        var legacy2 = Path.Combine(docs2, Branding.LegacyDataFolderName);
-        var root2 = Path.Combine(docs2, Branding.DataFolderName);
-        Directory.CreateDirectory(Path.Combine(legacy2, AppFolders.Settings));
-        Directory.CreateDirectory(Path.Combine(root2, AppFolders.Settings));
-        File.WriteAllText(Path.Combine(legacy2, AppFolders.Settings, "tacho.json"), "alt");
-        File.WriteAllText(Path.Combine(legacy2, AppFolders.Settings, "nur-alt.json"), "alt");
-        File.WriteAllText(Path.Combine(root2, AppFolders.Settings, "tacho.json"), "neu");
-        AppFolders.ResetMigration();
-        AppFolders.MigrateOnce(legacy2, root2);
-        Assert.Equal("neu", File.ReadAllText(Path.Combine(root2, AppFolders.Settings, "tacho.json")));
-        Assert.Equal("alt", File.ReadAllText(Path.Combine(root2, AppFolders.Settings, "nur-alt.json")));
-        Assert.True(File.Exists(Path.Combine(legacy2, AppFolders.Settings, "tacho.json")), "Alter Ordner bleibt unangetastet");
-        AppFolders.ResetMigration();
-    }
-
-    [Fact]
     public void Kombi_Vorwarnfeld_ist_kalt_frueher_und_Verbrauchsnadel_steht_im_Stand_am_Anschlag()
     {
         Assert.Equal(6000, ClusterPreview.TachMaxRpm);

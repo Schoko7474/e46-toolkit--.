@@ -163,7 +163,7 @@ public static partial class EcuWorkshop
     {
         if (blocks.Count == 0)
         {
-            findings.Add(new BinFinding(BinFindingLevel.Warning, "Am Original ließ sich kein Prüfsummenverfahren nachweisen. Fluxbolt kann die Prüfsummen dieser Datei weder prüfen noch korrigieren."));
+            findings.Add(new BinFinding(BinFindingLevel.Warning, "Am Original ließ sich kein Prüfsummenverfahren nachweisen. TrackCore kann die Prüfsummen dieser Datei weder prüfen noch korrigieren."));
             return;
         }
 
@@ -173,7 +173,7 @@ public static partial class EcuWorkshop
             : new BinFinding(BinFindingLevel.Warning, $"Prüfsummen: {wrong} von {blocks.Count} stimmen in der eigenen Datei nicht mehr."));
         if (ChecksumCorrector.Uncovered(changes, blocks) is { Count: > 0 } uncovered)
         {
-            findings.Add(new BinFinding(BinFindingLevel.Warning, $"{uncovered.Count} geänderte Bereiche (ab 0x{uncovered[0].Start:X5}) liegen außerhalb der nachgewiesenen Prüfsummen. Dafür kann es weitere geben, die Fluxbolt nicht kennt."));
+            findings.Add(new BinFinding(BinFindingLevel.Warning, $"{uncovered.Count} geänderte Bereiche (ab 0x{uncovered[0].Start:X5}) liegen außerhalb der nachgewiesenen Prüfsummen. Dafür kann es weitere geben, die TrackCore nicht kennt."));
         }
     }
 

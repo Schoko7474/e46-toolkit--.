@@ -101,7 +101,7 @@ public sealed record MapDefinitionSet(string Source, IReadOnlyList<MapDefinition
 
 /// <summary>
 /// Liest Kennfeld-Adressen, die der Benutzer mitbringt: TunerPro-Definitionen (<c>.xdf</c>) oder eine einfache
-/// <c>.csv</c>. Fluxbolt liefert selbst keine Adressen für echte Steuergeräte mit, weil keine bestätigt sind.
+/// <c>.csv</c>. TrackCore liefert selbst keine Adressen für echte Steuergeräte mit, weil keine bestätigt sind.
 /// </summary>
 public static partial class MapDefinitionReader
 {

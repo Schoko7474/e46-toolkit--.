@@ -1,10 +1,11 @@
 namespace E46.App.Services;
 
 /// <summary>
-/// Ablageorte der Benutzerdaten: <c>Dokumente\Fluxbolt\…</c> – getrennt vom Programmordner, damit ein
+/// Ablageorte der Benutzerdaten: <c>Dokumente\TrackCore\…</c> – getrennt vom Programmordner, damit ein
 /// Update (UPDATE.bat) die Programmdateien ersetzen kann, ohne Backups, Einstellungen, Logs,
 /// Maps oder 3D-Modelle anzufassen. Ist „Dokumente“ gesperrt (überwachter Ordnerzugriff, OneDrive,
-/// fehlende Rechte), weicht die App nach <c>%LOCALAPPDATA%\Fluxbolt\Daten</c> aus, statt beim Start zu scheitern.
+/// fehlende Rechte), weicht die App nach <c>%LOCALAPPDATA%\TrackCore\Daten</c> aus, statt beim Start zu scheitern.
+/// Daten aus der Zeit vor der Umbenennung (<c>Dokumente\Fluxbolt</c>) übernimmt der erste Start.
 /// </summary>
 public static class AppFolders
 {
@@ -13,6 +14,9 @@ public static class AppFolders
 
     /// <summary>Telegramm-Mitschnitte (Raw-Traces).</summary>
     public const string Traces = "Traces";
+
+    /// <summary>Merker in den Einstellungen: Die Daten der alten Version sind übernommen, nicht noch einmal nachsehen.</summary>
+    internal const string MigrationMarker = "uebernommen.txt";
 
     /// <summary>Name des Trace-Ordners bis Version 0.3.</summary>
     internal const string LegacyTraces = "Mitschnitte";
@@ -46,7 +50,6 @@ public static class AppFolders
 
     private static readonly Lock Gate = new();
     private static readonly Dictionary<string, string> Diverted = new(StringComparer.Ordinal);
-    private static bool _migrated;
     private static string? _root;
 
     /// <summary>Für Tests umlenkbar.</summary>
@@ -55,13 +58,13 @@ public static class AppFolders
     /// <summary>Für Tests: anstelle von „Dokumente“.</summary>
     public static string? DocumentsOverride { get; set; }
 
-    /// <summary>Für Tests: anstelle von <c>%LOCALAPPDATA%\Fluxbolt</c>.</summary>
+    /// <summary>Für Tests: anstelle von <c>%LOCALAPPDATA%</c>.</summary>
     public static string? LocalOverride { get; set; }
 
     /// <summary>Hinweis, wenn die Daten nicht unter „Dokumente“ liegen können (null = alles normal).</summary>
     public static string? StorageNote { get; private set; }
 
-    /// <summary>Meldung der Übernahme aus dem alten Ordner (null = nichts übernommen).</summary>
+    /// <summary>Meldung der Übernahme aus dem alten Ordner (null = bei diesem Start nichts übernommen).</summary>
     public static string? MigrationNote { get; private set; }
 
     public static IReadOnlyList<string> All { get; } = [Recordings, Traces, Reports, CodingBackups, Dyno, Settings, Maps, EcuOriginals, Models, Logs];
@@ -82,8 +85,10 @@ public static class AppFolders
         }
     }
 
-    /// <summary>Rechnerlokaler Ordner <c>%LOCALAPPDATA%\Fluxbolt</c> (Startmerker, Ausweichordner, installiertes Programm).</summary>
-    public static string Local
+    /// <summary>Rechnerlokaler Ordner <c>%LOCALAPPDATA%\TrackCore</c> (Startmerker, Ausweichordner, installiertes Programm).</summary>
+    public static string Local => Path.Combine(LocalAppData, Branding.DataFolderName);
+
+    private static string LocalAppData
     {
         get
         {
@@ -93,7 +98,7 @@ public static class AppFolders
             }
 
             var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(string.IsNullOrEmpty(local) ? Path.GetTempPath() : local, Branding.DataFolderName);
+            return string.IsNullOrEmpty(local) ? Path.GetTempPath() : local;
         }
     }
 
@@ -101,19 +106,26 @@ public static class AppFolders
     {
         var documents = Documents;
         var root = Path.Combine(documents, Branding.DataFolderName);
-        MigrateOnce(Path.Combine(documents, Branding.LegacyDataFolderName), root);
+        string[] legacy = [.. Branding.LegacyDataFolders.Select(name => Path.Combine(documents, name))];
+
+        // Zuerst der alte Ausweichordner: Dort liegen Daten, wenn „Dokumente“ gesperrt war oder ist.
+        var fallback = Path.Combine(Local, "Daten");
+        var fallbackNote = Migrate([Path.Combine(LocalAppData, Branding.FormerName, "Daten")], fallback);
+        var note = Migrate(legacy, root);
         if (WriteProblem(root) is not { } problem)
         {
+            MigrationNote = note ?? fallbackNote;
             return root;
         }
 
-        var fallback = Path.Combine(Local, "Daten");
         if (WriteProblem(fallback) is not null)
         {
             fallback = Path.Combine(Path.GetTempPath(), Branding.DataFolderName);
         }
 
-        StorageNote = $"„{root}“ ist gesperrt ({problem.TrimEnd('.')}). Fluxbolt speichert deshalb in „{fallback}“. Abhilfe: Windows-Sicherheit → Ransomware-Schutz → „Überwachter Ordnerzugriff“ → Fluxbolt.exe zulassen, oder OneDrive starten.";
+        // Windows kann die alte App zugelassen haben, die neue aber noch nicht: Lesen geht dann trotzdem.
+        MigrationNote = fallbackNote ?? Migrate(legacy, fallback, move: false);
+        StorageNote = $"„{root}“ ist gesperrt ({problem.TrimEnd('.')}). TrackCore speichert deshalb in „{fallback}“. Abhilfe: Windows-Sicherheit → Ransomware-Schutz → „Überwachter Ordnerzugriff“ → TrackCore.exe zulassen, oder OneDrive starten.";
         return fallback;
     }
 
@@ -217,7 +229,6 @@ public static class AppFolders
     {
         lock (Gate)
         {
-            _migrated = false;
             _root = null;
             Diverted.Clear();
             MigrationNote = null;
@@ -226,57 +237,91 @@ public static class AppFolders
     }
 
     /// <summary>
-    /// Übernimmt einmalig die Daten aus dem alten Ordner <c>Dokumente\E46Toolkit</c>: Ist der neue Ordner
-    /// noch nicht da, wird der alte umbenannt; sonst werden fehlende Dateien kopiert. Nichts wird gelöscht
-    /// oder überschrieben.
+    /// Übernimmt die Daten der alten Version aus dem ersten vorhandenen Ordner in <paramref name="sources"/>. Gibt es
+    /// den neuen Ordner noch nicht, wird der alte umbenannt; sonst (oder wenn das Umbenennen nicht geht) werden
+    /// fehlende Dateien kopiert. Nichts wird gelöscht oder überschrieben. Ein Merker sorgt dafür, dass das nur einmal
+    /// geschieht: Sonst kämen später gelöschte Dateien bei jedem Start aus dem alten Ordner zurück.
     /// </summary>
-    internal static void MigrateOnce(string legacy, string root)
+    /// <returns>Meldung für den Benutzer oder null, wenn es nichts zu übernehmen gab.</returns>
+    internal static string? Migrate(IEnumerable<string> sources, string root, bool move = true)
     {
-        lock (Gate)
+        var marker = Path.Combine(root, Settings, MigrationMarker);
+        if (sources.FirstOrDefault(Directory.Exists) is not { } legacy || File.Exists(marker))
         {
-            if (_migrated)
+            return null;
+        }
+
+        try
+        {
+            string note;
+            if (move && !Directory.Exists(root) && TryRename(legacy, root))
             {
-                return;
+                note = $"Deine Daten aus „{legacy}“ liegen jetzt in „{root}“.";
+            }
+            else
+            {
+                var (copied, failed) = CopyMissing(legacy, root);
+                if (failed is not null)
+                {
+                    // Ohne Merker: Der nächste Start holt den Rest nach.
+                    return $"Aus „{legacy}“ ließen sich nicht alle Dateien übernehmen ({failed}). Der alte Ordner ist unverändert, der nächste Start versucht es noch einmal.";
+                }
+
+                note = $"Deine Daten aus „{legacy}“ sind nach „{root}“ kopiert ({copied} Dateien). Der alte Ordner bleibt als Sicherung stehen.";
             }
 
-            _migrated = true;
-            if (!Directory.Exists(legacy))
+            Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+            File.WriteAllText(marker, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {note}{Environment.NewLine}");
+            return note;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"Die Daten aus „{legacy}“ konnten nicht übernommen werden: {ex.Message}";
+        }
+    }
+
+    /// <summary>Umbenennen ist sofort fertig, egal wie viele Daten es sind. Es scheitert, wenn ein Programm dort eine Datei offen hält.</summary>
+    private static bool TryRename(string from, string to)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            Directory.Move(from, to);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static (int Copied, string? Failed) CopyMissing(string from, string to)
+    {
+        var copied = 0;
+        string? failed = null;
+        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(to, Path.GetRelativePath(from, file));
+            if (File.Exists(target))
             {
-                return;
+                continue;
             }
 
             try
             {
-                if (!Directory.Exists(root))
-                {
-                    Directory.Move(legacy, root);
-                    MigrationNote = $"Daten aus „{legacy}“ nach „{root}“ übernommen.";
-                    return;
-                }
-
-                var copied = 0;
-                foreach (var file in Directory.EnumerateFiles(legacy, "*", SearchOption.AllDirectories))
-                {
-                    var target = Path.Combine(root, Path.GetRelativePath(legacy, file));
-                    if (File.Exists(target))
-                    {
-                        continue;
-                    }
-
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    File.Copy(file, target);
-                    copied++;
-                }
-
-                if (copied > 0)
-                {
-                    MigrationNote = $"{copied} Dateien aus „{legacy}“ übernommen (der alte Ordner bleibt bestehen).";
-                }
+                // Erst vollständig kopieren, dann umbenennen: Ein Abbruch hinterlässt keine halbe Datei unter dem richtigen Namen.
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                var part = target + ".teil";
+                File.Copy(file, part, overwrite: true);
+                File.Move(part, target);
+                copied++;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                MigrationNote = $"Alte Daten konnten nicht übernommen werden: {ex.Message}";
+                failed ??= ex.Message;
             }
         }
+
+        return (copied, failed);
     }
 }

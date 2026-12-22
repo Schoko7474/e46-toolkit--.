@@ -463,7 +463,7 @@ internal static class Program
             {
                 if (!vehicle.RealVehicleSupported)
                 {
-                    throw new InvalidOperationException($"{vehicle.Name}: Die Kommandozeile spricht am Kabel nur E46-Diesel über die K-Line. Die App Fluxbolt erkennt das Fahrzeug über „Verbinden“ automatisch.");
+                    throw new InvalidOperationException($"{vehicle.Name}: Die Kommandozeile spricht am Kabel nur E46-Diesel über die K-Line. Die App TrackCore erkennt das Fahrzeug über „Verbinden“ automatisch.");
                 }
 
                 transport = new SerialKLineTransport(port, new SerialOptions { Dtr = options.Has("dtr"), Rts = options.Has("rts") });

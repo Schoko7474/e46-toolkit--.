@@ -549,7 +549,7 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
     {
         var de = CultureInfo.GetCultureInfo("de-DE");
         var sb = new StringBuilder();
-        sb.AppendLine(CultureInfo.InvariantCulture, $"Fluxbolt – Fehlerspeicher {label}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"TrackCore – Fehlerspeicher {label}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"{DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", de)} · {(_state.IsSimulation ? "Simulator" : "Fahrzeug")}");
         sb.AppendLine("Hinweis: Code-Zuordnung am echten Fahrzeug noch unbestätigt.");
         sb.AppendLine();

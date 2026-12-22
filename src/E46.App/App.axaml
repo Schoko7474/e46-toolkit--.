@@ -51,8 +51,8 @@
         <SolidColorBrush x:Key="InfoSoftBrush" Color="#1C2BC4E8" />
 
         <!-- Schrift: Barlow (an Straßenschilder angelehnt) für Text, Barlow Semi Condensed für Titel und Messwerte. SIL OFL 1.1. -->
-        <FontFamily x:Key="UiFont">avares://Fluxbolt/Assets/Fonts#Barlow</FontFamily>
-        <FontFamily x:Key="DisplayFont">avares://Fluxbolt/Assets/Fonts#Barlow Semi Condensed</FontFamily>
+        <FontFamily x:Key="UiFont">avares://TrackCore/Assets/Fonts#Barlow</FontFamily>
+        <FontFamily x:Key="DisplayFont">avares://TrackCore/Assets/Fonts#Barlow Semi Condensed</FontFamily>
 
         <conv:IconKeyConverter x:Key="IconKey" />
         <conv:TraceKindBrushConverter x:Key="TraceKindBrush" />

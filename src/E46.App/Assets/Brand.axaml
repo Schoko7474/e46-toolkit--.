@@ -1,54 +1,115 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!--
-        Fluxbolt-Logo: Blitz über einem Tacho-Bogen (Dunkelblau/Schwarz, Cyan/Elektrisch-Blau, Weiß).
-        Gleiche Geometrie wie tools/make_icon.py (app.ico) und docs/img/logo.svg, ViewBox 64 × 64.
+        TrackCore-Logo: Sechskant mit Tacho-Ring und Blitz. Erzeugt von tools/make_icon.py, dort ändern:
+        Aus derselben Vorlage entstehen app.ico und docs/img/logo.svg.
     -->
     <DrawingImage x:Key="Brand.Logo">
         <DrawingImage.Drawing>
             <DrawingGroup>
-                <GeometryDrawing Geometry="M15.5,1.5 H48.5 A14,14 0 0 1 62.5,15.5 V48.5 A14,14 0 0 1 48.5,62.5 H15.5 A14,14 0 0 1 1.5,48.5 V15.5 A14,14 0 0 1 15.5,1.5 Z">
+                <GeometryDrawing Geometry="M110.68,12 Q128,2 145.32,12 L219.8,55 Q237.12,65 237.12,85 L237.12,171 Q237.12,191 219.8,201 L145.32,244 Q128,254 110.68,244 L36.2,201 Q18.88,191 18.88,171 L18.88,85 Q18.88,65 36.2,55 Z">
                     <GeometryDrawing.Brush>
                         <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                            <GradientStop Offset="0" Color="#101E42" />
-                            <GradientStop Offset="1" Color="#04070F" />
+                            <GradientStop Offset="0" Color="#93A1AE" />
+                            <GradientStop Offset="0.5" Color="#4F5C68" />
+                            <GradientStop Offset="1" Color="#28313A" />
                         </LinearGradientBrush>
                     </GeometryDrawing.Brush>
-                    <GeometryDrawing.Pen>
-                        <Pen Brush="#992563EB" Thickness="1.4" />
-                    </GeometryDrawing.Pen>
                 </GeometryDrawing>
-                <GeometryDrawing Geometry="M17.15,49.85 A21,21 0 1 1 46.85,49.85">
+                <GeometryDrawing Geometry="M115.01,27.5 Q128,20 140.99,27.5 L208.54,66.5 Q221.53,74 221.53,89 L221.53,167 Q221.53,182 208.54,189.5 L140.99,228.5 Q128,236 115.01,228.5 L47.46,189.5 Q34.47,182 34.47,167 L34.47,89 Q34.47,74 47.46,66.5 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                            <GradientStop Offset="0" Color="#0A1017" />
+                            <GradientStop Offset="1" Color="#131C26" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M72.85,183.15 A78,78 0 1 1 204.82,114.46">
                     <GeometryDrawing.Pen>
-                        <Pen Thickness="4.5" LineCap="Round">
+                        <Pen Thickness="13" LineJoin="Miter">
                             <Pen.Brush>
                                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                                    <GradientStop Offset="0" Color="#22D3EE" />
-                                    <GradientStop Offset="1" Color="#3B82F6" />
+                                    <GradientStop Offset="0" Color="#0FA9E6" />
+                                    <GradientStop Offset="1" Color="#22E0FF" />
                                 </LinearGradientBrush>
                             </Pen.Brush>
                         </Pen>
                     </GeometryDrawing.Pen>
                 </GeometryDrawing>
-                <GeometryDrawing Geometry="M21.75,45.25 L19.98,47.02 M17.50,35.00 L15.00,35.00 M21.75,24.75 L19.98,22.98 M32.00,20.50 L32.00,18.00 M42.25,24.75 L44.02,22.98 M46.50,35.00 L49.00,35.00 M42.25,45.25 L44.02,47.02">
+                <GeometryDrawing Geometry="M205.99,126.64 A78,78 0 0 1 183.15,183.15">
                     <GeometryDrawing.Pen>
-                        <Pen Brush="#CC93C5FD" Thickness="1.6" LineCap="Round" />
+                        <Pen Brush="#FF3B5C" Thickness="13" LineJoin="Miter" />
                     </GeometryDrawing.Pen>
                 </GeometryDrawing>
-                <!-- Leuchten um den Blitz -->
-                <GeometryDrawing Geometry="M37,6 L17,37 L29.5,37 L23,59 L47,27 L34.5,27 L42,6 Z">
+                <GeometryDrawing Geometry="M186,20 L148.85,108 L198,111 L70,236 L107.15,148 L58,145 Z">
                     <GeometryDrawing.Pen>
-                        <Pen Brush="#3322D3EE" Thickness="7" LineJoin="Round" />
+                        <Pen Brush="#060B12" Thickness="26" LineJoin="Round" />
                     </GeometryDrawing.Pen>
                 </GeometryDrawing>
-                <GeometryDrawing Geometry="M37,6 L17,37 L29.5,37 L23,59 L47,27 L34.5,27 L42,6 Z">
+                <GeometryDrawing Geometry="M186,20 L148.85,108 L198,111 L70,236 L107.15,148 L58,145 Z">
                     <GeometryDrawing.Pen>
-                        <Pen Brush="#6622D3EE" Thickness="3.5" LineJoin="Round" />
+                        <Pen Brush="#1822D8FF" Thickness="26" LineJoin="Round" />
                     </GeometryDrawing.Pen>
                 </GeometryDrawing>
-                <GeometryDrawing Geometry="M37,6 L17,37 L29.5,37 L23,59 L47,27 L34.5,27 L42,6 Z" Brush="#FFFFFF">
+                <GeometryDrawing Geometry="M186,20 L148.85,108 L198,111 L70,236 L107.15,148 L58,145 Z">
                     <GeometryDrawing.Pen>
-                        <Pen Brush="#A5F3FC" Thickness="0.9" LineJoin="Round" />
+                        <Pen Brush="#2022D8FF" Thickness="21" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M186,20 L148.85,108 L198,111 L70,236 L107.15,148 L58,145 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#3022D8FF" Thickness="16" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M186,20 L148.85,108 L198,111 L70,236 L107.15,148 L58,145 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#4822D8FF" Thickness="11" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M186,20 L148.85,108 L198,111 L70,236 L107.15,148 L58,145 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                            <GradientStop Offset="0" Color="#8DF6FF" />
+                            <GradientStop Offset="0.5" Color="#25D3FF" />
+                            <GradientStop Offset="1" Color="#16A6F5" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M186,20 L148.85,108 L119,122 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                            <GradientStop Offset="0" Color="#36BDF8" />
+                            <GradientStop Offset="1" Color="#1470D6" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M148.85,108 L198,111 L137,134 L119,122 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                            <GradientStop Offset="0" Color="#35D6FF" />
+                            <GradientStop Offset="1" Color="#7BEFFF" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M58,145 L119,122 L137,134 L107.15,148 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                            <GradientStop Offset="0" Color="#1583E0" />
+                            <GradientStop Offset="1" Color="#0B4DB0" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M198,111 L70,236 L137,134 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                            <GradientStop Offset="0" Color="#1A8AE8" />
+                            <GradientStop Offset="1" Color="#0C56BE" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M186,20 L148.85,108 L198,111 L70,236 L107.15,148 L58,145 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#C9F9FF" Thickness="4" LineJoin="Miter" />
                     </GeometryDrawing.Pen>
                 </GeometryDrawing>
             </DrawingGroup>
@@ -56,7 +117,7 @@
     </DrawingImage>
 
     <LinearGradientBrush x:Key="Brand.WordBrush" StartPoint="0%,0%" EndPoint="100%,0%">
-        <GradientStop Offset="0" Color="#22D3EE" />
-        <GradientStop Offset="1" Color="#3B82F6" />
+        <GradientStop Offset="0" Color="#22E0FF" />
+        <GradientStop Offset="1" Color="#38A8FF" />
     </LinearGradientBrush>
 </ResourceDictionary>
