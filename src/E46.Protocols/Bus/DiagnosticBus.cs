@@ -170,14 +170,15 @@ public sealed class DiagnosticBus : IAsyncDisposable
             throw;
         }
 
-        if (!_connected)
-        {
-            throw new InvalidOperationException("Nicht verbunden.");
-        }
-
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // Erst nach dem Warten prüfen: In der Zwischenzeit kann getrennt worden sein.
+            if (!_connected)
+            {
+                throw new NotConnectedException();
+            }
+
             return await RequestCoreAsync(ecu, request, retries ?? Options.Retries, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -199,7 +200,8 @@ public sealed class DiagnosticBus : IAsyncDisposable
     {
         await DisconnectAsync().ConfigureAwait(false);
         _lifetime.Dispose();
-        _lock.Dispose();
+
+        // _lock bleibt bestehen: Wartende Anfragen bekommen so „Nicht verbunden“ statt einer ObjectDisposedException.
     }
 
     private async Task<EcuReply> RequestCoreAsync(EcuDefinition ecu, ReadOnlyMemory<byte> request, int retries, CancellationToken cancellationToken)

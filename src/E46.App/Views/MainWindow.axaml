@@ -9,7 +9,7 @@
         x:DataType="vm:MainWindowViewModel"
         Title="Fluxbolt – Diagnose · Codierung · Tuning"
         Icon="/Assets/app.ico"
-        Width="1440" Height="920" MinWidth="1100" MinHeight="700"
+        Width="1440" Height="920" MinWidth="1000" MinHeight="600"
         WindowStartupLocation="CenterScreen">
 
     <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="236,*">

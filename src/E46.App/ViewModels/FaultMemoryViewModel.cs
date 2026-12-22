@@ -209,33 +209,37 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
         }
 
         SimFaults = [.. SimFaultCatalog.For(state.Vehicle).Select(info => new SimFaultToggleViewModel(info, ApplySimFault))];
-        FaultTriggers =
+        (string Label, SimFault Fault)[] triggers =
         [
-            Trigger("Fehler auslösen: LMM", SimFault.MafDrift),
-            Trigger("Fehler: Ladedruck", SimFault.VntVacuumLeak),
+            ("Fehler auslösen: LMM", SimFault.MafDrift),
+            ("Fehler: Ladedruck", SimFault.VntVacuumLeak),
             .. state.Vehicle.Engine switch
             {
                 { IsPetrol: true } => new[]
                 {
-                    Trigger("Fehler: Zündspule", SimFault.IgnitionCoilCylinder2),
-                    Trigger("Fehler: Klopfsensor", SimFault.KnockSensor),
-                    Trigger("Fehler: Raildruck", SimFault.FuelFilterClogged),
+                    ("Fehler: Zündspule", SimFault.IgnitionCoilCylinder2),
+                    ("Fehler: Klopfsensor", SimFault.KnockSensor),
+                    ("Fehler: Raildruck", SimFault.FuelFilterClogged),
                 },
                 { IsUnitInjector: true } =>
                 [
-                    Trigger("Fehler: Glühkerze", SimFault.GlowPlugCylinder2),
-                    Trigger("Fehler: AGR-Ventil", SimFault.EgrStuckOpen),
-                    Trigger("Fehler: PD-Element", SimFault.InjectorCylinder3),
+                    ("Fehler: Glühkerze", SimFault.GlowPlugCylinder2),
+                    ("Fehler: AGR-Ventil", SimFault.EgrStuckOpen),
+                    ("Fehler: PD-Element", SimFault.InjectorCylinder3),
                 ],
                 _ =>
                 [
-                    Trigger("Fehler: Glühkerze", SimFault.GlowPlugCylinder2),
-                    Trigger("Fehler: AGR-Ventil", SimFault.EgrStuckOpen),
-                    Trigger("Fehler: Raildruck", SimFault.FuelFilterClogged),
+                    ("Fehler: Glühkerze", SimFault.GlowPlugCylinder2),
+                    ("Fehler: AGR-Ventil", SimFault.EgrStuckOpen),
+                    ("Fehler: Raildruck", SimFault.FuelFilterClogged),
                 ],
             },
-            Trigger("Fehler: Abblendlicht links", SimFault.LowBeamLeft),
+            ("Fehler: Abblendlicht links", SimFault.LowBeamLeft),
         ];
+
+        // Nur Defekte, die es an diesem Motor gibt: Ein Saugmotor hat keinen Ladedruck, eine Saugrohreinspritzung keinen Raildruck.
+        var possible = SimFaults.Select(f => f.Info.Fault).ToHashSet();
+        FaultTriggers = [.. triggers.Where(t => possible.Contains(t.Fault)).Select(t => Trigger(t.Label, t.Fault))];
         RandomFaultTrigger = new($"Zufälligen {state.Vehicle.Engine.Code}-Fehler erzeugen", state.Vehicle.Engine.EcuKind, null, IsRandom: true);
         _state.PropertyChanged += OnStateChanged;
     }

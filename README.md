@@ -95,8 +95,19 @@ Ein K+DCAN-Kabel kann das CAN-Protokoll der VAG-Fahrzeuge nicht. Die App sagt da
 ## Herunterladen und starten (Windows)
 
 **Am einfachsten:** Unter *Releases → „Fluxbolt – aktueller Stand“* liegt nach jedem
-erfolgreichen Build `Fluxbolt-win-x64.zip` (Fluxbolt.exe, UPDATE.bat, LIESMICH.txt).
-Entpacken und `Fluxbolt.exe` starten. Dafür ist kein .NET nötig.
+erfolgreichen Build `Fluxbolt-win-x64.zip` (Fluxbolt.exe, Install-Desktop.bat, UPDATE.bat, LIESMICH.txt).
+ZIP ganz entpacken und **`Install-Desktop.bat` doppelklicken**: Das Programm kommt nach
+`%LOCALAPPDATA%\Fluxbolt`, „Fluxbolt“ liegt danach auf dem Desktop und im Startmenü. Administratorrechte
+und .NET sind nicht nötig. Ohne Einrichten geht es auch: `Fluxbolt.exe` direkt starten.
+
+Die EXE ist nicht signiert. Zeigt Windows „Der Computer wurde durch Windows geschützt“, hilft
+*Weitere Informationen → Trotzdem ausführen*.
+
+### Wenn Fluxbolt nicht startet
+
+Fluxbolt meldet jeden Startfehler in einem Fenster und schreibt ihn nach
+`Dokumente\Fluxbolt\Logs\crash.log`. Ist „Dokumente“ gesperrt, liegen Protokoll und Daten in
+`%LOCALAPPDATA%\Fluxbolt\Daten`. `Fluxbolt.exe --absturztest` löst zur Probe einen Fehler aus.
 
 **Aus dem Quellcode:** Repository klonen und **`START.bat` doppelklicken**. Beim ersten
 Start und nach jedem `git pull` baut die Datei die App nach `app\Fluxbolt.exe` und startet sie.
@@ -106,6 +117,7 @@ Dafür wird das [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 START.bat           bauen, falls nötig, dann starten
 START.bat /neu      Neubau erzwingen
 START.bat /nurbauen nur bauen (benutzt auch der CI-Build)
+Install-Desktop.bat Verknüpfung auf Desktop und im Startmenü anlegen
 UPDATE.bat          neueste Version von GitHub holen (siehe unten)
 ```
 
@@ -116,9 +128,11 @@ UPDATE.bat          neueste Version von GitHub holen (siehe unten)
 - **Git-Ordner** (mit `START.bat`): `git pull`, App schließen, neu bauen, starten. Eigene
   Änderungen am Quellcode werden vorher mit `git stash` gesichert, nicht gelöscht.
 - **ZIP-Ordner**: lädt `Fluxbolt-win-x64.zip` aus dem Release „aktuell“ und tauscht nur
-  `Fluxbolt.exe` (plus UPDATE.bat und LIESMICH.txt) aus. Weil das Repository privat ist,
+  `Fluxbolt.exe` (plus die Skripte und LIESMICH.txt) aus. Weil das Repository privat ist,
   braucht das die [GitHub CLI](https://cli.github.com) (einmal `gh auth login`) oder die
   Umgebungsvariable `FLUXBOLT_GITHUB_TOKEN`.
+
+Eine mit `Install-Desktop.bat` eingerichtete Kopie wird in beiden Fällen mit aktualisiert.
 
 Kein Ordner muss von Hand gelöscht werden. Der CI-Build prüft `UPDATE.bat` bei jedem Push:
 alte EXE wird ersetzt, Benutzerdaten bleiben.
@@ -132,7 +146,7 @@ Alles, was du erzeugst, liegt **getrennt vom Programm** in `Dokumente\Fluxbolt\`
 | `Codierung-Backups\` | Backup (JSON + SHA-256) vor jedem Codier-Schreibvorgang |
 | `Einstellungen\` | Tacho-Layout je Fahrzeug (`tacho.json`, `tacho_<fahrzeug>.json`), 3D-Modell-Wahl (`3d-modell.json`), Fahrzeugwahl (`fahrzeug.json`), bestätigte Fahrzeuge zu Fahrgestellnummern (`fahrgestellnummern.json`, nur lokal) |
 | `Lichtspiele\` | eigene Lichtshows (JSON) aus dem Lichtspiel-Editor |
-| `Logs\` | `fluxbolt.log` – Fehlerprotokoll der App |
+| `Logs\` | `fluxbolt.log` – Fehlerprotokoll der App, `crash.log` – Abstürze mit Ursache |
 | `Maps\` | die vier Test-Maps als .bin und eigene Dateien |
 | `3D-Modelle\` | importierte .glb/.gltf/.obj (mit .mtl/.bin/Texturen) |
 | `Pruefstand\` | Freigabeliste (SHA-256 je gemessenem Datenstand, Sperren) |
@@ -274,10 +288,11 @@ dotnet run --project src/E46.Cli -- scan --port COM3 --trace scan.txt
 dotnet test E46Toolkit.slnx
 ```
 
-368 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
+369 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
 Fahrzeugkatalog, Sicherheits-Policy, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher,
 Codierliste mit Wirkung, Lichtspiel, Service-Funktionen, Injektor-Abgleich, Performance-Timer, Bin-Prüfung,
-Checksummen, Prüfstand, Test-Maps, Freigabeliste) und 60 App-Tests (alle Seiten, Kabel-Assistent und
+Checksummen, Prüfstand, Test-Maps, Freigabeliste) und 92 App-Tests (alle Seiten, Start mit jedem Fahrzeug
+und mit beschädigten Einstellungen, Kabel-Assistent und
 Nur-Lesen-Schutz, Fahrzeugauswahl, gesperrte Fahrzeuge,
 Tacho-Tab nach vielen Wechseln, Fehler-Knöpfe bis zum Löschen, Prüfstand, Fahrzeugwechsel,
 Service & Check, Lichtspiel am 3D-Modell, 3D-Renderer, .obj/.glb-Import, Kombi). Die UI-Tests
@@ -298,4 +313,6 @@ src/E46.App           Desktop-App „Fluxbolt“ (Avalonia), 3D-Software-Rendere
 tests/                xUnit-Tests (Kern + UI)
 docs/ARCHITEKTUR.md   Architektur, Sicherheitskonzept, Protokolle, Phasen
 START.bat, UPDATE.bat Starten/Bauen und Ein-Klick-Update
+Install-Desktop.bat   Einrichten mit Verknüpfungen
+tools/ci/             Starttest der fertigen EXE auf Windows
 ```

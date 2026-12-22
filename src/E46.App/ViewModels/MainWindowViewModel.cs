@@ -200,7 +200,19 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             old.PropertyChanged -= OnStateChanged;
             old.NavigationRequested -= OnNavigationRequested;
             old.WorkspaceRequested -= RebuildAsync;
-            BuildWorkspace(old.ForVehicle(vehicle, request.Detection), pageType);
+            try
+            {
+                BuildWorkspace(old.ForVehicle(vehicle, request.Detection), pageType);
+            }
+            catch (Exception ex)
+            {
+                // Halb aufgebaute Seiten wären unbenutzbar: zurück zum bisherigen Fahrzeug, statt die App zu beenden.
+                var log = CrashGuard.Write($"Fahrzeugwechsel zu {vehicle.Name}", ex);
+                BuildWorkspace(old.ForVehicle(old.Vehicle, null), pageType);
+                Notice = $"{vehicle.Name} ließ sich nicht laden, {old.Vehicle.Name} bleibt ausgewählt. Einzelheiten: {log}";
+                return;
+            }
+
             VehicleSettings.Save(vehicle);
             AppLog.Info($"Fahrzeug gewechselt: {vehicle.Name}");
             Notice = null;

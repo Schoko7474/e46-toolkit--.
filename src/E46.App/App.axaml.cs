@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using E46.App.Rendering;
 using E46.App.Services;
 using E46.App.ViewModels;
@@ -10,6 +11,9 @@ namespace E46.App;
 
 public sealed partial class App : Application
 {
+    /// <summary>So viele Bedienfehler übersteht eine Sitzung; danach ist der Zustand zu zweifelhaft zum Weiterarbeiten.</summary>
+    private const int MaxHandledErrors = 25;
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -17,12 +21,61 @@ public sealed partial class App : Application
         ModelImporter.DecodeImage = TextureDecoder.Decode;
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var viewModel = new MainWindowViewModel();
+            var viewModel = CreateViewModel();
+            viewModel.Notice ??= StartMarker.Note;
             _ = viewModel.State.CarModels.LoadSavedAsync();
-            desktop.MainWindow = new MainWindow { DataContext = viewModel };
+            var window = new MainWindow { DataContext = viewModel };
+            window.Opened += (_, _) =>
+            {
+                // Zwei Sekunden Bild: Erst dann haben Fenster und Grafiktreiber den Start wirklich überstanden.
+                DispatcherTimer.RunOnce(StartMarker.Succeeded, TimeSpan.FromSeconds(2));
+                KeepRunningOnErrors(viewModel);
+            };
+            desktop.MainWindow = window;
             desktop.ShutdownRequested += async (_, _) => await viewModel.State.DisconnectAsync();
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>
+    /// Lädt die Oberfläche mit den gespeicherten Einstellungen. Geht das schief, startet die App abgesichert mit
+    /// Standardwerten in einem leeren Ordner; die eigenen Dateien bleiben unverändert.
+    /// </summary>
+    internal static MainWindowViewModel CreateViewModel(Func<MainWindowViewModel>? create = null)
+    {
+        try
+        {
+            var viewModel = (create ?? (() => new MainWindowViewModel()))();
+            viewModel.Notice ??= AppFolders.StorageNote;
+            return viewModel;
+        }
+        catch (Exception ex)
+        {
+            var data = AppFolders.Root;
+            var log = CrashGuard.Write("Start mit gespeicherten Einstellungen", ex);
+            AppFolders.UseSafeFolder();
+            return new MainWindowViewModel(new AppState())
+            {
+                Notice = $"Abgesicherter Start mit Standardwerten: Die Einstellungen in „{data}“ ließen sich nicht laden ({ex.GetBaseException().Message}). Deine Dateien sind unverändert. Einzelheiten: {log}",
+            };
+        }
+    }
+
+    /// <summary>Ein Fehler bei der Bedienung beendet die App nicht mehr: Er wird protokolliert und oben im Fenster gemeldet.</summary>
+    private static void KeepRunningOnErrors(MainWindowViewModel viewModel)
+    {
+        var handled = 0;
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            if (++handled > MaxHandledErrors)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            var log = CrashGuard.Write("Fehler bei der Bedienung", e.Exception);
+            viewModel.Notice = $"Unerwarteter Fehler: {e.Exception.GetBaseException().Message} Bitte Fluxbolt neu starten, falls etwas nicht reagiert. Einzelheiten: {log}";
+        };
     }
 }

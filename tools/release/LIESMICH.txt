@@ -1,16 +1,26 @@
-Fluxbolt 0.5.0 - Diagnose, Codierung, Tuning (Simulator)
+Fluxbolt 0.5.1 - Diagnose, Codierung, Tuning (Simulator)
 ==========================================================
 
-Starten:      Fluxbolt.exe doppelklicken (kein .NET noetig).
+Einrichten:   ZIP ganz entpacken, dann Install-Desktop.bat doppelklicken.
+              Fluxbolt liegt danach auf dem Desktop und im Startmenue
+              (Programm in %LOCALAPPDATA%\Fluxbolt, keine Admin-Rechte noetig).
+Starten:      Verknuepfung "Fluxbolt" oder direkt Fluxbolt.exe (kein .NET noetig).
+              Meldet Windows "Der Computer wurde durch Windows geschuetzt":
+              "Weitere Informationen", dann "Trotzdem ausfuehren" (die EXE ist
+              nicht signiert).
 Aktualisieren: UPDATE.bat doppelklicken - laedt die neueste Version von GitHub
-              und tauscht nur Fluxbolt.exe aus.
+              und tauscht nur Programmdateien aus, auch in der eingerichteten Kopie.
+Startet nicht? Die Fehlermeldung nennt die Ursache, Einzelheiten stehen in
+              Dokumente\Fluxbolt\Logs\crash.log. Ist der Ordner "Dokumente"
+              gesperrt, liegen Daten und Logs in %LOCALAPPDATA%\Fluxbolt\Daten.
+Entfernen:    beide Verknuepfungen und %LOCALAPPDATA%\Fluxbolt loeschen.
 
 Deine Daten liegen getrennt vom Programm in:
     Dokumente\Fluxbolt\
         Codierung-Backups\   Backups vor jedem Codier-Schreibvorgang
         Einstellungen\       Tacho-Layout, 3D-Ansicht, Fahrzeugwahl
         Lichtspiele\         eigene Lichtshows aus dem Lichtspiel-Editor
-        Logs\                fluxbolt.log (Fehlerprotokoll)
+        Logs\                fluxbolt.log (Protokoll), crash.log (Abstuerze)
         Maps\                die vier Test-Maps (.bin) und eigene Dateien
         3D-Modelle\          importierte .glb/.obj-Modelle
         Pruefstand\          Freigabeliste (SHA-256 je Datenstand)

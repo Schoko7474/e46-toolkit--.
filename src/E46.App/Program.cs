@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Avalonia;
 using E46.App.Services;
 
@@ -5,25 +6,50 @@ namespace E46.App;
 
 internal static class Program
 {
-    // Vor AppMain keine Avalonia-APIs verwenden.
+    // Vor Run keine Avalonia-APIs verwenden: Auch ein Fehler beim Laden von Avalonia soll gemeldet werden.
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
-        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        CrashGuard.Install();
+        try
         {
-            if (e.ExceptionObject is Exception ex)
-            {
-                AppLog.Error("Unbehandelter Fehler", ex);
-            }
-        };
-        TaskScheduler.UnobservedTaskException += (_, e) => AppLog.Error("Hintergrundaufgabe", e.Exception);
+            return Run(args);
+        }
+        catch (Exception ex)
+        {
+            CrashGuard.Fatal("Fluxbolt konnte nicht starten oder weiterlaufen", ex);
+            return 1;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Run(string[] args)
+    {
         AppLog.Info($"{Branding.Name} {typeof(Program).Assembly.GetName().Version} gestartet");
-        if (AppFolders.MigrationNote is { } note)
+        foreach (var note in new[] { AppFolders.MigrationNote, AppFolders.StorageNote })
         {
-            AppLog.Info(note);
+            if (note is not null)
+            {
+                AppLog.Info(note);
+            }
         }
 
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        if (args.Contains(CrashGuard.TestArgument))
+        {
+            throw new InvalidOperationException("Absichtlicher Testfehler (--absturztest)");
+        }
+
+        var builder = BuildAvaloniaApp();
+        if (StartMarker.Begin(typeof(Program).Assembly.GetName().Version?.ToString() ?? string.Empty))
+        {
+            builder = builder.With(new Win32PlatformOptions
+            {
+                RenderingMode = [Win32RenderingMode.Software],
+                CompositionMode = [Win32CompositionMode.RedirectionSurface],
+            });
+        }
+
+        return builder.StartWithClassicDesktopLifetime(args);
     }
 
     // Wird auch vom Designer und von den Headless-Tests benutzt.

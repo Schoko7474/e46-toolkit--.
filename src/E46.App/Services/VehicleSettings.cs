@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using E46.Core.Vehicles;
 
 namespace E46.App.Services;
@@ -14,10 +15,12 @@ public static class VehicleSettings
         {
             if (File.Exists(FilePath))
             {
-                using var doc = JsonDocument.Parse(File.ReadAllText(FilePath));
-                if (doc.RootElement.TryGetProperty("id", out var id) && VehicleCatalog.Find(id.GetString()) is { } vehicle)
+                // JsonNode statt JsonElement: Ein falscher Feldtyp (z. B. "year": null) zählt als „nicht vorhanden“,
+                // statt den Programmstart mit einer InvalidOperationException abzubrechen.
+                var saved = JsonNode.Parse(File.ReadAllText(FilePath)) as JsonObject;
+                if (saved?["id"] is JsonValue id && id.TryGetValue(out string? text) && VehicleCatalog.Find(text) is { } vehicle)
                 {
-                    return doc.RootElement.TryGetProperty("year", out var year) && year.TryGetInt32(out var value) ? vehicle.WithYear(value) : vehicle;
+                    return saved["year"] is JsonValue year && year.TryGetValue(out int value) ? vehicle.WithYear(value) : vehicle;
                 }
             }
         }

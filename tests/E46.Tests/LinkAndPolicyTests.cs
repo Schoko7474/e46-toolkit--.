@@ -133,4 +133,27 @@ public sealed class LinkAndPolicyTests
         Assert.DoesNotContain(trace.Snapshot(), e => e.Kind == TraceKind.Tx);
         Assert.Equal(2, bus.Statistics.Blocked);
     }
+
+    [Fact]
+    public async Task Trennen_waehrend_laufender_Abfragen_meldet_Nicht_verbunden()
+    {
+        // Fahrzeugwechsel, während eine Seite noch liest: Jede wartende Abfrage endet mit einem Diagnosefehler,
+        // den die Oberfläche anzeigt – nie mit einem Fehlertyp, der die App beendet.
+        var (bus, _, _) = await TestVehicle.ConnectAsync();
+        var ecu = bus.Profile.GetEcu("DDE");
+        var requests = Enumerable.Range(0, 10).Select(_ => bus.RequestAsync(ecu, Hex.Parse("1A 80"), Ct)).ToList();
+        var disconnect = bus.DisposeAsync();
+        requests.AddRange(Enumerable.Range(0, 10).Select(_ => bus.RequestAsync(ecu, Hex.Parse("1A 80"), Ct)));
+        await disconnect;
+        foreach (var request in requests)
+        {
+            // Vor dem Trennen eingereihte Abfragen dürfen noch gelingen.
+            if (await Record.ExceptionAsync(() => request) is { } ex)
+            {
+                Assert.IsAssignableFrom<DiagnosticException>(ex);
+            }
+        }
+
+        await Assert.ThrowsAsync<NotConnectedException>(() => bus.RequestAsync(ecu, Hex.Parse("1A 80"), Ct));
+    }
 }

@@ -4,7 +4,7 @@ App-Name: **Fluxbolt** (markenneutral; Logo: Blitz in einem Rundinstrument, Dunk
 Die Lösung heißt intern weiter `E46Toolkit.slnx`, die Projekte `E46.*` – das Fahrzeug ist ein
 Profil, kein Produktname.
 
-Stand (Version 0.5.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
+Stand (Version 0.5.1): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
 Codierung, Service-Funktionen und Prüfstand laufen als digitaler Zwilling im Simulator. Der Katalog kennt
 233 Modelle von BMW, VW, Audi, Seat und Škoda; neun davon sind für Tuning und Prüfstand freigegeben.
 Referenzfahrzeug ist der BMW E46 320cd von 2004, M47D20TÜ (M47TU, 150 PS), Motorsteuergerät DDE 5.0
@@ -91,8 +91,8 @@ Grundsätze:
 | `src/E46.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste |
 | `src/E46.Cli` | Kommandozeile `e46` |
 | `src/E46.App` | Desktop-App `Fluxbolt.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
-| `tests/E46.Tests` | 368 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand |
-| `tests/E46.App.Tests` | 60 UI-Tests (ohne Bildschirm), erzeugen Screenshots |
+| `tests/E46.Tests` | 369 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand |
+| `tests/E46.App.Tests` | 92 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 
@@ -544,6 +544,24 @@ Richtwerte und nicht am Fahrzeug bestätigt.
   übernommen (umbenannt, oder fehlende Dateien kopiert – nichts wird überschrieben).
   `UPDATE.bat` und `START.bat` ersetzen nur Programmdateien.
 
+### Start und Schutznetz
+
+`Program.Main` installiert zuerst `CrashGuard`, erst danach wird Avalonia geladen. Der Start darf an keinem
+Zustand des Rechners scheitern:
+
+| Lage | Verhalten |
+|---|---|
+| „Dokumente“ nicht beschreibbar | `AppFolders` macht eine Schreibprobe und weicht nach `%LOCALAPPDATA%\Fluxbolt\Daten` aus, zuletzt nach `%TEMP%`; Hinweis im Fenster |
+| Einstellung beschädigt | Standardwert; eine beschädigte Freigabeliste wird als `freigaben.defekt.json` aufgehoben. Ist sie nur gerade nicht lesbar, wird sie nicht überschrieben (Sperren bleiben) |
+| Unerwarteter Fehler beim Aufbau der Seiten | Abgesicherter Start mit Standardwerten in `%LOCALAPPDATA%\Fluxbolt\Abgesichert` |
+| Prozess stirbt vor dem Fenster (Grafiktreiber) | `StartMarker` erkennt es beim nächsten Start und schaltet bis zur nächsten Version auf Software-Darstellung |
+| Fehler beim Fahrzeugwechsel | Rückkehr zum bisherigen Fahrzeug |
+| Fehler bei der Bedienung | Protokoll und Hinweis, die App läuft weiter (höchstens 25-mal je Sitzung) |
+| Alles andere | `crash.log` und Windows-Meldung, Rückgabewert 1 |
+
+Nicht abfangbar sind Fehler, bevor .NET läuft, etwa ein fehlender TEMP-Ordner: Dorthin entpackt die EXE ihre
+Bibliotheken. Solche Fehler stehen nur in der Windows-Ereignisanzeige.
+
 ### 3D-Ansicht
 
 Eigener Software-Renderer (`Rendering/`), damit die App ohne GPU-Abhängigkeit überall gleich
@@ -665,14 +683,17 @@ UI-Screenshots erzeugen: Umgebungsvariable `E46_SCREENSHOT_DIR` auf einen Ordner
 
 Windows-Build: `.github/workflows/windows-build.yml` baut und testet jeden Push auf Windows.
 Danach erzeugt der Build über `START.bat /nurbauen` die eigenständige `Fluxbolt.exe` (mit
-eingebettetem Symbol `app.ico`), prüft Produktname und Symbol und lädt sie als Artefakt und
-als Release „aktuell“ (`Fluxbolt-win-x64.zip` mit `UPDATE.bat` und `LIESMICH.txt`) hoch.
+eingebettetem Symbol `app.ico`) und prüft Produktname und Symbol. `tools/ci/Starttest.ps1` entpackt das fertige
+ZIP, richtet es mit `Install-Desktop.bat` ein, prüft die Verknüpfungen und startet `Fluxbolt.exe` in sieben
+Ausgangslagen (Fenster da, reagiert, hat ein Symbol, liegt auf dem Bildschirm, schließt mit Rückgabewert 0).
+Dazu löst er einen Startfehler aus und prüft Meldung und `crash.log`. Erst danach geht das ZIP als Artefakt und als
+Release „aktuell“ (`Fluxbolt-win-x64.zip` mit `Install-Desktop.bat`, `UPDATE.bat` und `LIESMICH.txt`) hoch.
 Anschließend testet der Workflow `UPDATE.bat` in einem ZIP-Ordner mit alter EXE: Die EXE muss
 ersetzt werden, eine Datei in `Dokumente\Fluxbolt` muss erhalten bleiben.
 
 Update auf dem PC: `UPDATE.bat` (Git-Ordner: `git fetch`, eigene Änderungen per `git stash`
 sichern, `git pull --ff-only`, App schließen, `START.bat /neu`; ZIP-Ordner: Release „aktuell“
 laden – bei privatem Repository über `gh` oder `FLUXBOLT_GITHUB_TOKEN` –, App schließen, nur
-`Fluxbolt.exe` tauschen). Die Datei läuft aus einer Kopie in `%TEMP%`, damit `git pull` sie
+`Fluxbolt.exe` tauschen; die eingerichtete Kopie in `%LOCALAPPDATA%\Fluxbolt` wird mit erneuert). Die Datei läuft aus einer Kopie in `%TEMP%`, damit `git pull` sie
 selbst ersetzen darf. Weil der Repository-Name auf einen Punkt endet
 (den Windows im Ordnernamen entfernt), holt der Workflow den Code selbst nach `C:\e46`.

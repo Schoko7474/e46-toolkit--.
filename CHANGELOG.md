@@ -1,5 +1,25 @@
 # Änderungen
 
+## 0.5.1 – 2026-12-22
+
+Download: `Fluxbolt-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken;
+einen vorhandenen Ordner aktualisiert `UPDATE.bat`.
+
+### Behoben: Fluxbolt schloss sich oder startete nicht
+- **Alle Saugbenziner** (z. B. E36/E46 316i bis 330i, M3): Die App beendete sich, sobald man so ein Fahrzeug wählte. Die Seite „Fehlerspeicher“ suchte einen Ladedruckfehler, den es ohne Turbolader nicht gibt.
+- **Gesperrter Dokumente-Ordner** (überwachter Ordnerzugriff von Windows, OneDrive, fehlende Rechte): Der Start brach ohne Meldung und ohne Protokoll ab. Jetzt speichert Fluxbolt in `%LOCALAPPDATA%\Fluxbolt\Daten` und zeigt oben im Fenster, warum.
+- **Beschädigte Einstellungen** (Fahrzeugwahl, Tacho-Belegung, Freigabeliste) verhindern den Start nicht mehr. Eine beschädigte Freigabeliste bleibt als `freigaben.defekt.json` erhalten.
+- **Fahrzeugwechsel oder Trennen**, während eine Seite noch liest, beendete die App.
+- Auf kleinen oder stark skalierten Bildschirmen öffnet das Fenster maximiert, statt über den Rand zu ragen.
+
+### Neu
+- **Schutznetz:** Jeder Fehler, der die App beendet, steht in `Dokumente\Fluxbolt\Logs\crash.log` und erscheint als Windows-Meldung. Fehler bei der Bedienung beenden die App nicht mehr, sie meldet sie oben im Fenster.
+- **Abgesicherter Start:** Lassen sich die Einstellungen gar nicht laden, startet Fluxbolt mit Standardwerten. Bricht ein Start schon vor dem Fenster ab (z. B. im Grafiktreiber), zeichnet der nächste ohne Grafikkarte.
+- **`Install-Desktop.bat`** richtet Fluxbolt in `%LOCALAPPDATA%\Fluxbolt` ein und legt „Fluxbolt“ mit Blitz-Logo auf den Desktop und ins Startmenü, ohne Administratorrechte. `UPDATE.bat` aktualisiert diese Kopie mit.
+- **Starttest auf Windows:** Der Build richtet das fertige ZIP ein und startet `Fluxbolt.exe` in sieben Ausgangslagen. Scheitert ein Start, wird nichts veröffentlicht.
+
+Getestet: 369 Kern-Tests, 92 UI-Tests und der Starttest auf Windows in der CI.
+
 ## 0.5.0 – 2026-12-22
 
 Download: `Fluxbolt-win-x64.zip` unter *Releases*. ZIP entpacken und `Fluxbolt.exe` starten;

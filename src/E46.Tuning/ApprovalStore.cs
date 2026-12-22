@@ -35,6 +35,7 @@ public sealed class ApprovalStore
 
     private readonly Lock _gate = new();
     private readonly Dictionary<string, ApprovalRecord> _records;
+    private string? _unreadable;
 
     public ApprovalStore(string path)
     {
@@ -132,19 +133,66 @@ public sealed class ApprovalStore
         }
     }
 
-    private static Dictionary<string, ApprovalRecord> Load(string path)
+    /// <summary>
+    /// Liest die Liste. Beschädigte Dateien verhindern den Programmstart nicht: Sie werden als „….defekt.json“
+    /// aufgehoben, lesbare Einträge bleiben. Betroffene Dateien gelten damit als ungeprüft, nie als freigegeben.
+    /// </summary>
+    private Dictionary<string, ApprovalRecord> Load(string path)
     {
-        if (!File.Exists(path))
+        var records = new Dictionary<string, ApprovalRecord>(StringComparer.Ordinal);
+        try
         {
-            return new Dictionary<string, ApprovalRecord>(StringComparer.Ordinal);
+            if (!File.Exists(path))
+            {
+                return records;
+            }
+
+            var json = File.ReadAllText(path);
+            var damaged = false;
+            try
+            {
+                foreach (var record in JsonSerializer.Deserialize<List<ApprovalRecord?>>(json, JsonOptions) ?? [])
+                {
+                    if (record is not { Sha256.Length: > 0 })
+                    {
+                        damaged = true;
+                        continue;
+                    }
+
+                    // Doppelte Einträge: Die Sperre gewinnt.
+                    var key = record.Sha256.ToUpperInvariant();
+                    if (!records.TryGetValue(key, out var known) || known.Status != BinApproval.Blocked)
+                    {
+                        records[key] = record with { FileName = record.FileName ?? string.Empty, Reason = record.Reason ?? string.Empty, Findings = record.Findings ?? [] };
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                damaged = true;
+            }
+
+            if (damaged)
+            {
+                File.Copy(path, Path.ChangeExtension(path, ".defekt.json"), overwrite: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Die Liste ist da, aber gerade nicht lesbar: nicht überschreiben, sonst gingen Sperren verloren.
+            _unreadable = ex.Message;
         }
 
-        var list = JsonSerializer.Deserialize<List<ApprovalRecord>>(File.ReadAllText(path), JsonOptions) ?? [];
-        return list.ToDictionary(r => r.Sha256.ToUpperInvariant(), StringComparer.Ordinal);
+        return records;
     }
 
     private void Save()
     {
+        if (_unreadable is { } reason)
+        {
+            throw new IOException($"Freigabeliste nicht lesbar ({reason})");
+        }
+
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(FilePath))!);
         var temp = FilePath + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(_records.Values.OrderBy(r => r.Time).ToList(), JsonOptions));
