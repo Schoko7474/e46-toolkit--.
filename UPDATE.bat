@@ -21,13 +21,15 @@ rem  %LOCALAPPDATA%\TrackCore wird in beiden Faellen mit aktualisiert.
 rem  Bis Version 0.6 hiess das Programm Fluxbolt: Alte Programmdateien und
 rem  Verknuepfungen werden dabei durch TrackCore ersetzt.
 rem ======================================================================
-setlocal EnableExtensions
-
 rem Aus einer Kopie in TEMP laufen: "git pull" darf diese Datei ersetzen.
+rem Der Ordner der alten Installation wird entfernt: Vor "setlocal" hinausgehen,
+rem sonst will Windows am Ende dorthin zurueck und meldet einen Fehler.
 if /i not "%~1"=="/intern" (
   copy /y "%~f0" "%TEMP%\trackcore-update.bat" >nul
+  if /i "%~dp0"=="%LOCALAPPDATA%\Fluxbolt\" cd /d "%TEMP%"
   call "%TEMP%\trackcore-update.bat" /intern "%~dp0" & exit /b
 )
+setlocal EnableExtensions
 
 title TrackCore aktualisieren
 cd /d "%~2"
