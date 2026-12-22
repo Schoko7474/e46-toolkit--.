@@ -1,0 +1,55 @@
+name: Startdiagnose
+on:
+  push:
+    branches: ["claude/startdiagnose"]
+permissions:
+  contents: read
+jobs:
+  start:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    defaults:
+      run:
+        working-directory: C:\
+        shell: pwsh
+    steps:
+      - name: Release-ZIP starten
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir C:\d, C:\out | Out-Null
+          gh release download aktuell -R ${{ github.repository }} -p Fluxbolt-win-x64.zip -D C:\d
+          Expand-Archive C:\d\Fluxbolt-win-x64.zip C:\d\app
+          (Get-Item C:\d\app\Fluxbolt.exe).VersionInfo.ProductVersion
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $docs = [Environment]::GetFolderPath('MyDocuments')
+          function Probe($name) {
+            "=== $name"
+            $start = Get-Date
+            $p = Start-Process C:\d\app\Fluxbolt.exe -PassThru
+            foreach ($i in 1..20) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { break } }
+            if ($p.HasExited) { "BEENDET nach {0:0.0} s, Code 0x{1:X8}" -f ($p.ExitTime - $start).TotalSeconds, $p.ExitCode }
+            else {
+              "laeuft. Fenster '$($p.MainWindowTitle)' Handle $($p.MainWindowHandle) antwortet $($p.Responding)"
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $bmp.Save("C:\out\$name.png")
+              Stop-Process -Id $p.Id -Force
+              Start-Sleep 1
+            }
+            Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=$start} -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'NET Runtime|Application Error|Windows Error' } | ForEach-Object { "--- $($_.ProviderName)"; $_.Message }
+            if (Test-Path "$docs\Fluxbolt\Logs\fluxbolt.log") { "--- fluxbolt.log"; Get-Content "$docs\Fluxbolt\Logs\fluxbolt.log" -Tail 60 }
+          }
+          Probe 'frisch'
+          Probe 'zweiter-start'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnose-${{ matrix.os }}
+          path: C:\out
+          if-no-files-found: ignore
