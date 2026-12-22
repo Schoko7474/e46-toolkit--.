@@ -8,11 +8,11 @@ using E46.Tuning;
 
 namespace E46.Tests;
 
-/// <summary>Fahrzeugauswahl Marke → Baureihe → Modell → Baujahr, Rechte und Simulatordaten aller Fahrzeuge.</summary>
+/// <summary>Katalogdaten, Rechte und Simulatordaten aller Fahrzeuge.</summary>
 public sealed class VehicleCatalogTests
 {
     [Theory]
-    [InlineData("BMW", "e36", "e46", "e90", "e91", "e92", "f30", "f31", "g20", "g21", "f32", "f33", "f36", "g22", "e39", "e60", "e61", "f10", "f11", "f06", "g30")]
+    [InlineData("BMW", "e81", "e82", "e87", "e88", "f20", "f21", "e36", "e46", "e90", "e91", "e92", "e93", "f30", "f31", "f34", "g20", "g21", "f32", "f33", "f36", "g22", "e39", "e60", "e61", "f10", "f11", "g30", "e63", "e64", "f06", "f12", "f13", "e83", "f25", "e53", "e70", "f15")]
     [InlineData("VW", "golf4", "bora", "golf5", "golf6", "golf7", "scirocco3", "cc", "corrado", "passatb6", "passatb7", "passatb8", "polo6r", "polo6c")]
     [InlineData("Audi", "a38l", "a38p", "a38v", "a4b6", "a4b7", "a4b8", "a4b9", "a58t", "a5f5", "a6c6", "a6c7")]
     [InlineData("Seat", "leon1m", "leon1p", "leon5f")]
@@ -47,16 +47,48 @@ public sealed class VehicleCatalogTests
     }
 
     [Fact]
-    public void Tuning_ist_nur_fuer_die_freigegebenen_Fahrzeuge_offen()
+    public void Tuning_ist_fuer_alle_BMW_E_und_F_Baureihen_und_die_Referenzfahrzeuge_offen()
     {
-        string[] unlocked = ["e46-320cd", "e46-330d", "e90-335i", "e91-318d", "e92-335i", "f06-640d", "golf4-19tdi-arl", "golf5-20tdi-bkd", "golf6-gti-cczb"];
-        Assert.Equal(unlocked, VehicleCatalog.All.Where(v => v.TuningUnlocked).Select(v => v.Id).Order(StringComparer.Ordinal));
+        foreach (var vehicle in VehicleCatalog.All)
+        {
+            var open = (vehicle.Generation.IsBmw && vehicle.GenerationId[0] is ('e' or 'f')) || VehicleCatalog.Reference.Contains(vehicle);
+            Assert.Equal(open, vehicle.TuningUnlocked);
+            Assert.All(vehicle.Years, y => Assert.Equal(open, vehicle.WithYear(y).TuningUnlocked));
+        }
 
-        // Vom 320cd ist genau das Baujahr 2004 freigegeben.
-        var cd = VehicleCatalog.Get("e46-320cd");
-        Assert.All(cd.Years, y => Assert.Equal(y == 2004, cd.WithYear(y).TuningUnlocked));
+        Assert.All(["g20", "g22", "g30", "scirocco3", "a6c6"], id => Assert.All(VehicleCatalog.All.Where(v => v.GenerationId == id), v => Assert.False(v.TuningUnlocked)));
+        Assert.Equal(9, VehicleCatalog.Reference.Count);
         Assert.Equal("Für dieses Fahrzeugprofil sind nur Diagnose, Codierung & Service hinterlegt", VehicleSpec.TuningLockedNote);
     }
+
+    [Fact]
+    public void Jedes_abgeleitete_Fahrzeug_hat_eine_eigene_Software_Kennung()
+    {
+        var derived = VehicleCatalog.All.Except(VehicleCatalog.Reference).ToList();
+        Assert.Equal(derived.Count, derived.Select(v => v.SimSoftwareIdent).Distinct().Count());
+        Assert.All(derived, v =>
+        {
+            Assert.Matches("^1037S[0-9A-Z]{5}$", v.SimSoftwareIdent);
+            Assert.DoesNotContain(VehicleCatalog.Reference, r => r.SimSoftwareIdent == v.SimSoftwareIdent);
+            Assert.Equal(v, SimBin.VehicleFor(v.SimSoftwareIdent));
+        });
+
+        // Die Kennung hängt nur an der Fahrzeug-Id: Gespeicherte Dateien passen auch nach einem Update noch.
+        Assert.Equal(VehicleCatalog.Get("e60-530d").SimSoftwareIdent, SimulatedVehicle.IdentFor(VehicleCatalog.Get("e60-530d"))["DDE"]["Bosch-Software-Nr."]);
+    }
+
+    [Theory]
+    [InlineData("e46-320d-136-ps", "EDC15")]
+    [InlineData("e46-320cd", "EDC16")]
+    [InlineData("e60-530d-235-ps", "EDC16")]
+    [InlineData("e90-320d", "EDC17")]
+    [InlineData("f10-520d", "EDC17")]
+    [InlineData("f30-335i", "MEVD17")]
+    [InlineData("e90-320i", "ME9")]
+    [InlineData("e90-335i", "MSD80")]
+    [InlineData("e82-135i", "MSD80")]
+    public void Motorsteuergeraet_gehoert_zur_passenden_Familie(string id, string family) =>
+        Assert.Equal(family, VehicleCatalog.Get(id).Engine.EcuFamily);
 
     [Fact]
     public void Alle_Fahrzeuge_haben_Profil_Reparaturhilfe_Codierung_und_gesunde_Injektoren()

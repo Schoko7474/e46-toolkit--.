@@ -65,7 +65,7 @@ public sealed class ServiceAndVehicleTests
 
     [AvaloniaTheory]
     [InlineData("scirocco3", "VAG")]
-    [InlineData("f32", "Bimmer")]
+    [InlineData("g22", "Bimmer")]
     public async Task Gesperrtes_Fahrzeug_bietet_Diagnose_Codierung_und_Service_aber_kein_Tuning(string generation, string lights)
     {
         var vehicle = VehicleCatalog.All.First(v => v.GenerationId == generation);
@@ -79,7 +79,7 @@ public sealed class ServiceAndVehicleTests
         Ui.Pump();
         var view = Ui.FindView<TuningLockedView>(window);
         Assert.Equal("Für dieses Fahrzeugprofil sind nur Diagnose, Codierung & Service hinterlegt", view.FindControl<TextBlock>("LockedNote")!.Text);
-        Assert.Equal(9, page.Unlocked.Count);
+        Assert.Equal(4, page.Unlocked.Count);
         Ui.Screenshot(window, $"27_tuning_gesperrt_{generation}.png");
 
         // Alles andere läuft mit dem virtuellen Fahrzeug: Verbinden, Fehlerspeicher, Codierung, Service.
@@ -128,7 +128,7 @@ public sealed class ServiceAndVehicleTests
         Ui.Pump();
         var oldDyno = vm.Dyno;
 
-        // Auswahl in der Kopfzeile, Stufe für Stufe: BMW → E90/E91/E92 → 318d → Baujahr.
+        // Auswahl in der Kopfzeile, Stufe für Stufe: BMW → 2012 → 3er → E91 318d.
         var e91 = VehicleCatalog.Get("e91-318d");
         window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("VehicleSelector")!.IsChecked = true;
         Ui.Pump();
@@ -137,13 +137,23 @@ public sealed class ServiceAndVehicleTests
         Assert.True(popup.IsOpen);
         var boxes = popup.Child!.GetVisualDescendants().OfType<ComboBox>().ToDictionary(b => b.Name!);
         Assert.Equal(["Audi", "BMW", "Seat", "Škoda", "VW"], boxes["BrandBox"].Items.Cast<string>().Order(StringComparer.InvariantCulture));
-        boxes["GenerationBox"].SelectedItem = e91.Generation;
+        Assert.Equal(["BrandBox", "YearBox", "SeriesBox", "ModelBox"], boxes.Values.OrderBy(Grid.GetRow).Select(b => b.Name));
+        Assert.Equal(VehicleSelection.YearsOf("BMW"), boxes["YearBox"].Items.Cast<int>());
+
+        // 2012 gibt es keinen E46 mehr: Die Auswahl springt auf einen 3er dieses Jahres.
+        boxes["YearBox"].SelectedItem = e91.YearTo;
+        Ui.Pump();
+        Assert.DoesNotContain(boxes["ModelBox"].Items.Cast<VehicleSpec>(), m => m.GenerationId == "e46");
+        Assert.Equal("3er", ((VehicleSeries)boxes["SeriesBox"].SelectedItem!).Name);
+        boxes["SeriesBox"].SelectedItem = boxes["SeriesBox"].Items.Cast<VehicleSeries>().Single(s => s.Name == "5er");
+        Ui.Pump();
+        Assert.All(boxes["ModelBox"].Items.Cast<VehicleSpec>(), m => Assert.Contains(m.GenerationId, (string[])["f10", "f11"]));
+        Assert.NotNull(boxes["ModelBox"].SelectedItem);
+        boxes["SeriesBox"].SelectedItem = boxes["SeriesBox"].Items.Cast<VehicleSeries>().Single(s => s.Name == "3er");
         Ui.Pump();
         boxes["ModelBox"].SelectedItem = e91;
         Ui.Pump();
-        Assert.Equal(e91.Years, boxes["YearBox"].Items.Cast<int>());
-        boxes["YearBox"].SelectedItem = e91.YearTo;
-        Ui.Pump();
+        Assert.Equal((e91.Id, e91.YearTo), (vm.Picker.Selection!.Id, vm.Picker.Selection.Year));
         Assert.True(vm.Picker.TuningUnlocked);
         Ui.Screenshot(window, "24_fahrzeugauswahl.png");
         popup.Child!.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "PickerApply").Command!.Execute(null);

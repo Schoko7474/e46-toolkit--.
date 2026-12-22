@@ -16,7 +16,7 @@ public abstract class PageViewModel(string title, string iconKey, string? phaseT
     /// <summary>Schlüssel der Icon-Geometrie in den App-Ressourcen.</summary>
     public string IconKey { get; } = iconKey;
 
-    /// <summary>z. B. "Phase 2" für noch nicht gebaute Bereiche.</summary>
+    /// <summary>Kleine Marke neben dem Titel, z. B. „Gesperrt“.</summary>
     public string? PhaseTag { get; } = phaseTag;
 
     public bool HasPhaseTag => PhaseTag is not null;
@@ -61,19 +61,8 @@ public abstract class PageViewModel(string title, string iconKey, string? phaseT
     }
 }
 
-/// <summary>Platzhalter für die Phasen 2–4.</summary>
-public sealed class PlaceholderViewModel(string title, string iconKey, string phase, string summary, IReadOnlyList<string> points)
-    : PageViewModel(title, iconKey, phase, isAvailable: false)
-{
-    public string Phase { get; } = phase;
-
-    public string Summary { get; } = summary;
-
-    public IReadOnlyList<string> Points { get; } = points;
-}
-
 /// <summary>
-/// Ersetzt Prüfstand und Performance-Timer bei Fahrzeugen, die nicht als Motorsport-/Testfahrzeug hinterlegt sind.
+/// Ersetzt Prüfstand, Performance-Timer und Kennfeld-Werkstatt bei Fahrzeugen ohne Tuning-Bereich.
 /// </summary>
 public sealed partial class TuningLockedViewModel(VehicleSpec vehicle, Action openPicker)
     : PageViewModel("Prüfstand", "Icon.Dyno", "Gesperrt", isAvailable: false)
@@ -84,7 +73,7 @@ public sealed partial class TuningLockedViewModel(VehicleSpec vehicle, Action op
 
     /// <summary>Freigeschaltete Fahrzeuge zum Nachlesen.</summary>
     public IReadOnlyList<string> Unlocked { get; } =
-        [.. VehicleCatalog.Unlocked.Select(v => v.TuningYear is null ? $"{v.Generation.Brand} {v.Generation.ShortName} {v.ModelName}" : $"{v.Generation.Brand} {v.Generation.ShortName} {v.ModelName}, Baujahr {v.TuningYear}")];
+        ["BMW: alle E- und F-Baureihen (E36 bis F36, X3, X5)", .. VehicleCatalog.Reference.Where(v => !v.Generation.IsBmwEOrF).Select(v => $"{v.Generation.Brand} {v.Generation.ShortName} {v.ModelName}")];
 
     [RelayCommand]
     private void ChooseVehicle() => openPicker();

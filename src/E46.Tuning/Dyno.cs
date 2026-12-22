@@ -108,9 +108,10 @@ public sealed record DamageLimits
             "M57TU" => limits with { BoostRelBar = 1.80 },
             "N54" => limits with { BoostRelBar = 1.30, ChargerText = "Die beiden kleinen Turbolader" },
             "CCZB" => limits with { BoostRelBar = 1.45, ChargerText = "Der K03-Lader" },
-            _ when !vehicle.IsTuningModel => limits with
+            _ when !vehicle.IsReference => limits with
             {
-                BoostRelBar = Math.Max(0.4, ((vehicle.StockTune.BoostTarget.Max - 1013) / 1000 * 1.2) + 0.05),
+                // Errechnet aus dem Serien-Ladedruck; Benziner fahren ab Werk weiter unter der Laderauslegung als Diesel.
+                BoostRelBar = Math.Max(0.4, ((vehicle.StockTune.BoostTarget.Max - 1013) / 1000 * (engine.IsPetrol ? 1.5 : 1.2)) + 0.05),
                 ChargerText = "Der Turbolader",
             },
             _ => limits,
@@ -122,6 +123,7 @@ public sealed record DamageLimits
         var petrol = Vehicle.Engine.IsPetrol;
         var pd = Vehicle.Engine.IsUnitInjector;
         var automatic = Vehicle.Drivetrain.Automatic;
+        var gearbox = Vehicle.IsReference ? "Automatikgetriebe (8HP70)" : "Automatikgetriebe";
         return
         [
             new("turbo", BoostRelSignal, "Ladedruck", "bar", BoostRelBar, DamageSeverity.Damage, "Turbolader",
@@ -135,9 +137,9 @@ public sealed record DamageLimits
                 petrol
                     ? "Zu mageres Gemisch und zu späte Zündung bei hohem Ladedruck: Kolbenböden und Ringstege brennen durch, das Turbinengehäuse reißt."
                     : "Zu viel Kraftstoff für die vorhandene Luft: Die Verbrennung läuft lange nach, Kolbenboden und Ringstege überhitzen und schmelzen an; auch die Turbine wird thermisch überlastet."),
-            new("torque", EngineModel.Torque, "Drehmoment", "Nm", TorqueNm, DamageSeverity.Warning, automatic ? "Automatikgetriebe (8HP70)" : "Kupplung / Zweimassenschwungrad",
+            new("torque", EngineModel.Torque, "Drehmoment", "Nm", TorqueNm, DamageSeverity.Warning, automatic ? gearbox : "Kupplung / Zweimassenschwungrad",
                 automatic
-                    ? "Das 8HP70 ist für ca. 700 Nm freigegeben. Darüber rutschen die Kupplungen im Getriebe, Wandlerüberbrückung und Lamellen verschleißen schnell."
+                    ? $"{(Vehicle.IsReference ? "Das 8HP70 ist für ca. 700 Nm freigegeben" : string.Create(CultureInfo.GetCultureInfo("de-DE"), $"Das Automatikgetriebe ist im Modell für ca. {TorqueNm:0} Nm ausgelegt"))}. Darüber rutschen die Kupplungen im Getriebe, Wandlerüberbrückung und Lamellen verschleißen schnell."
                     : "Serienkupplung und ZMS sind für das Seriendrehmoment ausgelegt. Deutlich mehr führt zu Rutschen und ZMS-Schäden."),
             petrol
                 ? new("knock", EngineModel.KnockRetard, "Zündwinkelrücknahme", "°KW", KnockDegrees, DamageSeverity.Warning, "Klopfregelung",

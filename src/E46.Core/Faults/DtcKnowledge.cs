@@ -117,7 +117,7 @@ public sealed class DtcKnowledgeBase
         ];
         var all = new DtcKnowledgeBase([.. own.Entries.Concat(shared)
             .Where(e => !absent.Contains(e.Code))
-            .Where(e => vehicle.IsTuningModel || knownMeasurements is null || e.AllLiveData.All(knownMeasurements.Contains))]);
+            .Where(e => vehicle.IsReference || knownMeasurements is null || e.AllLiveData.All(knownMeasurements.Contains))]);
         if (knownMeasurements is not null && all.Entries.SelectMany(e => e.AllLiveData).FirstOrDefault(id => !knownMeasurements.Contains(id)) is { } unknown)
         {
             throw new FormatException($"Wissensbasis: unbekannter Messwert '{unknown}' für {vehicle.ShortName}.");

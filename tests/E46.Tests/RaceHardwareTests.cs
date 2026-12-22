@@ -12,7 +12,7 @@ public sealed class RaceHardwareTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static TheoryData<string> Unlocked => [.. VehicleCatalog.Unlocked.Select(v => v.Id)];
+    public static TheoryData<string> Unlocked => [.. VehicleCatalog.Reference.Select(v => v.Id)];
 
     [Theory]
     [MemberData(nameof(Unlocked))]
@@ -101,7 +101,8 @@ public sealed class RaceHardwareTests
     public void Gesperrte_Fahrzeuge_und_nicht_vorhandene_Bauteile_bleiben_Serie()
     {
         Assert.All(VehicleCatalog.All.Where(v => !v.TuningUnlocked), v => Assert.True(Full.For(v).IsStock));
-        Assert.True(Full.For(VehicleCatalog.Get("e46-320cd").WithYear(2005)).IsStock);
+        Assert.False(Full.For(VehicleCatalog.Get("e46-320cd").WithYear(2005)).IsStock); // jedes Baujahr
+        Assert.Equal(new RaceHardware { Downpipe = true, EgrClosed = true, SwirlFlapsRemoved = true }, Full.For(VehicleCatalog.Get("e90-330d")));
         Assert.Equal(new RaceHardware { Downpipe = true }, Full.For(VehicleCatalog.Golf6Gti));
         Assert.Equal(new RaceHardware { Downpipe = true, EgrClosed = true }, Full.For(VehicleCatalog.Golf5TdiBkd));
 

@@ -50,11 +50,11 @@ public sealed class HardwareTests
     [Fact]
     public void Schalterstellung_folgt_dem_Fahrzeug()
     {
-        // K-Line mit Brücke für E36, E39, E46 und die VW-Modelle mit K-Line-Diagnose, sonst D-CAN ohne Brücke.
+        // K-Line mit Brücke für E36, E39, E46, X3 E83, X5 E53 und die VW-Modelle mit K-Line-Diagnose, sonst D-CAN ohne Brücke.
         foreach (var vehicle in VehicleCatalog.All)
         {
             var status = HardwareAssistant.CheckSwitch(vehicle, false).Status;
-            var bridged = vehicle.GenerationId is "e36" or "e39" or "e46" || vehicle.Generation.Links.Contains(LiveLink.VagKwp1281);
+            var bridged = vehicle.GenerationId is "e36" or "e39" or "e46" or "e83" or "e53" || vehicle.Generation.Links.Contains(LiveLink.VagKwp1281);
             Assert.Contains(bridged ? "K-Line (Pin 7+8 gebrückt)" : "D-CAN (Pin 7+8 nicht gebrückt)", status, StringComparison.Ordinal);
         }
     }

@@ -8,7 +8,7 @@ namespace E46.Tests;
 /// <summary>Zylinderabgleich: Motormodell, VAG-Messwertformeln und Bewertung mit Warnung.</summary>
 public class InjectorBalanceTests
 {
-    public static TheoryData<string> VehicleIds => [.. VehicleCatalog.Unlocked.Select(v => v.Id)];
+    public static TheoryData<string> VehicleIds => [.. VehicleCatalog.Reference.Select(v => v.Id)];
 
     private static EngineModel WarmIdle(VehicleSpec vehicle)
     {

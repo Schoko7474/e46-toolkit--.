@@ -41,8 +41,8 @@ public sealed record BinAnalysis(
 /// Checksummen wie bei einem echten Steuergerät (Bereichssumme über die Kennlinien + CRC32 über alles).
 /// <para>
 /// Echte EDC16C1-Dateien haben ein anderes Layout und andere (nicht öffentliche) Checksummen-Verfahren,
-/// die hier NICHT umgesetzt sind. Solche Dateien werden erkannt und abgelehnt – sie lassen sich weder
-/// im Prüfstand testen noch für das Fahrzeug freigeben.
+/// die hier NICHT umgesetzt sind. Solche Dateien werden erkannt und abgelehnt; geprüft und verglichen
+/// werden sie in der Kennfeld-Werkstatt (<see cref="EcuFiles.EcuFileInspector"/>).
 /// </para>
 /// </summary>
 public static class SimBin
@@ -78,10 +78,6 @@ public static class SimBin
     private const double TorqueScale = 100;  // mg/Hub × 100
     private const double RailScale = 10;     // bar × 10
     private const double LambdaScale = 1000; // λ × 1000
-
-    /// <summary>Software-Kennung des simulierten Motorsteuergeräts je Motor (z. B. M47TU: 1037SIM001).</summary>
-    public static string SoftwareIdentFor(string engineCode) =>
-        VehicleCatalog.All.FirstOrDefault(v => v.Engine.Code == engineCode)?.SimSoftwareIdent ?? SoftwareIdent;
 
     /// <summary>Fahrzeug, für das eine Software-Kennung gilt (null: unbekannt).</summary>
     public static VehicleSpec? VehicleFor(string? softwareIdent) =>
@@ -129,7 +125,7 @@ public static class SimBin
             findings.Add(new BinFinding(BinFindingLevel.Error, data.Length switch
             {
                 0x80000 or 0x100000 or 0x200000 =>
-                    $"Größe {data.Length / 1024} KiB passt zu einem echten EDC16-Abbild. Dessen Layout und Checksummen sind im Toolkit nicht umgesetzt – nur Simulator-Datenstände (.bin aus diesem Prüfstand) lassen sich testen.",
+                    $"Größe {data.Length / 1024} KiB passt zu einem echten EDC16-Abbild. Dessen Layout und Checksummen kennt der Prüfstand nicht – er testet nur Simulator-Datenstände. Echte Dateien prüft die Seite „Kennfeld-Werkstatt“.",
                 _ => $"Unbekanntes Format ({data.Length} Byte). Erwartet wird ein Simulator-Datenstand mit {Size} Byte und Kennung '{Magic}'.",
             }));
             return new BinAnalysis(sha, data.Length, false, null, null, false, false, null, findings);
@@ -240,14 +236,18 @@ public static class SimBin
 
     private static IEnumerable<BinFinding> Plausibility(TuneMap tune, VehicleSpec vehicle)
     {
-        if (tune.TorqueLimiter.Values.Any(v => v is <= 0 or > 120))
+        // Die Obergrenzen wachsen mit dem Motor: Ein M550d braucht schon in Serie mehr als ein 320d nach dem Tuning.
+        var stock = vehicle.StockTune;
+        var torqueMax = Math.Max(120, Math.Ceiling(stock.TorqueLimiter.Max * 0.2) * 10);
+        var boostMax = Math.Max(4000, Math.Ceiling((1013 + ((stock.BoostTarget.Max - 1013) * 1.8)) / 100) * 100);
+        if (tune.TorqueLimiter.Values.Any(v => v <= 0 || v > torqueMax))
         {
-            yield return new BinFinding(BinFindingLevel.Error, "Drehmomentbegrenzer enthält unplausible Werte (0 oder > 120 mg/Hub).");
+            yield return new BinFinding(BinFindingLevel.Error, $"Drehmomentbegrenzer enthält unplausible Werte (0 oder > {torqueMax:0} mg/Hub).");
         }
 
-        if (tune.BoostTarget.Values.Any(v => v is < 900 or > 4000))
+        if (tune.BoostTarget.Values.Any(v => v < 900 || v > boostMax))
         {
-            yield return new BinFinding(BinFindingLevel.Error, "Ladedruck-Sollwerte unplausibel (< 900 oder > 4000 hPa absolut).");
+            yield return new BinFinding(BinFindingLevel.Error, $"Ladedruck-Sollwerte unplausibel (< 900 oder > {boostMax:0} hPa absolut).");
         }
 
         var petrol = vehicle.Engine.IsPetrol;
@@ -340,15 +340,17 @@ public static class Crc32Ieee
 {
     private static readonly uint[] Table = BuildTable();
 
-    public static uint Compute(ReadOnlySpan<byte> data)
+    public static uint Compute(ReadOnlySpan<byte> data) => ~Update(0xFFFFFFFFu, data);
+
+    /// <summary>Schiebt Daten durch das CRC-Register – ohne Startwert und Schluss-Invertierung.</summary>
+    public static uint Update(uint register, ReadOnlySpan<byte> data)
     {
-        var crc = 0xFFFFFFFFu;
         foreach (var b in data)
         {
-            crc = Table[(crc ^ b) & 0xFF] ^ (crc >> 8);
+            register = Table[(register ^ b) & 0xFF] ^ (register >> 8);
         }
 
-        return ~crc;
+        return register;
     }
 
     private static uint[] BuildTable()

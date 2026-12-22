@@ -6,7 +6,7 @@
 
     <StackPanel Margin="24" Spacing="16" MaxWidth="760" HorizontalAlignment="Left">
         <StackPanel Spacing="2">
-            <TextBlock Text="Tuning &amp; Prüfstand (Stage 1/2)" Classes="h1" />
+            <TextBlock Text="Tuning &amp; Prüfstand" Classes="h1" />
             <TextBlock Text="{Binding VehicleName}" Classes="muted" />
         </StackPanel>
         <Border Classes="notice warn" Padding="16,14">
@@ -19,7 +19,7 @@
             <StackPanel Spacing="10">
                 <TextBlock Text="Freigeschaltete Fahrzeuge" Classes="caption" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
-                           Text="Prüfstand, Test-Maps und Performance-Timer gibt es nur im Simulator und nur für diese Motorsport- und Testfahrzeuge:" />
+                           Text="Prüfstand, Test-Maps, Performance-Timer (alle im Simulator) und die Kennfeld-Werkstatt gibt es für:" />
                 <ItemsControl x:Name="UnlockedList" ItemsSource="{Binding Unlocked}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="x:String">

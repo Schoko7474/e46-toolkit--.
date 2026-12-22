@@ -44,37 +44,37 @@
                         </ToggleButton>
                         <Popup x:Name="VehiclePopup" PlacementTarget="{Binding #VehicleSelector}" Placement="BottomEdgeAlignedLeft" VerticalOffset="6"
                                IsLightDismissEnabled="True" IsOpen="{Binding IsPickerOpen}">
-                            <Border x:Name="PickerPanel" Classes="card" DataContext="{Binding Picker}" Width="520" BoxShadow="0 10 30 0 #80000000">
-                                <Grid x:DataType="vm:VehiclePickerViewModel" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="110,*" RowSpacing="10">
-                                    <TextBlock Text="Marke" Classes="muted" VerticalAlignment="Center" />
+                            <Border x:Name="PickerPanel" Classes="card" DataContext="{Binding Picker}" Width="640" BoxShadow="0 10 30 0 #80000000">
+                                <Grid x:DataType="vm:VehiclePickerViewModel" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="130,*" RowSpacing="10">
+                                    <TextBlock Text="1. Marke" Classes="muted" VerticalAlignment="Center" />
                                     <ComboBox Grid.Column="1" x:Name="BrandBox" ItemsSource="{Binding Brands}" SelectedItem="{Binding SelectedBrand}" HorizontalAlignment="Stretch" />
-                                    <TextBlock Grid.Row="1" Text="Baureihe" Classes="muted" VerticalAlignment="Center" />
-                                    <ComboBox Grid.Row="1" Grid.Column="1" x:Name="GenerationBox" ItemsSource="{Binding Generations}" SelectedItem="{Binding SelectedGeneration}"
+                                    <TextBlock Grid.Row="1" Text="2. Baujahr" Classes="muted" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Row="1" Grid.Column="1" x:Name="YearBox" ItemsSource="{Binding Years}" SelectedItem="{Binding SelectedYear}"
+                                              HorizontalAlignment="Left" MinWidth="120" MaxDropDownHeight="420" />
+                                    <TextBlock Grid.Row="2" Text="3. Baureihe" Classes="muted" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Row="2" Grid.Column="1" x:Name="SeriesBox" ItemsSource="{Binding Series}" SelectedItem="{Binding SelectedSeries}"
                                               HorizontalAlignment="Stretch" MaxDropDownHeight="420">
                                         <ComboBox.ItemTemplate>
-                                            <DataTemplate x:DataType="veh:VehicleGeneration">
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                                            <DataTemplate x:DataType="veh:VehicleSeries">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
                                                     <TextBlock Text="{Binding Name}" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding YearRange}" Classes="muted" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Codes}" Classes="muted" TextTrimming="CharacterEllipsis" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
-                                    <TextBlock Grid.Row="2" Text="Modell" Classes="muted" VerticalAlignment="Center" />
-                                    <ComboBox Grid.Row="2" Grid.Column="1" x:Name="ModelBox" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"
+                                    <TextBlock Grid.Row="3" Text="4. Modell / Motor" Classes="muted" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Row="3" Grid.Column="1" x:Name="ModelBox" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"
                                               HorizontalAlignment="Stretch" MaxDropDownHeight="420">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate x:DataType="veh:VehicleSpec">
                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                                                    <TextBlock Text="{Binding ModelName}" />
+                                                    <TextBlock Text="{Binding ShortName}" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Engine.Summary}" Classes="muted" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
-                                    <TextBlock Grid.Row="3" Text="Baujahr" Classes="muted" VerticalAlignment="Center" />
-                                    <ComboBox Grid.Row="3" Grid.Column="1" x:Name="YearBox" ItemsSource="{Binding Years}" SelectedItem="{Binding SelectedYear}"
-                                              HorizontalAlignment="Left" MinWidth="120" MaxDropDownHeight="420" />
                                     <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Spacing="4" Margin="0,4,0,0">
                                         <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
                                         <TextBlock x:Name="PickerAccess" Text="{Binding AccessText}" TextWrapping="Wrap" FontSize="12.5"

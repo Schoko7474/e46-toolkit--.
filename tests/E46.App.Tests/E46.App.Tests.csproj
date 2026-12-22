@@ -17,4 +17,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\E46.Tests\SyntheticEcuFile.cs" Link="SyntheticEcuFile.cs" />
+  </ItemGroup>
 </Project>

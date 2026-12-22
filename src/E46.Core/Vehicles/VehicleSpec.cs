@@ -149,6 +149,9 @@ public sealed record EngineSpec(
     /// <summary>Hubraum eines Zylinders in m³.</summary>
     public double CylinderVolume => DisplacementCc / Cylinders * 1e-6;
 
+    /// <summary>Steuergeräte-Familie aus <see cref="EcuName"/>, z. B. „EDC16“ oder „MEVD17“ (null: nicht hinterlegt).</summary>
+    public string? EcuFamily => EcuFamilies.Find(EcuName);
+
     public string Summary => string.Create(CultureInfo.GetCultureInfo("de-DE"), $"{Code} · {DisplacementCc / 1000:0.0} l · {PowerPs} PS / {TorqueNm} Nm");
 }
 
@@ -241,15 +244,16 @@ public sealed record VehicleSpec
     public IReadOnlyList<int> Years => [.. Enumerable.Range(YearFrom, YearTo - YearFrom + 1)];
 
     /// <summary>
-    /// Freigeschaltetes Motorsport-/Testfahrzeug: Prüfstand, Test-Maps und Performance-Timer. Alle anderen
-    /// Fahrzeuge haben Diagnose, Codierung und Service.
+    /// Referenzfahrzeug mit eigenem Motorprofil und von Hand abgestimmten Test-Maps. Alle anderen Fahrzeuge
+    /// leiten Profil, Motormodell und Test-Maps von einem Referenzfahrzeug ab.
     /// </summary>
-    public bool IsTuningModel { get; init; }
+    public bool IsReference { get; init; }
 
-    /// <summary>Freischaltung gilt nur für dieses Baujahr (null = alle Baujahre des Modells).</summary>
-    public int? TuningYear { get; init; }
-
-    public bool TuningUnlocked => IsTuningModel && (TuningYear is null || TuningYear == Year);
+    /// <summary>
+    /// Prüfstand, Test-Maps, Performance-Timer und Kennfeld-Werkstatt: alle BMW E- und F-Baureihen und die
+    /// Referenzfahrzeuge. Die übrigen Fahrzeuge haben Diagnose, Codierung und Service.
+    /// </summary>
+    public bool TuningUnlocked => IsReference || Generation.IsBmwEOrF;
 
     /// <summary>Hinweis, wenn Prüfstand und Tuning für das Fahrzeug gesperrt sind.</summary>
     public const string TuningLockedNote = "Für dieses Fahrzeugprofil sind nur Diagnose, Codierung & Service hinterlegt";

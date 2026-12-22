@@ -35,7 +35,7 @@ public static class ProfileLoader
     public static VehicleProfile Load(E46.Core.Vehicles.VehicleSpec vehicle)
     {
         ArgumentNullException.ThrowIfNull(vehicle);
-        if (vehicle.EngineBaseId is not { } engineBase || vehicle.IsTuningModel)
+        if (vehicle.EngineBaseId is not { } engineBase || vehicle.IsReference)
         {
             return LoadResource(vehicle.ProfileResource);
         }

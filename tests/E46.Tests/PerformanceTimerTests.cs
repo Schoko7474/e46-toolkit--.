@@ -7,7 +7,7 @@ namespace E46.Tests;
 /// <summary>Performance-Timer: Zeitmessung mit bekannten Verläufen und Läufe aller Fahrzeuge.</summary>
 public class PerformanceTimerTests
 {
-    public static TheoryData<string> VehicleIds => [.. VehicleCatalog.Unlocked.Select(v => v.Id)];
+    public static TheoryData<string> VehicleIds => [.. VehicleCatalog.Reference.Select(v => v.Id)];
 
     /// <summary>Gleichmäßig beschleunigtes Fahrzeug mit unregelmäßigem Messtakt.</summary>
     private static PerformanceTimer Constant(double accelerationMs2, double seconds, double firstStep = 0.1)

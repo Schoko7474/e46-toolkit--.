@@ -102,7 +102,7 @@ internal static class Program
         foreach (var vehicle in VehicleCatalog.All)
         {
             Console.WriteLine($"{vehicle.Id,-20} {vehicle.Name} · {vehicle.Engine.Summary}");
-            Console.WriteLine($"{string.Empty,-20} {vehicle.YearFrom}–{vehicle.YearTo} · {string.Join(", ", vehicle.Generation.Links.Select(VehicleGenerations.Describe))} · {(vehicle.IsTuningModel ? "mit Prüfstand" : "Diagnose, Codierung, Service")}");
+            Console.WriteLine($"{string.Empty,-20} {vehicle.YearFrom}–{vehicle.YearTo} · {string.Join(", ", vehicle.Generation.Links.Select(VehicleGenerations.Describe))} · {(vehicle.TuningUnlocked ? "mit Prüfstand" : "Diagnose, Codierung, Service")}");
         }
 
         return 0;
@@ -371,7 +371,7 @@ internal static class Program
             return Fail($"{vehicle.Name}: {VehicleSpec.TuningLockedNote}.");
         }
 
-        var ident = E46.Tuning.SimBin.SoftwareIdentFor(vehicle.Engine.Code);
+        var ident = vehicle.SimSoftwareIdent;
         E46.Core.Tuning.TuneMap tune;
         string name;
         if (options.Get("bin") is { } path)

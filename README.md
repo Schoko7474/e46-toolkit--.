@@ -9,18 +9,25 @@ ist eigenständig und läuft ohne EDIABAS/INPA.
 
 ### Fahrzeuge
 
-Die Auswahl in der Kopfzeile geht in Stufen: Marke → Baureihe → Modell → Baujahr. Insgesamt sind 233
-Modelle hinterlegt.
+Die Auswahl in der Kopfzeile geht in vier Schritten: **Marke → Baujahr → Baureihe → Modell/Motor**. Jeder
+Schritt filtert den nächsten: Nach dem Baujahr erscheinen nur Baureihen und Motoren, die es in diesem Jahr gab
+(2012 also F30, F10 und F06, aber kein E46). Beim Motor stehen Motorcode, Hubraum, PS und Nm. Hinterlegt sind
+501 Modelle, davon 374 von BMW.
 
 | Marke | Baureihen |
 |---|---|
-| BMW | 3er E36, E46, E90/E91/E92, F30/F31, G20/G21 · 4er F32, F33, F36, G22 · 5er/6er E39, E60/E61, F10/F11, F06, G30 |
+| BMW | 1er E81/E82/E87/E88, F20/F21 · 3er E36, E46, E90/E91/E92/E93, F30/F31/F34, G20/G21 · 4er F32/F33/F36, G22 · 5er E39, E60/E61, F10/F11, G30 · 6er E63/E64, F06/F12/F13 · X3 E83/F25, X5 E53/E70/F15 |
 | VW | Golf 4/Bora, Golf 5, Golf 6, Golf 7/7.5 · Scirocco III, CC/Passat CC, Corrado · Passat B6/B7/B8, Polo 6R/6C |
 | Audi | A3/S3 8L, 8P, 8V · A4 B6, B7, B8, B9 · A5 8T, F5 · A6 C6, C7 |
 | Seat, Škoda | Leon 1M, 1P, 5F · Octavia 1Z, 5E |
 
-**Alle Fahrzeuge** haben Diagnose, Codierung und Service & Check. **Tuning und Prüfstand** gibt es nur für
-diese Test- und Rennstreckenfahrzeuge, bei allen anderen ist der Bereich gesperrt:
+Es fehlen V8- und V10-Motoren (auch in M-Modellen) sowie die M2/M3/M4 der F-Baureihen. Leistungsdaten und
+Bauzeiten stammen aus allgemeinem Wissen, nicht aus einer BMW-Datenbank; einzelne Werte können abweichen.
+
+**Alle Fahrzeuge** haben Diagnose, Codierung und Service & Check. **Tuning** (Prüfstand, Performance-Timer,
+Kennfeld-Werkstatt) gibt es für **alle BMW der E- und F-Baureihen** und drei VW. Bei allen anderen ist der
+Bereich gesperrt. Neun Referenzfahrzeuge haben ein von Hand abgestimmtes Motormodell, bei den übrigen wird es
+aus Hubraum, Leistung und Drehmoment gerechnet:
 
 | Fahrzeug | Motor | Leistung Serie |
 |---|---|---|
@@ -39,8 +46,8 @@ Das 3D-Modell ist bei allen Fahrzeugen das E46 Coupé; eigene Modelle lassen sic
 
 | Adapter | Fahrzeuge | Protokoll |
 |---|---|---|
-| K+DCAN-Kabel (FTDI), Schalter auf K-Line (Pin 7+8 gebrückt) | BMW E36, E39, E46 · ältere VAG-Fahrzeuge wie Golf 4 | DS2, KWP2000 · KWP1281 |
-| K+DCAN-Kabel (FTDI), Schalter auf D-CAN | BMW E9x, E60/E61, F-Baureihen | D-CAN |
+| K+DCAN-Kabel (FTDI), Schalter auf K-Line (Pin 7+8 gebrückt) | BMW E36, E39, E46, X3 E83, X5 E53 · ältere VAG-Fahrzeuge wie Golf 4 | DS2, KWP2000 · KWP1281 |
+| K+DCAN-Kabel (FTDI), Schalter auf D-CAN | BMW E8x, E9x, E60/E61, E63/E64, X5 E70, F-Baureihen | D-CAN |
 | ENET-Kabel (Netzwerk) | BMW F- und G-Baureihen | UDS über Ethernet |
 | CAN-Adapter mit SLCAN-Befehlssatz | VW, Audi, Seat, Škoda ab etwa 2003 | TP2.0, UDS |
 
@@ -59,6 +66,10 @@ Ein K+DCAN-Kabel kann das CAN-Protokoll der VAG-Fahrzeuge nicht. Die App sagt da
 | Fahrzeugauswahl in Stufen | Automatisch erkanntes Fahrzeug |
 |---|---|
 | ![Fahrzeugauswahl](docs/img/24_fahrzeugauswahl.png) | ![Erkennung](docs/img/23_fahrzeug_erkannt.png) |
+
+| Kennfeld-Werkstatt: Befunde, Motorschutz, Prüfsummen | Hex-Vergleich mit dem Original |
+|---|---|
+| ![Kennfeld-Werkstatt](docs/img/29_kennfeld_werkstatt.png) | ![Hex-Vergleich](docs/img/30_hex_vergleich.png) |
 
 | Hardware-Setup im Performance-Timer (nur Simulator) | Fahrzeug ohne Tuning-Freigabe |
 |---|---|
@@ -147,7 +158,8 @@ Alles, was du erzeugst, liegt **getrennt vom Programm** in `Dokumente\Fluxbolt\`
 | `Einstellungen\` | Tacho-Layout je Fahrzeug (`tacho.json`, `tacho_<fahrzeug>.json`), 3D-Modell-Wahl (`3d-modell.json`), Fahrzeugwahl (`fahrzeug.json`), bestätigte Fahrzeuge zu Fahrgestellnummern (`fahrgestellnummern.json`, nur lokal) |
 | `Lichtspiele\` | eigene Lichtshows (JSON) aus dem Lichtspiel-Editor |
 | `Logs\` | `fluxbolt.log` – Fehlerprotokoll der App, `crash.log` – Abstürze mit Ursache |
-| `Maps\` | die vier Test-Maps als .bin und eigene Dateien |
+| `Maps\` | Test-Maps als .bin und eigene Dateien |
+| `Original-Dateien\` | Sicherungskopie jeder in der Kennfeld-Werkstatt geladenen Originaldatei |
 | `3D-Modelle\` | importierte .glb/.gltf/.obj (mit .mtl/.bin/Texturen) |
 | `Pruefstand\` | Freigabeliste (SHA-256 je gemessenem Datenstand, Sperren) |
 | `Traces\` | Raw-Traces der Verbindungen und Telegramm-Exporte (hieß bis 0.3.0 `Mitschnitte\`, wird umbenannt) |
@@ -167,10 +179,40 @@ Daten aus dem früheren Ordner `Dokumente\E46Toolkit` werden beim ersten Start �
 | Fehlerspeicher | Alle Steuergeräte lesen. Je Code (Diesel, Pumpe-Düse und Benziner): Bedeutung, typische Ursachen, Prüfschritte mit Live-Werten, Hinweise vor dem Löschen. Löschen erst nach zwei Bestätigungen, danach Vorher/Nachher-Vergleich und Bericht. **Fehler auslösen (Simulator)**: LMM, Ladedruck, Glühkerze, AGR, Raildruck, Abblendlicht, zufälliger Fehler | lesen, Löschen mit Bestätigung | ja |
 | Codierung & Fahrzeug | **Vorschau** mit Splitter und Zoom, Umschalter „3D-Fahrzeug / Kombiinstrument“. 3D-Modell (drehen, zoomen, verschieben; Studio oder Straße bei Dämmerung) mit Standlichtringen, Abblend- und Fernlicht, Nebelscheinwerfern, Blinkern, Rück- und Bremslichtern, drehenden Rädern; Import eigener .glb/.gltf/.obj. **Fahren & Bedienen**: Zündung, Motor, Anfahren, schneller, Anhalten, ZV, Blinker, Licht. **Codierliste** passend zur Baureihe, beim E46 mit 42 Funktionen in GM5, LSZ, Kombi, IHKA und PDC (gruppiert, durchsuchbar, Wirkung am virtuellen Auto), Backup und Rücklese-Vergleich. **Lichtspiel-Editor** (siehe unten) | gesperrt | ja |
 | Service & Check | **Gebrauchtwagen-Check**: Kilometerstand aus Kombi, LSZ/FRM, CAS, DDE und Getriebe gleichzeitig lesen und vergleichen, FIN über alle Steuergeräte abgleichen (Alarm bei Abweichung). **Injektor-Abgleich**: Mengenkorrektur, Laufruhe und bei Pumpe-Düse die Schaltzeit je Zylinder als Balken, mit Warnung vor verschlissenen Injektoren. **Service-Intervalle** zurücksetzen. **Batterie registrieren** (Kapazität, Blei-Säure/AGM, IBS). **DPF**: Ruß, Asche, Differenzdruck, Zwangsregeneration mit Vorbedingungen (Kühlmittel > 75 °C, Motor läuft, Tank, keine Fehler) | lesen (km, FIN) | ja |
-| Prüfstand | **Vier Test-Maps** je Fahrzeug oder eigene .bin, Prüfung und Checksummen-Korrektur, Hex-Vergleich mit Serie. **Volllastmessung** im Prüfstandsgang: großes Diagramm PS und Nm über Drehzahl, gestrichelte Serienkurve, die Kurve entsteht während der Messung, das Auto dreht dazu in 3D in der Prüfstandshalle (oder fährt auf der Straße). Schadensmodell je Motor (Lader, Rail, Abgas, Kupplung). Ein Schaden sperrt die Datei (SHA-256). Live-Betrieb mit Fahrpedal. **Hardware-Setup** (siehe unten). Nur für die freigegebenen Fahrzeuge | – | ja |
+| Prüfstand | **Test-Maps** je Fahrzeug (vier, bei Saugmotoren zwei) oder eigene .bin, Prüfung und Checksummen-Korrektur, Hex-Vergleich mit Serie. **Volllastmessung** im Prüfstandsgang: großes Diagramm PS und Nm über Drehzahl, gestrichelte Serienkurve, die Kurve entsteht während der Messung, das Auto dreht dazu in 3D in der Prüfstandshalle (oder fährt auf der Straße). Schadensmodell je Motor (Lader, Rail, Abgas, Kupplung). Ein Schaden sperrt die Datei (SHA-256). Live-Betrieb mit Fahrpedal. **Hardware-Setup** (siehe unten). Nur für die freigegebenen Fahrzeuge | – | ja |
 | Performance-Timer | Beschleunigungslauf auf der virtuellen Straße: 0–100, 80–120, 100–200 km/h und Viertelmeile, immer mit einem Vergleichslauf auf dem Serienstand. Tempo-Kurve, Streckenbild und Ergebniskarten mit der Differenz zur Serie. Mit Hardware-Setup. Nur für die freigegebenen Fahrzeuge | – | ja |
 | Telegramme | Jeder Rahmen mit Zeitstempel, Filter, Export | ja | ja |
-| ECU-Flasher | geplant (Phase 4 am Fahrzeug) | – | – |
+| Kennfeld-Werkstatt | Echte .bin-Dateien vergleichen, geänderte Kennfelder finden, Motorschutz und Prüfsummen prüfen, korrigierte Datei speichern (siehe unten) | nur Dateien | nur Dateien |
+
+### Kennfeld-Werkstatt (echte .bin-Dateien)
+
+Für BMW E- und F-Modelle, die als reine Rennstrecken- und Driftfahrzeuge laufen. Die Seite arbeitet **nur mit Dateien**:
+
+1. **Original laden** (das ausgelesene Backup). Fluxbolt zeigt Steuergerätefamilie, Bosch-Hardware- und
+   Softwarenummer und legt eine Sicherungskopie an. Das Original wird nie überschrieben.
+2. **Eigene Datei laden.** Die Befunde nennen falsche Größe, andere Hardware oder Software, verschlüsselte oder leere
+   Dateien. Ist ein Fahrzeug verbunden, werden dessen Kennungen mit der Datei verglichen.
+3. **Definition laden** (optional, `.xdf` von TunerPro oder `.csv`). Damit haben die geänderten Bereiche Namen und der
+   **Motorschutz-Check** bewertet Ladedruck, Raildruck und Begrenzer gegen dein Original. Ohne Definition steht dort
+   „nicht prüfbar“, nie „in Ordnung“.
+4. **Hex-Vergleich** Original gegen eigene Datei, jeder geänderte Bereich mit Adresse zum Anklicken.
+5. **Prüfsummen korrigieren und speichern.** Fluxbolt sucht das Verfahren im Original und rechnet nur Prüfsummen neu,
+   die sich dort nachweisen lassen. Findet es keine, sagt es das und ändert nichts.
+
+Kein Kennfeldinhalt wird gesperrt, auch keine Werte über den Motorschutz-Grenzen.
+
+CSV-Aufbau (`art`: ladedruck, raildruck, begrenzer oder leer):
+
+```
+name;art;adresse;zeilen;spalten;typ;faktor;offset;einheit
+Ladedruck-Soll;ladedruck;0x4103C;12;16;u16be;1;0;hPa
+```
+
+**Auslesen und Schreiben über OBD ist nicht eingebaut.** Dafür fehlen je Steuergerät ein bestätigtes Speicherlayout,
+der Zugang zum Programmiermodus und ein am echten Gerät erprobter Ablauf; ein Fehler dabei macht das Steuergerät
+unbrauchbar. EDC17 und MEVD17 prüfen zusätzlich eine Signatur, dort genügen richtige Prüfsummen nicht. Zum Lesen und
+Schreiben braucht es weiter ein dafür gebautes Flash-Werkzeug. Die Werkstatt ist bisher nur mit nachgebauten Dateien
+getestet, noch nicht mit einem echten Datenstand.
 
 ### Automatische Erkennung
 
@@ -223,7 +265,7 @@ Rückleuchten, Takt 50–1000 ms, Wiederholen, Vorlagen (Begrüßung, Wechselbli
 Herzschlag Angel Eyes, Lauflicht, Finale; bei VAG Coming Home, Leaving Home, Abbiegelicht-Welle), Speichern und Laden als JSON. Die Show läuft live am 3D-Modell. Am echten
 Fahrzeug wäre das ein Stellgliedtest (schreibend) – der Editor ist dort ausgeblendet.
 
-### Die vier Test-Maps (nur Simulator)
+### Test-Maps (nur Simulator)
 
 | Test-Map | Ergebnis im Modell | Urteil |
 |---|---|---|
@@ -233,7 +275,7 @@ Fahrzeug wäre das ein Stellgliedtest (schreibend) – der Editor ist dort ausge
 | Überzüchtetes Test-File | über 240 PS, Lader/Injektoren/Kolben | Motorschaden, Datei gesperrt |
 
 Werte für den E46 320cd. Die anderen Fahrzeuge haben eigene Test-Maps und Grenzen, die Benziner auch
-eine Klopfregelung:
+eine Klopfregelung. Saugmotoren haben nur Serie und Stage 1:
 
 | Fahrzeug | Serie | Stage 1 | Stage 2 (an der Grenze) |
 |---|---|---|---|
@@ -288,10 +330,10 @@ dotnet run --project src/E46.Cli -- scan --port COM3 --trace scan.txt
 dotnet test E46Toolkit.slnx
 ```
 
-369 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
+427 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
 Fahrzeugkatalog, Sicherheits-Policy, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher,
 Codierliste mit Wirkung, Lichtspiel, Service-Funktionen, Injektor-Abgleich, Performance-Timer, Bin-Prüfung,
-Checksummen, Prüfstand, Test-Maps, Freigabeliste) und 92 App-Tests (alle Seiten, Start mit jedem Fahrzeug
+Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt) und 94 App-Tests (alle Seiten, Start mit jedem Fahrzeug
 und mit beschädigten Einstellungen, Kabel-Assistent und
 Nur-Lesen-Schutz, Fahrzeugauswahl, gesperrte Fahrzeuge,
 Tacho-Tab nach vielen Wechseln, Fehler-Knöpfe bis zum Löschen, Prüfstand, Fahrzeugwechsel,

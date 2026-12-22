@@ -1,5 +1,25 @@
 # Änderungen
 
+## 0.6.0 – 2026-12-22
+
+Download: `Fluxbolt-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken;
+einen vorhandenen Ordner aktualisiert `UPDATE.bat`.
+
+### Neu
+- **Fahrzeugauswahl in neuer Reihenfolge:** Marke → Baujahr → Baureihe → Modell/Motor. Nach dem Baujahr erscheinen nur Baureihen und Motoren, die es in diesem Jahr gab. Beim Motor stehen Motorcode, Hubraum, PS und Nm.
+- **501 statt 233 Modelle.** Neu bei BMW: 1er (E81/E82/E87/E88, F20/F21), E93, F34, 6er (E63/E64, F12/F13), X3 (E83, F25) und X5 (E53, E70, F15), dazu viele weitere Motoren in den vorhandenen Baureihen.
+- **Tuning für alle BMW E- und F-Baureihen:** Prüfstand, Test-Maps und Performance-Timer gibt es jetzt für jedes dieser Modelle, mit errechnetem Motormodell. Die neun bisherigen Fahrzeuge behalten ihre abgestimmten Modelle.
+- **Kennfeld-Werkstatt für echte .bin-Dateien** (ersetzt den Platzhalter „ECU-Flasher“): Original und eigene Datei vergleichen, geänderte Kennfelder mit Adresse, Hex-Vergleich nebeneinander, Motorschutz-Check für Ladedruck, Raildruck und Begrenzer, Prüfsummen prüfen, korrigieren und speichern. Definitionen als `.xdf` oder `.csv`. Kein Kennfeldinhalt wird gesperrt.
+
+### Grenzen
+- **Auslesen und Schreiben über OBD ist nicht eingebaut.** Dafür fehlen je Steuergerät ein bestätigtes Speicherlayout, der Zugang zum Programmiermodus und ein erprobter Ablauf. EDC17 und MEVD17 prüfen zusätzlich eine Signatur des Herstellers. Zum Lesen und Schreiben braucht es weiter ein Flash-Werkzeug.
+- Prüfsummen korrigiert Fluxbolt nur, wenn sich das Verfahren am Original nachrechnen lässt.
+- Der Motorschutz-Check braucht eine Definition mit Adressen. Ohne sie steht dort „nicht prüfbar“.
+- Die Werkstatt ist mit nachgebauten Dateien getestet, noch nicht mit einem echten Datenstand.
+- V8- und V10-Motoren sowie die M2/M3/M4 der F-Baureihen fehlen. Leistungsdaten und Bauzeiten stammen aus allgemeinem Wissen, einzelne Werte können abweichen.
+
+Getestet: 427 Kern-Tests, 94 UI-Tests und der Starttest auf Windows in der CI.
+
 ## 0.5.1 – 2026-12-22
 
 Download: `Fluxbolt-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken;

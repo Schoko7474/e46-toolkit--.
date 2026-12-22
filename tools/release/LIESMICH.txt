@@ -1,4 +1,4 @@
-Fluxbolt 0.5.1 - Diagnose, Codierung, Tuning (Simulator)
+Fluxbolt 0.6.0 - Diagnose, Codierung, Tuning (Simulator)
 ==========================================================
 
 Einrichten:   ZIP ganz entpacken, dann Install-Desktop.bat doppelklicken.
@@ -21,7 +21,8 @@ Deine Daten liegen getrennt vom Programm in:
         Einstellungen\       Tacho-Layout, 3D-Ansicht, Fahrzeugwahl
         Lichtspiele\         eigene Lichtshows aus dem Lichtspiel-Editor
         Logs\                fluxbolt.log (Protokoll), crash.log (Abstuerze)
-        Maps\                die vier Test-Maps (.bin) und eigene Dateien
+        Maps\                Test-Maps (.bin) und eigene Dateien
+        Original-Dateien\    Sicherungskopien geladener Original-.bin
         3D-Modelle\          importierte .glb/.obj-Modelle
         Pruefstand\          Freigabeliste (SHA-256 je Datenstand)
         Berichte\, Aufzeichnungen\, Traces\
@@ -34,10 +35,16 @@ Am Auto (nur lesen):
     Der Nur-Lesen-Schutz ist von Anfang an eingeschaltet. "Raw-Trace speichern"
     legt den Mitschnitt in Dokumente\Fluxbolt\Traces ab.
 
-    K+DCAN-Kabel:  BMW E36/E39/E46 (Schalter K-Line), E9x/E60/F-Serie (D-CAN),
+    K+DCAN-Kabel:  BMW E36/E39/E46/E53/E83 (Schalter K-Line),
+                   E8x/E9x/E6x/E70/F-Serie (D-CAN),
                    VW Golf 4 und aehnlich alte VAG-Fahrzeuge (K-Line)
     ENET-Kabel:    BMW F- und G-Serie
     CAN-Adapter:   VW, Audi, Seat, Skoda ab etwa 2003 (SLCAN-Befehlssatz)
+
+Kennfeld-Werkstatt (nur Dateien, kein Schreiben ins Steuergeraet):
+    Original-.bin und eigene .bin laden, Unterschiede ansehen, Motorschutz und
+    Pruefsummen pruefen, korrigierte Datei speichern. Auslesen und Schreiben
+    macht weiterhin ein dafuer gebautes Flash-Werkzeug.
 
 Privates Repository: UPDATE.bat braucht dann die GitHub CLI ("gh auth login")
 oder die Umgebungsvariable FLUXBOLT_GITHUB_TOKEN.

@@ -32,6 +32,9 @@ public static class AppFolders
     /// <summary>Test-Maps und eigene .bin-Dateien.</summary>
     public const string Maps = "Maps";
 
+    /// <summary>Automatische Sicherungskopien ausgelesener Originaldateien (Kennfeld-Werkstatt).</summary>
+    public const string EcuOriginals = "Original-Dateien";
+
     /// <summary>Importierte 3D-Modelle (.glb/.obj).</summary>
     public const string Models = "3D-Modelle";
 
@@ -61,7 +64,7 @@ public static class AppFolders
     /// <summary>Meldung der Übernahme aus dem alten Ordner (null = nichts übernommen).</summary>
     public static string? MigrationNote { get; private set; }
 
-    public static IReadOnlyList<string> All { get; } = [Recordings, Traces, Reports, CodingBackups, Dyno, Settings, Maps, Models, Logs];
+    public static IReadOnlyList<string> All { get; } = [Recordings, Traces, Reports, CodingBackups, Dyno, Settings, Maps, EcuOriginals, Models, Logs];
 
     public static string Root
     {

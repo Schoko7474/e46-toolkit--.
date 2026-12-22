@@ -37,7 +37,7 @@ public sealed class ViewLocator : IDataTemplate
             DynoViewModel => new DynoView(),
             PerformanceViewModel => new PerformanceView(),
             TraceViewModel => new TraceView(),
-            PlaceholderViewModel => new PlaceholderView(),
+            EcuFileViewModel => new EcuFileView(),
             TuningLockedViewModel => new TuningLockedView(),
             _ => new TextBlock { Text = "Keine Ansicht für " + param.GetType().Name },
         };

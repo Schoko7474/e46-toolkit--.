@@ -53,10 +53,18 @@ public static class TunePresets
 
     public static IReadOnlyList<TuneMap> All { get; } = [Stock, ClaudeStage1, Stage2, Overbred];
 
-    /// <summary>Serie, Stage 1, Stage 2 und Motorschaden-Test für ein Fahrzeug (E46: die abgestimmten Kennlinien oben).</summary>
+    /// <summary>
+    /// Serie, Stage 1, Stage 2 und Motorschaden-Test für ein Fahrzeug (E46: die abgestimmten Kennlinien oben).
+    /// Abgeleitete Fahrzeuge bekommen errechnete Datenstände, Saugmotoren nur Serie und Stage 1, gesperrte nur Serie.
+    /// </summary>
     public static IReadOnlyList<TuneMap> For(VehicleSpec vehicle)
     {
         ArgumentNullException.ThrowIfNull(vehicle);
+        if (!vehicle.IsReference)
+        {
+            return vehicle.TuningUnlocked ? Derived(vehicle) : [vehicle.StockTune];
+        }
+
         return vehicle.Engine.Code switch
         {
             "M47TU" => All,
@@ -69,6 +77,50 @@ public static class TunePresets
             "CCZB" => Cczb.Value,
             _ => [vehicle.StockTune],
         };
+    }
+
+    /// <summary>Mehr Drehmoment in der errechneten Stage 1 gegenüber Serie [%].</summary>
+    internal static double DerivedStage1Percent(EngineSpec engine) => !engine.Turbocharged ? 1 : engine.IsPetrol ? 10 : 12;
+
+    /// <summary>Mehr Drehmoment in der errechneten Stage 2 gegenüber Serie [%].</summary>
+    internal static double DerivedStage2Percent(EngineSpec engine) => engine.IsPetrol ? 21 : 20;
+
+    /// <summary>
+    /// Test-Maps für Motoren ohne eigene Abstimmung: Menge in Prozent, Ladedruck im Verhältnis zum
+    /// Serien-Überdruck. Die Grenzen dazu stehen in <see cref="DamageLimits.For"/>.
+    /// </summary>
+    private static IReadOnlyList<TuneMap> Derived(VehicleSpec vehicle)
+    {
+        var stock = vehicle.StockTune;
+        var engine = vehicle.Engine;
+        if (!engine.Turbocharged)
+        {
+            return [stock, Adjust(stock, Stage1Name, DerivedStage1Percent(engine), 0, 0, 0, 0, stock.SmokeLambdaMin, stock.BoostLimitHpa, revLimitRpm: stock.RevLimitRpm + 200)];
+        }
+
+        var boost = stock.BoostTarget.Max - 1013;
+        var rail = stock.RailTarget.Max;
+        TuneMap Tuned(string name, double torque, double boostPart, double railOffset, double lambda, double? revLimit = null, double topPercent = 0)
+        {
+            var target = stock.BoostTarget.Max + (boost * boostPart);
+            return Adjust(stock, name, torque, boost * boostPart, target, railOffset, rail + railOffset, lambda, target + 300, topPercent, revLimit);
+        }
+
+        return engine.IsPetrol
+            ?
+            [
+                stock,
+                Tuned(Stage1Name, DerivedStage1Percent(engine), 0.28, 0, stock.SmokeLambdaMin),
+                Tuned(Stage2Name, DerivedStage2Percent(engine), 0.46, 10, stock.SmokeLambdaMin - 0.02),
+                Tuned(OverbredName, 60, 0.95, 60, 0.97, stock.RevLimitRpm + 400),
+            ]
+            :
+            [
+                stock,
+                Tuned(Stage1Name, DerivedStage1Percent(engine), 0.10, 0, stock.SmokeLambdaMin),
+                Tuned(Stage2Name, DerivedStage2Percent(engine), 0.16, 60, Math.Min(stock.SmokeLambdaMin, 1.12), topPercent: -5),
+                Tuned(OverbredName, 70, 0.6, 300, 1.0, 5000),
+            ];
     }
 
     private static readonly Lazy<IReadOnlyList<TuneMap>> N47 = new(() =>

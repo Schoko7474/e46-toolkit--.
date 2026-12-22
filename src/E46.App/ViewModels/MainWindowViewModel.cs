@@ -83,6 +83,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private DynoViewModel? _dyno;
     private PerformanceViewModel? _performance;
 
+    /// <summary>Kennfeld-Werkstatt; nur bei freigeschalteten Fahrzeugen vorhanden.</summary>
+    public EcuFileViewModel Workshop => _workshop ?? throw new InvalidOperationException(VehicleSpec.TuningLockedNote);
+
+    private EcuFileViewModel? _workshop;
+
     public bool HasTuning => _dyno is not null;
 
     public ObservableCollection<PageViewModel> Pages { get; } = [];
@@ -262,20 +267,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Service = new ServiceViewModel(state);
         _dyno = state.Vehicle.TuningUnlocked ? new DynoViewModel(state) : null;
         _performance = state.Vehicle.TuningUnlocked ? new PerformanceViewModel(state) : null;
+        _workshop = state.Vehicle.TuningUnlocked ? new EcuFileViewModel(state, _workshop) : null;
         Trace = new TraceViewModel(state);
-        PageViewModel flasher = new PlaceholderViewModel(
-            "ECU-Flasher",
-            "Icon.Chip",
-            "Phase 4",
-            $"{state.Vehicle.Engine.EcuName} am echten Fahrzeug lesen und flashen – erst wenn Kennung, Layout und Checksummen-Verfahren bestätigt sind.",
-            [
-                "Nur Dateien, die im Prüfstand ohne Bauteilschaden durchgelaufen sind (Freigabeliste, SHA-256)",
-                "Checksummen prüfen und korrigieren (nur verifizierte Algorithmen)",
-                "Preflight: Ladegerät, ≥ 13,0 V, Motor aus, Backup vorhanden",
-                "Zustandsautomat mit Journal und Recovery – zuerst gegen den Simulator",
-            ]);
-        PageViewModel[] tuning = _dyno is not null && _performance is not null
-            ? [_dyno, _performance, flasher]
+        PageViewModel[] tuning = _dyno is not null && _performance is not null && _workshop is not null
+            ? [_dyno, _performance, _workshop]
             : [new TuningLockedViewModel(state.Vehicle, () => IsPickerOpen = true)];
         Pages.Clear();
         foreach (var page in (PageViewModel[])[Connection, Dashboard, LiveData, Faults, Coding, Service, .. tuning, Trace])
@@ -311,7 +306,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(ModeInk));
         RaiseSafeRead();
         // Prüfstand offen und das neue Fahrzeug hat keinen: die Hinweisseite an derselben Stelle zeigen.
-        var wasTuning = selectType is not null && (selectType == typeof(DynoViewModel) || selectType == typeof(PerformanceViewModel) || selectType == typeof(TuningLockedViewModel));
+        var wasTuning = selectType is not null && (selectType == typeof(DynoViewModel) || selectType == typeof(PerformanceViewModel) || selectType == typeof(EcuFileViewModel) || selectType == typeof(TuningLockedViewModel));
         SelectedPage = (selectType is null ? null : Pages.FirstOrDefault(selectType.IsInstanceOfType)) ?? (wasTuning ? tuning[0] : Connection);
         SafeSetActive(SelectedPage, true);
         foreach (var group in NavGroups)

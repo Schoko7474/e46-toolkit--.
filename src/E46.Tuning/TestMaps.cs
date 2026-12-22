@@ -34,7 +34,10 @@ public enum TestMapVerdict
     Blocked,
 }
 
-/// <summary>Die vier mitgelieferten Test-Maps je Motor (nur Simulator); <see cref="All"/> gilt für den M47TU 150 PS.</summary>
+/// <summary>
+/// Mitgelieferte Test-Maps je Motor (nur Simulator); <see cref="All"/> gilt für den M47TU 150 PS. Referenzfahrzeuge
+/// haben vier von Hand abgestimmte, abgeleitete BMW mit Aufladung vier errechnete und Saugmotoren zwei.
+/// </summary>
 public static class TestMaps
 {
     public static TestMap Stock { get; } = new(
@@ -78,10 +81,15 @@ public static class TestMaps
     public static TestMap? Find(string id) =>
         All.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Die vier Test-Maps für ein Fahrzeug (Serie, Stage 1, Stage 2, Motorschaden-Test).</summary>
+    /// <summary>Test-Maps für ein Fahrzeug (Serie, Stage 1, Stage 2, Motorschaden-Test); leer, wenn Tuning gesperrt ist.</summary>
     public static IReadOnlyList<TestMap> For(VehicleSpec vehicle)
     {
         ArgumentNullException.ThrowIfNull(vehicle);
+        if (!vehicle.IsReference)
+        {
+            return vehicle.TuningUnlocked ? Derived(vehicle) : [];
+        }
+
         return vehicle.Engine.Code switch
         {
             "M47TU" => All,
@@ -94,6 +102,28 @@ public static class TestMaps
             "CCZB" => Cczb.Value,
             _ => [],
         };
+    }
+
+    /// <summary>Errechnete Test-Maps für ein abgeleitetes Fahrzeug (siehe <see cref="TunePresets.For"/>).</summary>
+    private static IReadOnlyList<TestMap> Derived(VehicleSpec vehicle)
+    {
+        var engine = vehicle.Engine;
+        var prefix = vehicle.Id.Replace('-', '_');
+        string Around(double factor) => $"ca. {engine.PowerPs * factor:0} PS / {engine.TorqueNm * factor:0} Nm";
+        return Build(
+            vehicle,
+            prefix,
+            [
+                $"ca. {engine.PowerPs} PS / {engine.TorqueNm} Nm",
+                Around(1 + (TunePresets.DerivedStage1Percent(engine) / 100)),
+                Around(1 + (TunePresets.DerivedStage2Percent(engine) / 100)),
+                "mit Bauteilschaden",
+            ],
+            engine.Turbocharged
+                ? "Errechnete Stage 1: etwas mehr Menge und Ladedruck mit Abstand zu den Grenzen des Motormodells. Kein Tuning-File für das echte Fahrzeug."
+                : "Saugmotor: Ohne Aufladung begrenzt die Luft. Errechnet sind nur eine leicht höhere Füllung und eine angehobene Abregeldrehzahl.",
+            "Errechnetes File an der Belastungsgrenze des Motormodells: Drehmoment über der Freigabe von Kupplung oder Getriebe.",
+            "Extrem überzogen (Ladedruck, Einspritzdruck und Menge weit über den Grenzen): testet Schadensmodell und Schutzsperre.");
     }
 
     private static readonly Lazy<IReadOnlyList<TestMap>> N47 = new(() => Build(
@@ -156,17 +186,20 @@ public static class TestMaps
     {
         var tunes = TunePresets.For(vehicle);
         var code = vehicle.Engine.Code;
-        var ident = SimBin.SoftwareIdentFor(code);
-        TestMap[] maps =
+        List<TestMap> maps =
         [
             new("serie", "Original-Serie", expectations[0],
                 $"Referenz-File: Seriendatenstand {code} {vehicle.Engine.PowerPs} PS – Grundlage für jeden Vorher/Nachher-Vergleich.",
                 $"{prefix}_original_serie.bin", tunes[0], TestMapVerdict.Passed),
             new("stage1", "Claude Stage 1", expectations[1], stage1, $"{prefix}_claude_stage1.bin", tunes[1], TestMapVerdict.Passed),
-            new("stage2", "Tuner-Map Aggressiv / Stage 2", expectations[2], stage2, $"{prefix}_stage2_aggressiv.bin", tunes[2], TestMapVerdict.PassedWithWarnings),
-            new("motorschaden", "Überzüchtetes Test-File (Motorschaden-Test)", expectations[3], overbred, $"{prefix}_motorschaden_test.bin", tunes[3], TestMapVerdict.Blocked),
         ];
-        return [.. maps.Select(m => m with { SoftwareIdent = ident })];
+        if (tunes.Count > 2)
+        {
+            maps.Add(new("stage2", "Tuner-Map Aggressiv / Stage 2", expectations[2], stage2, $"{prefix}_stage2_aggressiv.bin", tunes[2], TestMapVerdict.PassedWithWarnings));
+            maps.Add(new("motorschaden", "Überzüchtetes Test-File (Motorschaden-Test)", expectations[3], overbred, $"{prefix}_motorschaden_test.bin", tunes[3], TestMapVerdict.Blocked));
+        }
+
+        return [.. maps.Select(m => m with { SoftwareIdent = vehicle.SimSoftwareIdent })];
     }
 
     /// <summary>

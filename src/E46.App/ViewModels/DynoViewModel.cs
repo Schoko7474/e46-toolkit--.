@@ -155,7 +155,7 @@ public sealed partial class DynoTileViewModel(string id, string label, string un
 }
 
 /// <summary>
-/// Phase 4 (Simulator): Datenstände anpassen oder als .bin laden, prüfen, Checksummen korrigieren,
+/// Prüfstand im Simulator: Datenstände anpassen oder als .bin laden, prüfen, Checksummen korrigieren,
 /// im virtuellen Prüfstand messen und gegen die Schadensgrenzen bewerten. Ein Schaden sperrt die
 /// Datei dauerhaft für das echte Fahrzeug (Freigabeliste mit SHA-256).
 /// </summary>
@@ -198,7 +198,7 @@ public sealed partial class DynoViewModel : PageViewModel
         _vehicle = state.Vehicle;
         _stock = _vehicle.StockTune;
         _stockSettings = TuneSettings.StockFor(_vehicle);
-        _softwareIdent = SimBin.SoftwareIdentFor(_vehicle.Engine.Code);
+        _softwareIdent = _vehicle.SimSoftwareIdent;
         _limits = DamageLimits.For(_vehicle);
         _liveMonitor = new DamageMonitor(_limits);
         TestMapItems = [.. TestMaps.For(_vehicle).Select(m => new TestMapItemViewModel(m))];
@@ -245,7 +245,7 @@ public sealed partial class DynoViewModel : PageViewModel
     public partial TestMapItemViewModel? SelectedMap { get; set; }
 
     /// <summary>Wo die Test-Maps als Datei liegen.</summary>
-    public string MapsFolderText => $"Die vier Test-Maps liegen auch als .bin in {AppFolders.Get(AppFolders.Maps)}.";
+    public string MapsFolderText => $"Die Test-Maps liegen auch als .bin in {AppFolders.Get(AppFolders.Maps)}.";
 
     /// <summary>Für Tests: Kurve ohne Animation sofort komplett zeigen.</summary>
     public bool AnimateRun { get; set; } = true;
@@ -545,7 +545,7 @@ public sealed partial class DynoViewModel : PageViewModel
 
     public void ReportError(string text) => SetMessage(text, true);
 
-    /// <summary>Eine der vier Test-Maps laden (wie eine .bin-Datei).</summary>
+    /// <summary>Eine der Test-Maps laden (wie eine .bin-Datei).</summary>
     [RelayCommand]
     private void SelectTestMap(TestMapItemViewModel? item)
     {
@@ -1072,8 +1072,8 @@ public sealed partial class DynoViewModel : PageViewModel
         };
         ApprovalDetail = record switch
         {
-            { Status: BinApproval.Blocked } r => $"{r.Reason}. Die Sperre ist endgültig (SHA-256 {r.Sha256[..12]}…) – der spätere Flasher verweigert diese Datei. Erst eine geänderte Datei bekommt eine neue Chance.",
-            { Status: BinApproval.PassedSimulation } r => $"{r.Reason}. Das ist keine Flash-Freigabe – nur die Voraussetzung dafür.",
+            { Status: BinApproval.Blocked } r => $"{r.Reason}. Die Sperre ist endgültig (SHA-256 {r.Sha256[..12]}…) – der Prüfstand gibt diese Datei nicht mehr frei. Erst eine geänderte Datei bekommt eine neue Chance.",
+            { Status: BinApproval.PassedSimulation } r => $"{r.Reason}. Das gilt nur für das Motormodell und ist keine Freigabe für ein echtes Fahrzeug.",
             _ => "Vor einer späteren Verwendung muss jeder Datenstand hier ohne Bauteilschaden durchlaufen.",
         };
     }

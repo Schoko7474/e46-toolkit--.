@@ -3,7 +3,7 @@ using E46.Core.Vehicles;
 namespace E46.Core.Profiles;
 
 /// <summary>
-/// Simulator-Profil eines Diagnosefahrzeugs: Motorsteuergerät und Motormesswerte vom Fahrzeug mit ähnlichem
+/// Simulator-Profil eines abgeleiteten Fahrzeugs: Motorsteuergerät und Motormesswerte vom Fahrzeug mit ähnlichem
 /// Motor, Karosserie-Steuergeräte von der ähnlichen Plattform. Alles bleibt als „nicht bestätigt“ markiert.
 /// Für das echte Fahrzeug gelten die Adressen aus <see cref="LiveProfiles"/>.
 /// </summary>
@@ -60,7 +60,7 @@ internal static class DerivedProfile
     {
         { Id: "e36" or "e39" } => "ZKE",
         { Family: VehicleFamily.E46 } => "GM5",
-        { Id: "e60" or "e61" } => "KGM",
+        { Id: "e60" or "e61" or "e63" or "e64" } => "KGM",
         { Family: VehicleFamily.E9x } => "JBE",
         { LightModule: "FEM" or "BDC" } => generation.LightModule,
         { Family: VehicleFamily.F0x } => "JBBF",

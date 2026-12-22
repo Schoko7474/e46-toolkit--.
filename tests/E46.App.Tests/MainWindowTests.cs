@@ -23,9 +23,9 @@ public sealed class MainWindowTests
         Assert.Equal("Nicht verbunden", vm.ModeText);
         Assert.Equal("Nur-Lesen-Schutz an", vm.PolicyText);
         Assert.Equal(
-            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Codierung & Fahrzeug", "Service & Check", "Prüfstand", "Performance-Timer", "ECU-Flasher", "Telegramme"],
+            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Codierung & Fahrzeug", "Service & Check", "Prüfstand", "Performance-Timer", "Kennfeld-Werkstatt", "Telegramme"],
             vm.Pages.Select(p => p.Title));
-        Assert.Equal(["Phase 4"], vm.Pages.Where(p => p.HasPhaseTag).Select(p => p.PhaseTag));
+        Assert.DoesNotContain(vm.Pages, p => p.HasPhaseTag); // keine Platzhalter mehr
         Ui.FindView<ConnectionView>(window);
         Assert.False(vm.LiveData.StartCommand.CanExecute(null));
         Ui.Screenshot(window, "01_start.png");
@@ -124,9 +124,9 @@ public sealed class MainWindowTests
         Assert.Contains(vm.Trace.Entries, e => e.HexData == "81 12 F1 81 05");
         Ui.Screenshot(window, "04_telegramme.png");
 
-        vm.SelectedPage = vm.Pages.Single(p => p.Title == "ECU-Flasher");
+        vm.SelectedPage = vm.Pages.Single(p => p is EcuFileViewModel);
         Ui.Pump();
-        Ui.Screenshot(window, "05_flasher_geplant.png");
+        Ui.Screenshot(window, "05_kennfeld_werkstatt_leer.png");
 
         await connection.DisconnectCommand.ExecuteAsync(null);
     }

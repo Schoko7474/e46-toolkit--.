@@ -5,11 +5,10 @@ using E46.Core.Tuning;
 namespace E46.Core.Vehicles;
 
 /// <summary>
-/// Baut die reinen Diagnose-, Codier- und Servicefahrzeuge aus <c>Data/models.txt</c>. Jedes nutzt das
-/// Motormodell eines ähnlichen freigeschalteten Fahrzeugs, abgestimmt auf Hubraum, Leistung und Drehmoment.
-/// Prüfstand und Tuning sind für sie nicht freigeschaltet.
+/// Baut die abgeleiteten Fahrzeuge aus <c>Data/models.txt</c>. Jedes nutzt das Motormodell eines ähnlichen
+/// Referenzfahrzeugs, abgestimmt auf Hubraum, Leistung und Drehmoment des eigenen Motors.
 /// </summary>
-internal static class DiagnosticVehicles
+internal static class DerivedVehicles
 {
     private const double StandardPressure = 1013;
 
@@ -27,11 +26,11 @@ internal static class DiagnosticVehicles
         var torque = Int(f[10]);
         var petrol = kind[0] is 'T' or 'N';
         var turbo = kind[0] != 'N';
-        var engineBase = EngineBase(generation, kind, cylinders);
+        var engineBase = EngineBase(generation, kind, cylinders, f[12] == "dpf");
         var bodyBase = BodyBase(generation, petrol);
         var year = from + ((to - from) / 2);
         var mass = generation.MassKg + (cylinders > 4 ? 60 : 0);
-        var ecu = petrol ? "Motorsteuergerät Benzin" : "Motorsteuergerät Diesel";
+        var ecu = generation.IsBmw ? EcuFamilies.ForBmw(f[4], generation) : petrol ? "Motorsteuergerät Benzin" : "Motorsteuergerät Diesel";
         var engine = engineBase.Engine with
         {
             Code = f[4],
@@ -68,17 +67,17 @@ internal static class DiagnosticVehicles
             Year = year,
             YearFrom = from,
             YearTo = to,
-            IsTuningModel = false,
-            TuningYear = null,
+            IsReference = false,
+            SimSoftwareIdent = SoftwareIdentFor(Slug($"{generation.Id}-{f[1]}")),
             EngineBaseId = engineBase.Id,
             BodyBaseId = bodyBase.Id,
             Body = BodyText(generation),
             Family = generation.Family,
             Engine = engine,
-            Drivetrain = engineBase.Drivetrain with
+            Drivetrain = DrivetrainBase(generation, engineBase) with
             {
                 MassKg = mass,
-                ClutchTorqueNm = torque * 1.3,
+                ClutchTorqueNm = torque * 1.17,
                 DrivenAxle = generation.IsBmw ? DrivenAxle.Rear : DrivenAxle.Front,
             },
             Battery = bodyBase.Battery,
@@ -91,13 +90,42 @@ internal static class DiagnosticVehicles
     }
 
     /// <summary>Motormodell, das dem Motor am nächsten kommt.</summary>
-    private static VehicleSpec EngineBase(VehicleGeneration generation, string kind, int cylinders) => kind switch
+    private static VehicleSpec EngineBase(VehicleGeneration generation, string kind, int cylinders, bool dpf) => kind switch
     {
         "PD" => generation.Family == VehicleFamily.Pq34 ? VehicleCatalog.Golf4TdiArl : VehicleCatalog.Golf5TdiBkd,
-        "CR" when generation.Family == VehicleFamily.E46 => cylinders > 4 ? VehicleCatalog.E46Sedan330d : VehicleCatalog.E46Coupe320cd,
+        "CR" when generation.Family == VehicleFamily.E46 && !dpf => cylinders > 4 ? VehicleCatalog.E46Sedan330d : VehicleCatalog.E46Coupe320cd,
         "CR" => cylinders > 4 ? VehicleCatalog.F06GranCoupe640d : VehicleCatalog.E91Touring318d,
         _ => cylinders > 4 ? VehicleCatalog.E90Sedan335i : VehicleCatalog.Golf6Gti,
     };
+
+    /// <summary>Antriebsstrang: Die 8-Gang-Automatik gab es erst in den F-Baureihen, davor zählt das Schaltgetriebe des 330d.</summary>
+    private static DrivetrainSpec DrivetrainBase(VehicleGeneration generation, VehicleSpec engineBase) =>
+        !engineBase.Drivetrain.Automatic ? engineBase.Drivetrain
+        : generation.Family == VehicleFamily.F0x ? engineBase.Drivetrain with { Gearbox = "8-Gang-Automatik" }
+        : VehicleCatalog.E46Sedan330d.Drivetrain;
+
+    /// <summary>
+    /// Eigene Software-Kennung je Fahrzeug, damit eine Test-Map nie beim falschen Motor landet. Sie folgt nur aus
+    /// der Fahrzeug-Id (FNV-1a) und bleibt deshalb über Programmversionen gleich.
+    /// </summary>
+    private static string SoftwareIdentFor(string id)
+    {
+        const string alphabet = "0123456789ABCDEFGHJKLMNPQRSTVWXY";
+        var hash = 2166136261u;
+        foreach (var c in id)
+        {
+            hash = (hash ^ c) * 16777619u;
+        }
+
+        return "1037S" + string.Create(5, hash ^ (hash >> 25), (span, value) =>
+        {
+            foreach (ref var slot in span)
+            {
+                slot = alphabet[(int)(value & 31)];
+                value >>= 5;
+            }
+        });
+    }
 
     /// <summary>Fahrzeug mit den passenden Karosserie-Steuergeräten.</summary>
     private static VehicleSpec BodyBase(VehicleGeneration generation, bool petrol) => generation.Family switch

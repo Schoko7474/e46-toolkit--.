@@ -4,17 +4,19 @@ App-Name: **Fluxbolt** (markenneutral; Logo: Blitz in einem Rundinstrument, Dunk
 Die Lösung heißt intern weiter `E46Toolkit.slnx`, die Projekte `E46.*` – das Fahrzeug ist ein
 Profil, kein Produktname.
 
-Stand (Version 0.5.1): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
-Codierung, Service-Funktionen und Prüfstand laufen als digitaler Zwilling im Simulator. Der Katalog kennt
-233 Modelle von BMW, VW, Audi, Seat und Škoda; neun davon sind für Tuning und Prüfstand freigegeben.
+Stand (Version 0.6.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
+Codierung, Service-Funktionen und Prüfstand laufen als digitaler Zwilling im Simulator, die
+Kennfeld-Werkstatt arbeitet mit echten .bin-Dateien. Der Katalog kennt 501 Modelle von BMW, VW, Audi, Seat und
+Škoda; Tuning ist für alle BMW E- und F-Baureihen und drei VW freigegeben.
 Referenzfahrzeug ist der BMW E46 320cd von 2004, M47D20TÜ (M47TU, 150 PS), Motorsteuergerät DDE 5.0
 (vermutlich Bosch EDC16C1, Bestätigung über die Bosch-Nummer 0281… folgt).
 
 > **Rahmen.** Private Nutzung an eigenen Motorsport-/Testfahrzeugen ohne Straßenzulassung,
 > nur auf abgesperrtem Gelände, Prüfstand oder Rennstrecke. Fluxbolt enthält keine
 > Wegfahrsperren-Funktionen (EWS) und keine Funktionen, die an echten Steuergeräten Abgas- oder
-> Sicherheitssysteme abschalten. Das Hardware-Setup des Prüfstands verändert nur das Motormodell. Die Datei-Pipeline für Phase 4 prüft die **technische
-> Integrität** einer .bin-Datei (Kennung, Bereiche, Prüfsummen), nicht deren Kennfeldinhalt.
+> Sicherheitssysteme abschalten. Das Hardware-Setup des Prüfstands verändert nur das Motormodell. Die
+> Kennfeld-Werkstatt prüft die **technische Integrität** einer .bin-Datei (Kennung, Bereiche, Prüfsummen) und
+> bewertet Motorschutz-Werte; sie sperrt keinen Kennfeldinhalt.
 
 ---
 
@@ -26,7 +28,7 @@ Referenzfahrzeug ist der BMW E46 320cd von 2004, M47D20TÜ (M47TU, 150 PS), Moto
 │  Verbindung · Tacho · Live-Daten ·          ports · profile · scan · live ·    │
 │  Fehlerspeicher · Codierung & Fahrzeug ·    probe · fehler · pruefstand        │
 │  Service & Check · Prüfstand · Timer ·      fahrzeuge                         │
-│  Telegramme (LiveDataHub)                                                     │
+│  Kennfeld-Werkstatt · Telegramme (LiveDataHub)                                │
 └───────┬──────────────────────────────────────────┬──────────────────┬────────┘
         │                                          │                  │
 ┌───────▼──────────────────────────────────────────▼───────┐ ┌────────▼────────┐
@@ -83,16 +85,16 @@ Grundsätze:
 
 | Projekt | Aufgabe |
 |---|---|
-| `src/E46.Core` | Fahrzeuge (`VehicleCatalog`: neun freigegebene Fahrzeuge mit eigenen Kennlinien, dazu `Vehicles/Data/generations.txt` und `models.txt`), `VinDecoder`, Fahrzeugprofile (Laden + strenge Prüfung), Wert-/Ident-Codierung, Trace-Puffer, Hex-Hilfen, Transport-Vertrag `IKLineTransport`, `LineSettings`, Fehlercodes (SAE J2012) + Reparaturwissen (`Faults/dtc_m47tu.json`, `dtc_pd.json`, `dtc_petrol.json`), VAG-Messwertformeln (`VagFormula`), Codier-Katalog (42 Funktionen), Kennlinien `TuneMap`, Lichtspiel (`Lighting/LightShow`), Service-Telegramme |
+| `src/E46.Core` | Fahrzeuge (`VehicleCatalog`: neun Referenzfahrzeuge mit eigenen Kennlinien, dazu `Vehicles/Data/generations.txt` und `models.txt`; `VehicleSelection` für die Auswahlstufen, `EcuFamilies`), `VinDecoder`, Fahrzeugprofile (Laden + strenge Prüfung), Wert-/Ident-Codierung, Trace-Puffer, Hex-Hilfen, Transport-Vertrag `IKLineTransport`, `LineSettings`, Fehlercodes (SAE J2012) + Reparaturwissen (`Faults/dtc_m47tu.json`, `dtc_pd.json`, `dtc_petrol.json`), VAG-Messwertformeln (`VagFormula`), Codier-Katalog (42 Funktionen), Kennlinien `TuneMap`, Lichtspiel (`Lighting/LightShow`), Service-Telegramme |
 | `src/E46.Protocols` | Gateways für D-CAN, ENET, TP2.0, UDS und KWP1281, SLCAN-Treiber, ISO-TP, DS2- und KWP2000-Rahmen, Clients, `KLineLink` (Echo-Behandlung), `DiagnosticBus` (Sperre, Policy, Wiederholung, Sitzungen, Keepalive), Fehlerklassen |
 | `src/E46.Transport` | `SerialKLineTransport` (Lese-Thread, Fast-Init über Break), `PortDiscovery` (FTDI-Erkennung, Latenz-Timer aus der Registry) |
 | `src/E46.Simulator` | Virtuelle K-Line je Fahrzeug (DDE per KWP2000, Karosserie-Steuergeräte per DS2), Motormodell mit Antriebsstrang und DPF (Common-Rail, Pumpe-Düse und Turbo-Benziner), 18 typische Defekte (Auswahl je Fahrzeug) mit Eigendiagnose, Karosserie (ZV, Licht, Blinker, Kombi, IHKA, PDC) mit Codierspeicher, Service-Modell (km und FIN je Steuergerät, CBS/SIA, Batterie/IBS), Fehler-Einspeisung |
 | `src/E46.Diagnostics` | Automatische Erkennung (`Detection/`), Steuergeräte-Suche, Live-Daten-Schleife (blockweise), Fehlerspeicher lesen/löschen, Codieren mit Backup und Rücklese-Vergleich, Service-Client (km/FIN lesen, Service, Batterie, DPF), Injektor-Abgleich (`InjectorBalance`), CSV-Aufzeichnung, Probe-Werkzeug für das echte Fahrzeug |
-| `src/E46.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste |
+| `src/E46.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste; `EcuFiles/` für echte .bin-Dateien (Kennung, Vergleich, Kennfeldsuche, Definitionen, Motorschutz, Prüfsummen) |
 | `src/E46.Cli` | Kommandozeile `e46` |
 | `src/E46.App` | Desktop-App `Fluxbolt.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
-| `tests/E46.Tests` | 369 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand |
-| `tests/E46.App.Tests` | 92 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
+| `tests/E46.Tests` | 427 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt |
+| `tests/E46.App.Tests` | 94 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 
@@ -266,47 +268,67 @@ Laden über den SHA-256 geprüft. Am echten Fahrzeug braucht es später den Codi
 Steuergerät und bestätigte Bitpositionen. Bis dahin bleibt Codieren auf den Simulator
 beschränkt.
 
-### Datenstände und Flashen (Phase 4)
+### Datenstände und Kennfeld-Werkstatt (Phase 4)
 
-Heute gibt es den **Prüfstand im Simulator** (Abschnitt 8). Er führt eine Freigabeliste
+Der **Prüfstand im Simulator** (Abschnitt 8) führt eine Freigabeliste
 (`Dokumente\Fluxbolt\Pruefstand\freigaben.json`): Jede gemessene Datei wird mit ihrem
 SHA-256 als „gesperrt“ oder „Prüfstand bestanden“ eingetragen. Eine Sperre ist **endgültig**.
-Erst eine geänderte Datei (neuer Hash) bekommt eine neue Chance. „Bestanden“ ist **keine**
-Flash-Freigabe, sondern eine Voraussetzung dafür.
+Erst eine geänderte Datei (neuer Hash) bekommt eine neue Chance. „Bestanden“ gilt für das Motormodell und ist
+**keine** Freigabe für ein echtes Fahrzeug.
 
-Der spätere Flasher am Fahrzeug folgt diesem Ablauf:
+Die **Kennfeld-Werkstatt** (`E46.Tuning/EcuFiles`) bearbeitet echte .bin-Dateien und spricht nie mit dem Fahrzeug:
 
-1. *Freigabeliste:* Nur Dateien, die im Prüfstand ohne Bauteilschaden durchgelaufen sind.
-2. *Preflight:* Ladegerät angeschlossen, Batteriespannung ≥ 13,0 V (live gemessen), Motor
-   aus (Drehzahl 0), Laptop am Netzteil, Backup des Steuergeräts vorhanden.
-3. *Datei-Prüfung:* Größe und Kennung passen zur gelesenen Hard-/Software-Nummer,
-   Bereichskarte stimmt, Hex-Vergleich mit dem Backup, Prüfsummen prüfen und – nur mit
-   verifiziertem Algorithmus – korrigieren.
-4. *Zustandsautomat mit Journal:* Jeder Schritt wird protokolliert. Bricht der Vorgang ab,
-   setzt die App an der richtigen Stelle wieder auf (Recovery).
-5. *Spannungsüberwachung beim Schreiben:* Fällt die Spannung unter die Grenze, hält der
-   Flasher vor dem nächsten Block an.
-6. Alles zuerst vollständig gegen den Simulator, inklusive Abbrüchen und Spannungseinbrüchen.
+| Schritt | Klasse | Regel |
+|---|---|---|
+| Kennung | `EcuFileInspector` | Steuergerätefamilie, Bosch-Nummern 0281/0261 und 1037/1039, Größe, SHA-256; erkennt verschlüsselte, leere und Simulator-Dateien |
+| Vergleich | `ByteDiff`, `EcuWorkshop` | Original gegen eigene Datei; Kennungen des verbundenen Fahrzeugs werden mitgeprüft. Befunde warnen, sie sperren nichts |
+| Kennfelder | `MapDefinitionReader`, `MapFinder` | Namen und Adressen kommen aus der Definition des Benutzers (`.xdf`, `.csv`). Ohne sie sucht der Finder Strukturen aus Länge, Achsen und Daten und nennt sie „vermutlich Kennfeld“. Fluxbolt liefert selbst keine Adressen mit |
+| Motorschutz | `MotorGuard` | Höchstwert des Originals plus Reserve: Ladedruck relativ +20 % (Diesel) / +30 % (Benziner) und 0,05 bar, Raildruck +5 %, Begrenzer +20 %. Begrenzer auf Maximalwert gilt als aufgehoben. Ohne passende Definition „nicht prüfbar“, nie „in Ordnung“ |
+| Prüfsummen | `ChecksumDetector`, `ChecksumCorrector` | Ein Verfahren gilt nur, wenn es am Original nachrechenbar ist (siehe unten) |
 
-Die Datei-Pipeline ist bewusst **generisch**: Sie prüft Integrität und Prüfsummen jeder
-.bin-Datei für dieses Steuergerät, egal welche Kennfelder darin verändert wurden (z. B. eigene
-Motorsport-Kennfelder für den Prüfstand). Der Inhalt der Kennfelder liegt in deiner
-Verantwortung.
+**Prüfsummen ohne Vermutung.** Der Detektor sucht an jeder durch vier teilbaren Adresse Tabelleneinträge aus Start, Ende, Wert und
+optional Kehrwert sowie CRC-32-Werte am Ende von Speicherblöcken und rechnet sie über laufende Summen nach (8, 16
+und 32 Bit in beiden Byte-Reihenfolgen, drei CRC-32-Varianten). Einzelne Summen ohne Kehrwert zählen erst ab 64 KiB
+oder mit einem zweiten gleichartigen Eintrag. Kontrolle gegen Scheintreffer: 881 Abbilder aus fremden Binärdateien
+(938 MiB) ergaben keinen. Geänderte Bereiche außerhalb der nachgewiesenen Prüfsummen werden als Warnung genannt,
+weil es dort weitere geben kann.
+
+**Was bewusst fehlt: Auslesen und Schreiben am Steuergerät.** Weder Programmiersitzung noch Anmeldung (Seed/Key) noch
+Flash-Dienste sind enthalten, `RequestPolicy` weist sie weiter ab. Offen ist je Steuergerät:
+
+1. bestätigte Hardware- und Softwarenummer sowie Speicherlayout,
+2. der Zugang zum Programmiermodus und das zugehörige Ladeprogramm,
+3. ein Ablauf, der an einem Steuergerät auf dem Tisch erprobt ist, mit Wiederaufsetzen nach Abbruch,
+   Batteriespannung ≥ 13,0 V und Backup als Vorbedingung.
+
+EDC17, MEVD17 und neuere (`EcuFamilies.IsSigned`) prüfen zusätzlich eine Signatur des Herstellers. Fluxbolt umgeht sie
+nicht und weist im Befund darauf hin. Bis die Punkte geklärt sind, liest und schreibt ein dafür gebautes Werkzeug;
+die Werkstatt liefert die geprüfte Datei. Sie ist bisher nur mit nachgebauten Dateien getestet.
+
+Die Pipeline ist bewusst **generisch**: Sie prüft Integrität und Prüfsummen, egal welche Kennfelder verändert wurden.
+Der Inhalt der Kennfelder liegt in deiner Verantwortung.
 
 ## 7. Fahrzeuge und Profile
 
 ### Katalog
 
 `VehicleGenerations` (Marke, Baureihe, Bauzeit, Leitungen, Lichtmodul, Zugangssystem) und `VehicleCatalog`
-(Modelle mit Motor, Bauzeit, Leistung) bilden die Stufen der Auswahl. `VehicleSpec.WithYear` liefert dasselbe
-Modell mit anderem Baujahr. Die Daten der nicht freigegebenen Modelle stehen in zwei Textdateien; ihr
-Motormodell entsteht aus Hubraum, Leistung und Drehmoment (`EnginePhysics`) und wird im Test für jedes
-Fahrzeug gegen die Katalogleistung geprüft.
+(Modelle mit Motor, Bauzeit, Leistung) enthalten die Daten, `VehicleSelection` bildet daraus die Stufen
+Marke → Baujahr → Baureihe → Modell. Eine Baureihe erscheint in einem Jahr nur, wenn es darin mindestens einen Motor
+gab; ein Test prüft das für jedes Jahr jeder Baureihe. Beim Wechsel einer Stufe bleibt das ähnlichste Fahrzeug
+gewählt (`Closest`). `VehicleSpec.WithYear` liefert dasselbe Modell mit anderem Baujahr.
 
-**Rechte:** `VehicleSpec.TuningUnlocked` ist die einzige Stelle, die Tuning freigibt. Sie steht nur bei den neun
-Fahrzeugen im Code, beim E46 320cd zusätzlich nur für Baujahr 2004. Ohne Freigabe legt die App weder
-Prüfstand noch Performance-Timer an und zeigt den Hinweis `VehicleSpec.TuningLockedNote`; auch die
-Kommandozeile lehnt `pruefstand` ab, und das Hardware-Setup bleibt Serie.
+Neun **Referenzfahrzeuge** (`VehicleSpec.IsReference`) haben von Hand abgestimmte Kennlinien. Die Daten der übrigen
+Modelle stehen in zwei Textdateien; ihr Motormodell entsteht aus Hubraum, Leistung und Drehmoment (`DerivedVehicles`,
+`EnginePhysics`) und wird im Test für jedes Fahrzeug gegen die Katalogleistung geprüft. Ihre Test-Maps sind ebenfalls
+errechnet. Leistungsdaten und Bauzeiten stammen aus allgemeinem Wissen. Es fehlen V8 und V10, weil das Motormodell
+höchstens sechs Zylinder kennt.
+
+**Rechte:** `VehicleSpec.TuningUnlocked` ist die einzige Stelle, die Tuning freigibt: Referenzfahrzeuge und alle BMW
+der E- und F-Baureihen (`VehicleGeneration.IsBmwEOrF`). Ohne Freigabe legt die App weder Prüfstand noch
+Performance-Timer noch Kennfeld-Werkstatt an und zeigt den Hinweis `VehicleSpec.TuningLockedNote`; auch die
+Kommandozeile lehnt `pruefstand` ab, und das Hardware-Setup bleibt Serie. Am Zugriff auf das echte Fahrzeug ändert
+die Freigabe nichts.
 
 ### Profile (`src/E46.Core/Profiles/`)
 
@@ -404,8 +426,8 @@ Klemme 15, Zentralverriegelung (GM5), Licht und Blinker (LSZ) und Kombi lesen ih
   alles (`0xFFF0`). `SimBin.Analyze` prüft Format, Kennung, Achse, Checksummen und
   Plausibilität, `CorrectChecksums` rechnet beide neu, `Diff` vergleicht mit Serie
   (benannte Bereiche).
-- **Echte EDC16-Abbilder** (512 KiB / 1 MiB / 2 MiB) werden erkannt und abgelehnt: Deren
-  Layout und Checksummen-Verfahren sind nicht umgesetzt.
+- **Echte EDC16-Abbilder** (512 KiB / 1 MiB / 2 MiB) lehnt der Prüfstand ab und verweist auf die
+  Kennfeld-Werkstatt: Ihr Layout ist dem Motormodell nicht bekannt.
 - **Volllastmessung (`DynoRunner`):** Stufen 1500–5000 1/min (250er-Schritte, höchstens bis zur
   Abregeldrehzahl des Datenstands) im 4. Gang. Die Bremse hält jede Stufe 3 s, gemessen wird der
   Mittelwert der letzten 0,5 s. Läuft unabhängig von der Uhr in Sekundenbruchteilen; die App
@@ -516,7 +538,7 @@ Richtwerte und nicht am Fahrzeug bestätigt.
   (SIA beim E46, CBS bei E91/F06) zurücksetzen, Batterie registrieren (Kapazität, Bauart
   Blei-Säure/AGM, IBS), DPF mit Rußmasse, Aschebeladung, Differenzdruck und
   Zwangsregeneration mit Vorbedingungen.
-- **Prüfstand:** vier Test-Maps als Kacheln mit Urteil (motorsicher / an der Grenze /
+- **Prüfstand:** Test-Maps (vier, bei Saugmotoren zwei) als Kacheln mit Urteil (motorsicher / an der Grenze /
   Motorschaden), eigene .bin laden/speichern oder Regler (Menge, Menge oben, Ladedruck, Rail,
   λmin, Überladeschutz). Prüfergebnis, Checksummen-Korrektur, Hex-Vergleich mit Serie.
   **Großes Leistungsdiagramm:** PS und Nm über der Drehzahl in zwei übereinanderliegenden
@@ -530,16 +552,20 @@ Richtwerte und nicht am Fahrzeug bestätigt.
 - **Performance-Timer:** Lauf aus dem Stand mit großer Tempoanzeige, Kurve „Tempo über Zeit“
   (Datenstand blau, Serie grau gestrichelt), Streckenbild und fünf Ergebniskarten mit Differenz zur
   Serie.
+- **Kennfeld-Werkstatt** (`EcuFileViewModel`, `HexDiffView`): Original, eigene Datei und Definition laden, Befunde,
+  Motorschutz, Prüfsummen, geänderte Bereiche und Hex-Vergleich nebeneinander. Das Original bekommt eine
+  Sicherungskopie in `Original-Dateien` und wird als Speicherziel abgelehnt. Beim Fahrzeugwechsel bleiben die Dateien
+  geladen und werden neu bewertet.
 - **Telegramme:** jeder gesendete/empfangene Rahmen mit Zeitstempel, Filter, Pause,
   Export.
-- **Kopfzeile:** Fahrzeugauswahl (Marke, Baureihe, Modell, Baujahr), Modus-Anzeige (Simulation orange / echtes
+- **Kopfzeile:** Fahrzeugauswahl (Marke, Baujahr, Baureihe, Modell/Motor), Modus-Anzeige (Simulation orange / echtes
   Fahrzeug rot / nicht verbunden) und „Nur-Lesen-Schutz an/aus“.
 - **Design:** dunkle Motorsport-Oberfläche mit Karten, Akzent Orange (#FF8A2B) und Cyan
   (#2BC4E8), Schrift Barlow / Barlow Semi Condensed (OFL, eingebettet), Navigation in Gruppen
   (Diagnose, Fahrzeug, Tuning, Protokoll), Beschriftungen in Satzschreibung.
 - **Ablage** getrennt vom Programm unter `Dokumente\Fluxbolt\` (`AppFolders`):
   `Aufzeichnungen`, `Traces` (bis 0.3.0 `Mitschnitte`, wird umbenannt), `Berichte`, `Codierung-Backups`, `Pruefstand`,
-  `Einstellungen` (`tacho*.json`, `3d-modell.json`, `fahrzeug.json`, `fahrgestellnummern.json`), `Lichtspiele`, `Maps`, `3D-Modelle`, `Logs`
+  `Einstellungen` (`tacho*.json`, `3d-modell.json`, `fahrzeug.json`, `fahrgestellnummern.json`), `Lichtspiele`, `Maps`, `Original-Dateien`, `3D-Modelle`, `Logs`
   (`fluxbolt.log`). Der frühere Ordner `Dokumente\E46Toolkit` wird beim ersten Start
   übernommen (umbenannt, oder fehlende Dateien kopiert – nichts wird überschrieben).
   `UPDATE.bat` und `START.bat` ersetzen nur Programmdateien.
@@ -664,7 +690,8 @@ mit „unbestätigt“-Markierung können falsch umgerechnet sein.
 | 2 | Fehlerspeicher lesen/löschen mit Reparaturhilfe | **fertig im Simulator**, am Fahrzeug lesen + löschen mit Bestätigung (Telegramme unbestätigt) |
 | 3 | Codierung GM5/LSZ/Kombi mit Backup und Rücklese-Vergleich, virtuelles Fahrzeug | **fertig im Simulator**, am Fahrzeug gesperrt bis Codier-Index und Bits bestätigt sind |
 | 4 | Datenstände prüfen, Checksummen, Prüfstand mit Schadensmodell, Freigabeliste | **fertig im Simulator** |
-| 4b | DDE am Fahrzeug lesen und flashen | offen, braucht Bosch-Nummer 0281… und bestätigtes Layout |
+| 4a | Kennfeld-Werkstatt: echte .bin-Dateien vergleichen, prüfen, Prüfsummen korrigieren | **fertig**, nur mit nachgebauten Dateien getestet |
+| 4b | Motorsteuergerät am Fahrzeug auslesen und beschreiben | offen, braucht je Steuergerät Bosch-Nummer, bestätigtes Layout und ein Testgerät (Abschnitt 6) |
 | 5 | Service & Check (km-/FIN-Abgleich, Injektor-Abgleich, Service, Batterie, DPF), Lichtspiel, Performance-Timer, Hardware-Setup | **fertig im Simulator**; am E46 später km/FIN lesend, sobald die Telegramme bestätigt sind |
 | 6 | Kabel-Assistent, Nur-Lesen-Schutz, Raw-Trace für den ersten Test am E46 | **fertig**, am echten Fahrzeug noch nicht erprobt |
 | 7 | D-CAN, ENET, KWP1281, TP2.0, UDS, automatische Erkennung, Fahrzeugkatalog | **fertig zum Lesen**, gegen nachgebildete Steuergeräte getestet, am echten Fahrzeug noch nicht erprobt |

@@ -80,7 +80,7 @@
                         </UniformGrid>
                         <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" Text="{Binding MapsFolderText}" />
                         <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
-                                   Text="Nur Simulator-Datenstände (64 KiB, Kennung E46-SIM-DDE) lassen sich testen. Abbilder echter Steuergeräte werden erkannt und abgelehnt." />
+                                   Text="Nur Simulator-Datenstände (64 KiB, Kennung E46-SIM-DDE) lassen sich testen. Abbilder echter Steuergeräte gehören in die Kennfeld-Werkstatt." />
                     </StackPanel>
                 </Border>
 

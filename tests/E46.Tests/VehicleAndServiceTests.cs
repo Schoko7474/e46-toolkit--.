@@ -15,14 +15,14 @@ public sealed class VehicleAndServiceTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static TheoryData<string> VehicleIds => [.. VehicleCatalog.Unlocked.Select(v => v.Id)];
+    public static TheoryData<string> VehicleIds => [.. VehicleCatalog.Reference.Select(v => v.Id)];
 
     [Fact]
     public void Katalog_enthaelt_alle_Fahrzeuge()
     {
         Assert.Equal(
             ["e46-320cd", "e46-330d", "e91-318d", "e90-335i", "e92-335i", "f06-640d", "golf4-19tdi-arl", "golf5-20tdi-bkd", "golf6-gti-cczb"],
-            VehicleCatalog.Unlocked.Select(v => v.Id));
+            VehicleCatalog.Reference.Select(v => v.Id));
         var e46 = VehicleCatalog.Get("e46-320cd");
         Assert.Equal(("M47TU", 150, 330, 2004), (e46.Engine.Code, e46.Engine.PowerPs, e46.Engine.TorqueNm, e46.Year));
         var e91 = VehicleCatalog.Get("e91-318d");
@@ -202,9 +202,9 @@ public sealed class VehicleAndServiceTests
     public void Gebrauchte_Steuergeraete_der_anderen_Motoren_werden_erkannt()
     {
         var n47 = VehicleCatalog.Get("e91-318d");
-        var bin = SimBin.Build(n47.StockTune, "Serie", SimBin.SoftwareIdentFor("N47"));
-        var asN47 = SimBin.Analyze(bin, SimBin.SoftwareIdentFor("N47"));
-        var asM47 = SimBin.Analyze(bin, SimBin.SoftwareIdentFor("M47TU"));
+        var bin = SimBin.Build(n47.StockTune, "Serie", n47.SimSoftwareIdent);
+        var asN47 = SimBin.Analyze(bin, n47.SimSoftwareIdent);
+        var asM47 = SimBin.Analyze(bin, VehicleCatalog.Get("e46-320cd").SimSoftwareIdent);
         Assert.False(asN47.HasErrors, string.Join(" ", asN47.Findings.Select(f => f.Text)));
         Assert.True(asN47.CanTest);
         Assert.True(asM47.HasErrors);

@@ -25,8 +25,7 @@ public static class VehicleCatalog
         ModelName = "320cd Coupé",
         YearFrom = 2003,
         YearTo = 2006,
-        IsTuningModel = true,
-        TuningYear = 2004,
+        IsReference = true,
         Name = "BMW E46 320cd (2004)",
         ShortName = "E46 320cd",
         Year = 2004,
@@ -84,7 +83,7 @@ public static class VehicleCatalog
         ModelName = "318d",
         YearFrom = 2007,
         YearTo = 2012,
-        IsTuningModel = true,
+        IsReference = true,
         Name = "BMW E91 318d (2007)",
         ShortName = "E91 318d",
         Year = 2007,
@@ -143,7 +142,7 @@ public static class VehicleCatalog
         ModelName = "640d",
         YearFrom = 2012,
         YearTo = 2018,
-        IsTuningModel = true,
+        IsReference = true,
         Name = "BMW F06 640d Gran Coupé (2013)",
         ShortName = "F06 640d",
         Year = 2013,
@@ -210,7 +209,7 @@ public static class VehicleCatalog
         ModelName = "330d",
         YearFrom = 2003,
         YearTo = 2006,
-        IsTuningModel = true,
+        IsReference = true,
         Name = "BMW E46 330d (2004)",
         ShortName = "E46 330d",
         Year = 2004,
@@ -275,7 +274,7 @@ public static class VehicleCatalog
         ModelName = "335i",
         YearFrom = 2006,
         YearTo = 2010,
-        IsTuningModel = true,
+        IsReference = true,
         Name = "BMW E90 335i (2007)",
         ShortName = "E90 335i",
         Year = 2007,
@@ -343,7 +342,7 @@ public static class VehicleCatalog
         ModelName = "1.9 TDI (150 PS)",
         YearFrom = 2000,
         YearTo = 2003,
-        IsTuningModel = true,
+        IsReference = true,
         Name = "VW Golf 4 1.9 TDI ARL (2003)",
         ShortName = "Golf 4 1.9 TDI",
         Year = 2003,
@@ -414,7 +413,7 @@ public static class VehicleCatalog
         ModelName = "2.0 TDI",
         YearFrom = 2003,
         YearTo = 2009,
-        IsTuningModel = true,
+        IsReference = true,
         Name = "VW Golf 5 2.0 TDI BKD (2006)",
         ShortName = "Golf 5 2.0 TDI",
         Year = 2006,
@@ -485,7 +484,7 @@ public static class VehicleCatalog
         ModelName = "2.0 TFSI GTI",
         YearFrom = 2009,
         YearTo = 2013,
-        IsTuningModel = true,
+        IsReference = true,
         Name = "VW Golf 6 GTI 2.0 TFSI CCZB (2010)",
         ShortName = "Golf 6 GTI",
         Year = 2010,
@@ -566,15 +565,15 @@ public static class VehicleCatalog
         BodyBaseId = E90Sedan335i.Id,
     };
 
-    /// <summary>Freigeschaltete Motorsport-/Testfahrzeuge mit Prüfstand, Test-Maps und Performance-Timer.</summary>
-    public static IReadOnlyList<VehicleSpec> Unlocked { get; } =
+    /// <summary>Referenzfahrzeuge mit eigenem Motorprofil und von Hand abgestimmten Test-Maps.</summary>
+    public static IReadOnlyList<VehicleSpec> Reference { get; } =
     [
         E46Coupe320cd, E46Sedan330d, E91Touring318d, E90Sedan335i, E92Coupe335i, F06GranCoupe640d,
         Golf4TdiArl, Golf5TdiBkd, Golf6Gti,
     ];
 
-    /// <summary>Alle Fahrzeuge: die freigeschalteten und die reinen Diagnose-, Codier- und Servicefahrzeuge.</summary>
-    public static IReadOnlyList<VehicleSpec> All { get; } = [.. Unlocked, .. DiagnosticVehicles.Build()];
+    /// <summary>Alle Fahrzeuge: die Referenzfahrzeuge und die davon abgeleiteten aus der Modelltabelle.</summary>
+    public static IReadOnlyList<VehicleSpec> All { get; } = [.. Reference, .. DerivedVehicles.Build()];
 
     public static VehicleSpec? Find(string? id) =>
         All.FirstOrDefault(v => string.Equals(v.Id, id, StringComparison.OrdinalIgnoreCase));

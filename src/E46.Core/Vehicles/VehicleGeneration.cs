@@ -24,7 +24,7 @@ public enum LiveLink
     VagUds,
 }
 
-/// <summary>Eine Baureihe im Katalog: Marke → Baureihe → Generation.</summary>
+/// <summary>Eine Generation im Katalog (z. B. E90). <see cref="Series"/> fasst Generationen zur Baureihe zusammen (3er).</summary>
 public sealed record VehicleGeneration(
     string Id,
     string Brand,
@@ -44,6 +44,9 @@ public sealed record VehicleGeneration(
     public string YearRange => $"{YearFrom}–{YearTo}";
 
     public bool IsBmw => Brand == "BMW";
+
+    /// <summary>BMW E- oder F-Baureihe: Prüfstand, Test-Maps und Kennfeld-Werkstatt sind freigeschaltet.</summary>
+    public bool IsBmwEOrF => IsBmw && Id[0] is ('e' or 'f');
 
     public override string ToString() => $"{Name} ({YearRange})";
 }

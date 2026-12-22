@@ -31,7 +31,7 @@ public static class SimulatedVehicle
     public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> IdentFor(VehicleSpec vehicle)
     {
         ArgumentNullException.ThrowIfNull(vehicle);
-        if (!vehicle.IsTuningModel)
+        if (!vehicle.IsReference)
         {
             return DerivedIdent(vehicle);
         }
@@ -95,11 +95,11 @@ public static class SimulatedVehicle
         {
             var platform = vehicle.Generation.VinCodes[0] + "0";
             var engine = vehicle.Engine.IsPetrol ? $"{platform}907115" : $"{platform}906016";
-            return Vag(platform, engine, "0010", "0281SIM001", "1037SIM100", "00072", $"{platform}959433", $"{platform}920870", $"{platform}907044");
+            return Vag(platform, engine, "0010", "0281SIM001", vehicle.SimSoftwareIdent, "00072", $"{platform}959433", $"{platform}920870", $"{platform}907044");
         }
 
         var ident = new Dictionary<string, IReadOnlyDictionary<string, string>>(IdentFor(VehicleCatalog.Get(vehicle.BodyBaseId!)), StringComparer.Ordinal);
-        ident["DDE"] = DdeIdent("7800000", "0281SIM001", "1037SIM100", "01", "10", $"25{vehicle.Year % 100:00}");
+        ident["DDE"] = DdeIdent("7800000", "0281SIM001", vehicle.SimSoftwareIdent, "01", "10", $"25{vehicle.Year % 100:00}");
         return ident;
     }
 
