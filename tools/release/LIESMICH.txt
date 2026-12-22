@@ -1,4 +1,4 @@
-Fluxbolt 0.3.0 - Diagnose, Codierung, Tuning (Simulator)
+Fluxbolt 0.4.0 - Diagnose, Codierung, Tuning (Simulator)
 ==========================================================
 
 Starten:      Fluxbolt.exe doppelklicken (kein .NET noetig).
@@ -14,8 +14,14 @@ Deine Daten liegen getrennt vom Programm in:
         Maps\                die vier Test-Maps (.bin) und eigene Dateien
         3D-Modelle\          importierte .glb/.obj-Modelle
         Pruefstand\          Freigabeliste (SHA-256 je Datenstand)
-        Berichte\, Aufzeichnungen\, Mitschnitte\
+        Berichte\, Aufzeichnungen\, Traces\
 Ein Update oder das Loeschen des Programmordners fasst diesen Ordner nicht an.
+
+Erster Test am Auto (nur BMW E46, nur lesen):
+    Seite "Verbindung" oeffnen, "K+DCAN-Kabel" waehlen und den fuenf Schritten
+    folgen (Kabel, Latenz-Timer 1 ms, Schalter auf K-Line, Zuendung). Der
+    Nur-Lesen-Schutz ist von Anfang an eingeschaltet. "Raw-Trace speichern"
+    legt den Mitschnitt in Dokumente\Fluxbolt\Traces ab.
 
 Privates Repository: UPDATE.bat braucht dann die GitHub CLI ("gh auth login")
 oder die Umgebungsvariable FLUXBOLT_GITHUB_TOKEN.

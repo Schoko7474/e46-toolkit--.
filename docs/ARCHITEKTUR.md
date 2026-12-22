@@ -4,12 +4,12 @@ App-Name: **Fluxbolt** (markenneutral; Logo: Blitz in einem Rundinstrument, Dunk
 Die Lösung heißt intern weiter `E46Toolkit.slnx`, die Projekte `E46.*` – das Fahrzeug ist ein
 Profil, kein Produktname.
 
-Stand (Version 0.3.0): Phase 1 am Fahrzeug (lesen). Phasen 2–4 (Fehlerspeicher, Codierung,
+Stand (Version 0.4.0): Phase 1 am Fahrzeug (lesen). Phasen 2–4 (Fehlerspeicher, Codierung,
 Prüfstand) und die Service-Funktionen laufen als digitaler Zwilling im Simulator. Fahrzeug am
 Kabel: BMW E46 320cd, M47D20TÜ (M47TU, 150 PS), Motorsteuergerät DDE 5.0 (vermutlich Bosch
-EDC16C1, Bestätigung über die Bosch-Nummer 0281… folgt). Im Simulator zusätzlich wählbar:
-BMW E91 318d (N47, 143 PS / 300 Nm, DPF) und BMW F06 640d Gran Coupé (N57Z Biturbo,
-313 PS / 630 Nm, DPF).
+EDC16C1, Bestätigung über die Bosch-Nummer 0281… folgt), sowie E46 330d (M57TU, 204 PS). Im
+Simulator zusätzlich wählbar: BMW E91 318d, E90 335i, F06 640d Gran Coupé, VW Golf 4 1.9 TDI (ARL),
+Golf 5 2.0 TDI (BKD) und Golf 6 GTI (CCZB).
 
 > **Rahmen.** Private Nutzung an eigenen Motorsport-/Testfahrzeugen ohne Straßenzulassung,
 > nur auf abgesperrtem Gelände, Prüfstand oder Rennstrecke. Fluxbolt enthält keine
@@ -26,7 +26,8 @@ BMW E91 318d (N47, 143 PS / 300 Nm, DPF) und BMW F06 640d Gran Coupé (N57Z Bitu
 │ E46.App (Avalonia, MVVM)                    E46.Cli (Kommandozeile „e46“)      │
 │  Verbindung · Tacho · Live-Daten ·          ports · profile · scan · live ·    │
 │  Fehlerspeicher · Codierung & Fahrzeug ·    probe · fehler · pruefstand        │
-│  Service & Check · Prüfstand · Telegramme   (LiveDataHub)                     │
+│  Service & Check · Prüfstand · Timer ·      fahrzeuge                         │
+│  Telegramme (LiveDataHub)                                                     │
 └───────┬──────────────────────────────────────────┬──────────────────┬────────┘
         │                                          │                  │
 ┌───────▼──────────────────────────────────────────▼───────┐ ┌────────▼────────┐
@@ -58,7 +59,7 @@ Grundsätze:
    spricht dieselben Bytes wie das echte Fahrzeug, über dieselbe Schnittstelle
    (`IKLineTransport`). Der Code oberhalb merkt nicht, ob ein Kabel dran ist.
 2. **Eine Quelle der Wahrheit.** Adressen, Telegramme, Antwortlängen und Umrechnungen
-   stehen im Fahrzeugprofil (`e46_m47tu.json`). Client *und* Simulator lesen dieselbe Datei.
+   stehen im Fahrzeugprofil (z. B. `e46_m47tu.json`). Client *und* Simulator lesen dieselbe Datei.
 3. **Ehrlich markiert.** Alles, was nicht am echten Fahrzeug bestätigt ist, trägt
    `verified: false` und wird in der Oberfläche als „unbestätigt“ angezeigt.
 4. **Sicherheit vor dem Draht.** Eine Freigabeliste (`RequestPolicy`) prüft jede Anfrage,
@@ -82,16 +83,16 @@ Grundsätze:
 
 | Projekt | Aufgabe |
 |---|---|
-| `src/E46.Core` | Fahrzeuge (`VehicleCatalog`: Motor, Antrieb, Batterie, Kennlinien je Fahrzeug), Fahrzeugprofile (Laden + strenge Prüfung), Wert-/Ident-Codierung, Trace-Puffer, Hex-Hilfen, Transport-Vertrag `IKLineTransport`, `LineSettings`, Fehlercodes (SAE J2012) + Reparaturwissen (`Faults/dtc_m47tu.json`), Codier-Katalog (42 Funktionen), Kennlinien `TuneMap`, Lichtspiel (`Lighting/LightShow`), Service-Telegramme |
+| `src/E46.Core` | Fahrzeuge (`VehicleCatalog`: Motor, Antrieb, Batterie, Kennlinien je Fahrzeug), Fahrzeugprofile (Laden + strenge Prüfung), Wert-/Ident-Codierung, Trace-Puffer, Hex-Hilfen, Transport-Vertrag `IKLineTransport`, `LineSettings`, Fehlercodes (SAE J2012) + Reparaturwissen (`Faults/dtc_m47tu.json`, `dtc_pd.json`, `dtc_petrol.json`), VAG-Messwertformeln (`VagFormula`), Codier-Katalog (42 Funktionen), Kennlinien `TuneMap`, Lichtspiel (`Lighting/LightShow`), Service-Telegramme |
 | `src/E46.Protocols` | DS2- und KWP2000-Rahmen, Clients, `KLineLink` (Echo-Behandlung), `DiagnosticBus` (Sperre, Policy, Wiederholung, Sitzungen, Keepalive), Fehlerklassen |
 | `src/E46.Transport` | `SerialKLineTransport` (Lese-Thread, Fast-Init über Break), `PortDiscovery` (FTDI-Erkennung, Latenz-Timer aus der Registry) |
-| `src/E46.Simulator` | Virtuelle K-Line je Fahrzeug (DDE per KWP2000, Karosserie-Steuergeräte per DS2), Motormodell mit Antriebsstrang und DPF, 14 typische Defekte mit Eigendiagnose, Karosserie (ZV, Licht, Blinker, Kombi, IHKA, PDC) mit Codierspeicher, Service-Modell (km und FIN je Steuergerät, CBS/SIA, Batterie/IBS), Fehler-Einspeisung |
-| `src/E46.Diagnostics` | Steuergeräte-Suche, Live-Daten-Schleife (blockweise), Fehlerspeicher lesen/löschen, Codieren mit Backup und Rücklese-Vergleich, Service-Client (km/FIN lesen, Service, Batterie, DPF), CSV-Aufzeichnung, Probe-Werkzeug für das echte Fahrzeug |
-| `src/E46.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Schadensmodell, Freigabeliste |
+| `src/E46.Simulator` | Virtuelle K-Line je Fahrzeug (DDE per KWP2000, Karosserie-Steuergeräte per DS2), Motormodell mit Antriebsstrang und DPF (Common-Rail, Pumpe-Düse und Turbo-Benziner), 18 typische Defekte (Auswahl je Fahrzeug) mit Eigendiagnose, Karosserie (ZV, Licht, Blinker, Kombi, IHKA, PDC) mit Codierspeicher, Service-Modell (km und FIN je Steuergerät, CBS/SIA, Batterie/IBS), Fehler-Einspeisung |
+| `src/E46.Diagnostics` | Steuergeräte-Suche, Live-Daten-Schleife (blockweise), Fehlerspeicher lesen/löschen, Codieren mit Backup und Rücklese-Vergleich, Service-Client (km/FIN lesen, Service, Batterie, DPF), Injektor-Abgleich (`InjectorBalance`), CSV-Aufzeichnung, Probe-Werkzeug für das echte Fahrzeug |
+| `src/E46.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste |
 | `src/E46.Cli` | Kommandozeile `e46` |
 | `src/E46.App` | Desktop-App `Fluxbolt.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
-| `tests/E46.Tests` | 184 Tests: Rahmen (Golden-Telegramme), drei Profile, Echo/Policy, Simulator-Integration, Motormodelle, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Bin-Prüfung, Prüfstand |
-| `tests/E46.App.Tests` | 29 UI-Tests (ohne Bildschirm), erzeugen Screenshots |
+| `tests/E46.Tests` | 281 Tests: Rahmen (Golden-Telegramme), acht Profile, Echo/Policy, Simulator-Integration, Motormodelle, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand |
+| `tests/E46.App.Tests` | 56 UI-Tests (ohne Bildschirm), erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 
@@ -101,6 +102,18 @@ Grundsätze:
 - FTDI-Treiber: Im Geräte-Manager → Anschlüsse (COM & LPT) → USB Serial Port → Eigenschaften
   → Anschlusseinstellungen → Erweitert: **Latenz-Timer auf 1 ms**. Die App liest den Wert aus
   der Registry und warnt, wenn er größer als 2 ms ist.
+- **Kabel-Assistent** (`HardwareAssistant`, Seite „Verbindung“): fünf Schritte – FTDI-Kabel,
+  Latenz-Timer, Schalterstellung, Zündung, Nur-Lesen-Schutz. Die Regeln sind reine Funktionen ohne
+  Oberfläche und einzeln getestet. Ein frisch eingestecktes FTDI-Kabel wird innerhalb von zwei
+  Sekunden erkannt und ausgewählt.
+- Schalterstellung je Fahrzeug (`VehicleSpec.Connection`):
+
+  | Stellung | Fahrzeuge | Stand am echten Fahrzeug |
+  |---|---|---|
+  | K-Line, Pin 7+8 gebrückt | E46 320cd, E46 330d | lesen |
+  | K-Line, Pin 7+8 gebrückt | Golf 4 (ARL) | nur Simulator, KWP1281 mit 5-Baud-Init fehlt |
+  | D-CAN, nicht gebrückt | E90 335i, E91 318d, F06 640d | nur Simulator, D-CAN fehlt |
+  | D-CAN, nicht gebrückt | Golf 5 (BKD), Golf 6 (CCZB) | nur Simulator, braucht ein VAG-CAN-Interface |
 - Manche Kabel schalten über **DTR/RTS** zwischen K-Line und D-CAN um. Beides ist in App
   und CLI einstellbar; Standard: aus.
 - Die K-Line ist eine Eindrahtleitung: Was gesendet wird, kommt als **Echo** zurück. Der
@@ -142,8 +155,8 @@ Statusbyte der Antwort: `A0` OK, `A1` beschäftigt (wird wiederholt), `A2` abgel
 
 Der Bus ist die einzige Stelle, über die Anfragen laufen:
 
-1. **Policy prüfen** – gesperrt ⇒ `RequestBlockedException`, Zähler „blockiert“, kein Byte
-   auf der Leitung.
+1. **Policy und Nur-Lesen-Schutz prüfen** – gesperrt ⇒ `RequestBlockedException`, Zähler
+   „blockiert“, kein Byte auf der Leitung.
 2. Leitung umschalten, falls das Steuergerät eine andere Baudrate/Parität braucht
    (DS2 ↔ KWP).
 3. KWP-Sitzung sicherstellen (Fast-Init + StartCommunication, wenn nötig).
@@ -180,6 +193,16 @@ bleibt dabei „nur lesen“.
 | `FaultClear` | DS2 `05`, KWP `14` (Fehlerspeicher löschen) | Fahrzeug und Simulator. Die App löscht erst nach zwei Bestätigungen („Ursache behoben“, „Hinweise gelesen“), schreibt vorher einen Bericht und liest danach erneut (Vorher/Nachher). Kommt ein Code sofort wieder, wird das gemeldet. |
 | `SimulatedCoding` | DS2 `08`/`09` (Codierbereich lesen/schreiben) | **nur Simulator** (`SimulatorOnly`). Am echten Kabel wird die Anfrage abgewiesen, weil das Codier-Layout nicht bestätigt ist. |
 | `SimulatedService` | DS2 `0E`, KWP `31`/`3B` (Service zurücksetzen, Batterie registrieren, DPF-Regeneration) | **nur Simulator** (`SimulatorOnly`). Die Telegramme sind ein Modell (`ServiceTelegrams`). |
+
+### Nur-Lesen-Schutz (Safe-Read)
+
+`DiagnosticBus.SafeRead` ist eine zweite Sperre über den Freigaben: Solange sie an ist, gilt am echten
+Kabel ausschließlich `RequestPolicy.SafeRead` (derselbe Umfang wie „nur lesen“), **auch wenn der
+Aufrufer eine Freigabe mitgibt**. Sie ist bei jedem Programmstart an, `AppState` schaltet sie nach dem
+Trennen vom Fahrzeug wieder ein, und das Ausschalten braucht eine Bestätigung auf der Seite
+„Verbindung“. Ausgeschaltet ändert sich nur eines: `FaultClear` wird am Fahrzeug möglich.
+`SimulatedCoding` und `SimulatedService` bleiben am Kabel immer gesperrt. Der Simulator ist vom Schutz
+nicht betroffen. Jedes Umschalten steht im Raw-Trace.
 
 ### Service & Fahrzeug-Check
 
@@ -238,12 +261,15 @@ Verantwortung.
 
 ## 7. Fahrzeugprofile (`src/E46.Core/Profiles/`)
 
-`e46_m47tu.json` (E46 320cd), `e91_n47.json` (E91 318d) und `f06_n57.json` (F06 640d). Das
+`e46_m47tu.json` (E46 320cd), `e46_m57tu.json` (E46 330d), `e91_n47.json` (E91 318d),
+`e90_n54.json` (E90 335i), `f06_n57.json` (F06 640d), `golf4_arl.json`, `golf5_bkd.json` und
+`golf6_cczb.json`. Das
 Fahrzeug (`VehicleCatalog`) verweist auf sein Profil; Simulator, Prüfstand, Kombi und
 Service-Seite richten sich danach. Die Wahl in der Kopfzeile wird in
 `Einstellungen\fahrzeug.json` gespeichert; ein Wechsel startet den Simulator mit dem neuen
-Fahrzeug neu. Am echten Kabel wird nur der E46 unterstützt (K-Line); E91 und F06 sprechen
-D-CAN bzw. Ethernet und laufen in dieser Version nur im Simulator.
+Fahrzeug neu. Am echten Kabel werden nur die beiden E46 unterstützt (K-Line), siehe Abschnitt 4.
+Die VW-Profile rechnen Messwertblöcke mit den bekannten VAG-Formeln um (`VagFormula`). Im Simulator
+sprechen auch D-CAN- und UDS-Fahrzeuge intern über die nachgebildete K-Line.
 
 - `lines`: Leitungsparameter `ds2` (9600 8E1) und `kwp` (10400 8N1, Fast-Init, P2/P3).
 - `ecus`: DDE, GM5, LSZ, KOMBI mit Adresse, Protokoll, Ident-Anfrage, Antwortlänge,
@@ -299,6 +325,11 @@ Druckregelventil, Injektor, Glühkerze, Glühsteuergerät, Drallklappen, Thermos
 Abblendlicht) wirken auf das Modell. Eine **Eigendiagnose** mit Entprellzeiten legt daraus
 Fehlercodes mit Status (tritt auf / vorhanden / gespeichert), Warnlampe, Häufigkeit und
 Umweltbedingungen ab. Fehler, die den Notlauf auslösen, bleiben bis „Zündung aus“ vorhanden.
+
+**Weitere Motoren:** Pumpe-Düse (ARL, BKD) hat keinen Raildruck, sondern Schaltzeiten je Zylinder. Die
+Turbo-Benziner (N54, CCZB) rechnen mit λ, Zündwinkel und Klopfregelung; vier Defekte (Zündspule,
+Klopfsensor, Steuerzeiten, Kurbelgehäuseentlüftung) gibt es nur dort. `Motion()` liefert Tempo und
+Strecke für den Performance-Timer.
 
 ### Karosserie und Codierung (`BodyModel`)
 
@@ -356,14 +387,29 @@ Die Abgastemperatur im Modell wurde dafür nachkalibriert (Abhängigkeit von λ 
 damit eine sauber abgestimmte Stage 2 an der Grenze bleibt und erst das überzogene File
 Schäden auslöst. Alle Werte sind Modellwerte, keine Messungen.
 
+### Performance-Timer (`PerformanceRunner`)
+
+Fährt aus dem Stand auf der virtuellen Straße durch alle Gänge und misst 0–50, 0–100, 80–120, 100–200 km/h
+und 402 m. Die Zeiten werden zwischen zwei Rechenschritten interpoliert. Der gleiche Lauf wird immer
+auch mit dem Serienstand gerechnet, damit der Vergleich dieselben Bedingungen hat. Beispiel
+E46 320cd, Stage 1 gegen Serie: 0–100 in 8,8 s statt 9,6 s, 100–200 in 24,0 s statt 34,0 s.
+
+### Injektor-Abgleich (`InjectorBalance`)
+
+Liest je Zylinder Mengenkorrektur, Laufruhe und bei Pumpe-Düse die Schaltzeit und bewertet sie gegen
+Grenzen je Fahrzeug: in Ordnung, beobachten oder verschlissen. Weicht nur die Laufruhe ab, die Menge
+aber nicht, verweist die Seite auf Glühkerze oder Zündspule und Kompression. Die Grenzen sind
+Richtwerte und nicht am Fahrzeug bestätigt.
+
 ## 9. Desktop-App
 
-- **Verbindung:** Simulator oder K+DCAN-Kabel (COM-Port, Echo, DTR/RTS,
-  Latenz-Warnung), Szenario und Fehler-Einspeisung, Steuergeräte-Suche mit
-  Ident-Feldern und Rohdaten.
+- **Verbindung:** Simulator oder K+DCAN-Kabel (COM-Port, Echo, DTR/RTS), Kabel-Assistent mit
+  fünf Schritten (Abschnitt 4), Schalter „Nur-Lesen-Schutz“, Raw-Trace der laufenden oder letzten
+  Verbindung mit einem Klick nach `Traces\` speichern, Szenario und Fehler-Einspeisung,
+  Steuergeräte-Suche mit Ident-Feldern und Rohdaten.
 - **Tacho & Fahrpedal:** frei belegbare Rundinstrumente (Messwert, Sollwert-Marke,
-  Bereich, Warn- und Grenzbereich, Unterspannungswarnung). Das Layout wird in
-  `Einstellungen\tacho.json` gespeichert. Im Simulator: Fahrpedal 0–100 %, Last, Gang,
+  Bereich, Warn- und Grenzbereich, Unterspannungswarnung). Das Layout wird je
+  Fahrzeug gespeichert (E46 320cd in `Einstellungen\tacho.json`, sonst `tacho_<fahrzeug>.json`). Im Simulator: Fahrpedal 0–100 %, Last, Gang,
   Prüfstandsbremse, Motor starten/abstellen, Notlauf-Anzeige.
 - **Live-Daten:** Messwert-Auswahl, Kacheln mit Min/Max, Diagramme je Größe (Ist
   durchgezogen, Soll gestrichelt), Zeitfenster 15–120 s, CSV-Aufzeichnung (Semikolon,
@@ -381,7 +427,7 @@ Schäden auslöst. Alle Werte sind Modellwerte, keine Messungen.
   zurück; Szene „Studio“ oder „Straße“ (Dämmerung, Straße läuft unter dem Auto durch, Räder
   drehen mit der Geschwindigkeit). Standlichtringe, Abblendlicht (mit Lichtkegel auf der
   Straße), Blinker, Rück- und Bremslicht leuchten nach dem `BodyModel`. Import eigener Modelle
-  (.glb/.gltf/.obj, siehe unten). **Kombi** je Fahrzeug (E46-Diesel, E9x, F0x), beim E46 (`ClusterPreview`): orange Beleuchtung, links klein Tank,
+  (.glb/.gltf/.obj, siehe unten). **Kombi** je Fahrzeug (Skalen und Farben von E46, E9x, F0x und VW), beim E46 (`ClusterPreview`): orange Beleuchtung, links klein Tank,
   Tacho 0–240 km/h mit Kilometerzähler, Drehzahlmesser 0–6000 mit variablem Vorwarnfeld
   (kalt ab 3000, warm ab 4500) und Rot ab 4750, unten im Drehzahlmesser die Verbrauchsanzeige
   0–30 l/100 km (im Stand am Anschlag), rechts klein Kühlmittel, Blinkerpfeile,
@@ -394,7 +440,8 @@ Schäden auslöst. Alle Werte sind Modellwerte, keine Messungen.
   Abblendlicht, Fernlicht, Standlichtringe, Blinker links/rechts, Nebel, Rückleuchten), Takt,
   Wiederholen, Vorlagen, Speichern/Laden (`Lichtspiele\*.json`), live am 3D-Modell.
 - **Service & Check:** Gebrauchtwagen-Check (km- und FIN-Abgleich, siehe Abschnitt 6) mit
-  Testfällen im Simulator (zurückgedrehter Tacho, getauschtes Steuergerät), Service-Intervalle
+  Testfällen im Simulator (zurückgedrehter Tacho, getauschtes Steuergerät), Injektor-Abgleich mit
+  Balken je Zylinder und Verschleißwarnung, Service-Intervalle
   (SIA beim E46, CBS bei E91/F06) zurücksetzen, Batterie registrieren (Kapazität, Bauart
   Blei-Säure/AGM, IBS), DPF mit Rußmasse, Aschebeladung, Differenzdruck und
   Zwangsregeneration mit Vorbedingungen.
@@ -408,16 +455,19 @@ Schäden auslöst. Alle Werte sind Modellwerte, keine Messungen.
   daneben läuft das Auto in 3D in der Prüfstandshalle (oder auf der Straße). Darunter
   weitere Messgrößen (Ladedruck, Rail, Abgas, Rauch) mit Grenzen. Alarm mit Bauteil und
   Begründung, Status der Freigabeliste, Live-Betrieb mit Fahrpedal und Bremsdrehzahl.
+- **Performance-Timer:** Lauf aus dem Stand mit großer Tempoanzeige, Kurve „Tempo über Zeit“
+  (Datenstand blau, Serie grau gestrichelt), Streckenbild und fünf Ergebniskarten mit Differenz zur
+  Serie.
 - **Telegramme:** jeder gesendete/empfangene Rahmen mit Zeitstempel, Filter, Pause,
   Export.
-- **Kopfzeile:** Fahrzeugauswahl (E46 320cd, E91 318d, F06 640d), Modus-Anzeige (Simulation
-  orange / echtes Fahrzeug rot / nicht verbunden) und „Nur lesen, Freigabe je Aktion“.
+- **Kopfzeile:** Fahrzeugauswahl (acht Fahrzeuge), Modus-Anzeige (Simulation orange / echtes
+  Fahrzeug rot / nicht verbunden) und „Nur-Lesen-Schutz an/aus“.
 - **Design:** dunkle Motorsport-Oberfläche mit Karten, Akzent Orange (#FF8A2B) und Cyan
   (#2BC4E8), Schrift Barlow / Barlow Semi Condensed (OFL, eingebettet), Navigation in Gruppen
   (Diagnose, Fahrzeug, Tuning, Protokoll), Beschriftungen in Satzschreibung.
 - **Ablage** getrennt vom Programm unter `Dokumente\Fluxbolt\` (`AppFolders`):
-  `Aufzeichnungen`, `Mitschnitte`, `Berichte`, `Codierung-Backups`, `Pruefstand`,
-  `Einstellungen` (`tacho.json`, `3d-modell.json`, `fahrzeug.json`), `Lichtspiele`, `Maps`, `3D-Modelle`, `Logs`
+  `Aufzeichnungen`, `Traces` (bis 0.3.0 `Mitschnitte`, wird umbenannt), `Berichte`, `Codierung-Backups`, `Pruefstand`,
+  `Einstellungen` (`tacho*.json`, `3d-modell.json`, `fahrzeug.json`), `Lichtspiele`, `Maps`, `3D-Modelle`, `Logs`
   (`fluxbolt.log`). Der frühere Ordner `Dokumente\E46Toolkit` wird beim ersten Start
   übernommen (umbenannt, oder fehlende Dateien kopiert – nichts wird überschrieben).
   `UPDATE.bat` und `START.bat` ersetzen nur Programmdateien.
@@ -479,6 +529,7 @@ ab. Ergebnisse gehen per Dispatcher auf den UI-Thread.
 
 ```
 e46 ports                                   COM-Ports (FTDI markiert, Latenz)
+e46 fahrzeuge                               Fahrzeuge mit Kabel-Schalterstellung
 e46 profile                                 Profil mit verified-Status
 e46 scan  [--port COM3]                     Steuergeräte suchen
 e46 live  [--port COM3] --values rpm,boost_act --csv lauf.csv --duration 30
@@ -488,10 +539,17 @@ e46 pruefstand --preset serie|stage1|stage2|motorschaden [--export datei.bin]
 e46 pruefstand --bin datei.bin              Datei prüfen und messen (Exit-Code 2 bei Schaden)
 ```
 
-Ohne `--port` arbeitet die CLI **immer** mit dem Simulator. `--trace datei.txt` schreibt den
+`--fahrzeug id` wählt das Fahrzeug (Standard `e46-320cd`). Ohne `--port` arbeitet die CLI **immer** mit dem Simulator. `--trace datei.txt` schreibt den
 Telegramm-Mitschnitt mit.
 
 ## 11. Erster Test am echten Auto
+
+**In der App:** Seite „Verbindung“ → „K+DCAN-Kabel“ → die fünf Schritte abarbeiten →
+„Verbinden“ → „Steuergeräte suchen“ → „Raw-Trace speichern“. Der Nur-Lesen-Schutz bleibt an. Die Datei
+aus `Dokumente\Fluxbolt\Traces` enthält alle gesendeten und empfangenen Bytes mit Zeitstempel (sie
+kann die Fahrgestellnummer enthalten).
+
+**Mit der Kommandozeile (gründlicher):**
 
 1. FTDI-Latenz auf 1 ms stellen (siehe Abschnitt 4), Kabel-Schalter auf K-Line.
 2. Ladegerät anschließen, Zündung an (Klemme 15), Motor aus.
@@ -517,7 +575,9 @@ mit „unbestätigt“-Markierung können falsch umgerechnet sein.
 | 3 | Codierung GM5/LSZ/Kombi mit Backup und Rücklese-Vergleich, virtuelles Fahrzeug | **fertig im Simulator**, am Fahrzeug gesperrt bis Codier-Index und Bits bestätigt sind |
 | 4 | Datenstände prüfen, Checksummen, Prüfstand mit Schadensmodell, Freigabeliste | **fertig im Simulator** |
 | 4b | DDE am Fahrzeug lesen und flashen | offen, braucht Bosch-Nummer 0281… und bestätigtes Layout |
-| 5 | Service & Check (km-/FIN-Abgleich, Service, Batterie, DPF), Lichtspiel, drei Fahrzeuge | **fertig im Simulator**; am E46 später km/FIN lesend, sobald die Telegramme bestätigt sind |
+| 5 | Service & Check (km-/FIN-Abgleich, Injektor-Abgleich, Service, Batterie, DPF), Lichtspiel, acht Fahrzeuge, Performance-Timer | **fertig im Simulator**; am E46 später km/FIN lesend, sobald die Telegramme bestätigt sind |
+| 6 | Kabel-Assistent, Nur-Lesen-Schutz, Raw-Trace für den ersten Test am E46 | **fertig**, am echten Fahrzeug noch nicht erprobt |
+| 7 | D-CAN (E9x, F0x), KWP1281 (Golf 4), UDS über CAN (Golf 5/6) | offen |
 
 ## 13. Bauen und Testen
 

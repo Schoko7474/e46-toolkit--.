@@ -1,5 +1,34 @@
 # Änderungen
 
+## 0.4.0 – 2026-12-22
+
+Download: `Fluxbolt-win-x64.zip` unter *Releases*. ZIP entpacken und `Fluxbolt.exe` starten;
+einen vorhandenen Ordner aktualisiert `UPDATE.bat`.
+
+### Behoben
+- **Linker Blinker im 3D-Modell** leuchtet und blinkt jetzt wie der rechte.
+- **E46 320cd** steht überall mit Baujahr 2004.
+- **Tacho-Layout je Fahrzeug:** Jedes Fahrzeug außer dem E46 320cd speichert sein Layout jetzt in einer eigenen Datei. Ein eigenes Layout für E91 oder F06 muss einmal neu eingerichtet werden.
+
+### Neu
+- **Fünf Fahrzeuge** im Simulator: BMW E46 330d (M57TU, 204 PS), BMW E90 335i (N54, 306 PS), VW Golf 4 1.9 TDI (ARL, 150 PS), VW Golf 5 2.0 TDI (BKD, 140 PS) und VW Golf 6 GTI (CCZB, 211 PS). Jedes hat ein eigenes Motormodell, Steuergeräte, Kennlinien, Test-Maps, Defekte mit Reparaturhilfe und ein eigenes Kombi. Die Benziner haben λ, Zündwinkel und Klopfregelung, die Pumpe-Düse-Motoren Schaltzeiten je Zylinder.
+- **Performance-Timer:** 0–100, 80–120, 100–200 km/h und Viertelmeile auf der virtuellen Straße, mit Kurve und Vergleich zum Serienstand.
+- **Injektor-Abgleich** unter „Service & Check“: Mengenkorrektur und Laufruhe je Zylinder als Balken, mit Warnung vor verschlissenen Injektoren.
+- **Kabel-Assistent** auf der Seite „Verbindung“: erkennt das FTDI-Kabel, prüft den Latenz-Timer (16 ms auf 1 ms, mit Anleitung) und zeigt die Schalterstellung am Kabel für jedes Fahrzeug.
+- **Nur-Lesen-Schutz:** Schalter für die Verbindung mit dem echten Fahrzeug, bei jedem Start an. Er lässt nur Identifikation, Live-Daten und Fehlerspeicher-Lesen durch und sperrt alles andere, bevor ein Byte gesendet wird.
+- **Raw-Trace mit einem Klick** nach `Dokumente\Fluxbolt\Traces`. Der bisherige Ordner `Mitschnitte` wird umbenannt, die Dateien bleiben erhalten.
+- **Kommandozeile:** `fahrzeuge` listet alle Fahrzeuge, `--fahrzeug` wählt eines aus.
+
+### Grenzen
+- Am echten Fahrzeug laufen nur E46 320cd und E46 330d über K-Line, nur lesend. Alle anderen Fahrzeuge laufen nur im Simulator: Dem Golf 4 fehlt der 5-Baud-Aufbau (KWP1281), den übrigen die Diagnose über CAN.
+- Die Verbindung zum echten Fahrzeug ist mit nachgebildeten Kabeln getestet, noch nicht an einem Auto. Adressen, Messwerte und die Grenzen beim Injektor-Abgleich sind deshalb unbestätigt.
+- Das 3D-Modell ist bei allen Fahrzeugen das E46 Coupé.
+
+### Sicherheit (unverändert)
+Codieren, Service-Funktionen, DPF-Regeneration und Lichtspiel laufen nur im Simulator. EWS/CAS und die VW-Wegfahrsperre werden nur für Kilometerstand und FIN gelesen. Es gibt keine Wegfahrsperren- und keine Abgas-Abschaltfunktionen (kein AGR-, DPF- oder Drallklappen-Off, kein Ausblenden von Fehlercodes). Nur für Test-, Show- und Trackfahrzeuge auf abgesperrtem Gelände.
+
+Getestet: 281 Kern-Tests und 56 UI-Tests, Windows-Build in der CI.
+
 ## 0.3.0 – 2026-12-21
 
 Download: `Fluxbolt-win-x64.zip` unter *Releases*. ZIP entpacken und `Fluxbolt.exe` starten;
