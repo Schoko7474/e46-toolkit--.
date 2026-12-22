@@ -50,6 +50,13 @@ public sealed class RequestPolicy
         },
         new HashSet<byte> { KwpCodes.DefaultSession });
 
+    /// <summary>
+    /// Nur-Lesen-Schutz für die Arbeit am echten Fahrzeug: Identifikation (Teile- und Bosch-Nummern,
+    /// Fahrgestellnummer), Messwerte und Fehlerspeicher lesen. Solange er an ist, gilt er für jede Anfrage –
+    /// auch wenn eine Seite eine Freigabe mitgibt.
+    /// </summary>
+    public static RequestPolicy SafeRead { get; } = ReadOnly.Extend("Nur-Lesen-Schutz", ds2: [], kwp: []);
+
     /// <summary>Lesen + Fehlerspeicher löschen (KWP 0x14, DS2 0x05). Nur pro Anfrage nach Bestätigung.</summary>
     public static RequestPolicy FaultClear { get; } = ReadOnly.Extend(
         "Fehlerspeicher löschen",

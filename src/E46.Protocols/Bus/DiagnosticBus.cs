@@ -33,6 +33,7 @@ public sealed class DiagnosticBus : IAsyncDisposable
     private long _lastExchangeEnd;
     private Task? _keepAliveTask;
     private bool _connected;
+    private volatile bool _safeRead;
 
     public DiagnosticBus(IKLineTransport transport, VehicleProfile profile, ITraceSink? trace = null, BusOptions? options = null)
     {
@@ -40,6 +41,7 @@ public sealed class DiagnosticBus : IAsyncDisposable
         Profile = profile ?? throw new ArgumentNullException(nameof(profile));
         _trace = trace ?? NullTraceSink.Instance;
         Options = options ?? new BusOptions();
+        _safeRead = Options.SafeRead;
         Link = new KLineLink(transport, _trace, Options.EchoMode);
         _ds2 = new Ds2Client(Link, _trace);
         _kwp = new KwpClient(Link, _trace);
@@ -54,6 +56,16 @@ public sealed class DiagnosticBus : IAsyncDisposable
     public KLineLink Link { get; }
 
     public bool IsConnected => _connected;
+
+    /// <summary>
+    /// Nur-Lesen-Schutz: Am echten Fahrzeug geht nur <see cref="RequestPolicy.SafeRead"/> auf die Leitung,
+    /// auch wenn eine Anfrage eine höhere Freigabe mitbringt. Im Simulator ohne Wirkung.
+    /// </summary>
+    public bool SafeRead
+    {
+        get => _safeRead;
+        set => _safeRead = value;
+    }
 
     public BusStatistics Statistics => _stats.Snapshot();
 
@@ -146,6 +158,10 @@ public sealed class DiagnosticBus : IAsyncDisposable
         try
         {
             (elevation ?? Options.Policy).EnsureAllowed(ecu.Protocol, request.Span, Transport.IsSimulated);
+            if (_safeRead && !Transport.IsSimulated)
+            {
+                RequestPolicy.SafeRead.EnsureAllowed(ecu.Protocol, request.Span);
+            }
         }
         catch (RequestBlockedException ex)
         {

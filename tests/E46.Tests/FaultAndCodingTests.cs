@@ -172,6 +172,30 @@ public sealed class FaultAndCodingTests
     }
 
     [Fact]
+    public async Task SafeRead_IsOnByDefault_AndBlocksClearingOnRealCable()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var transport = new ScriptedTransport { Simulated = false, Responder = _ => null };
+        var profile = TestVehicle.FastProfile();
+        await using var bus = new DiagnosticBus(transport, profile, null, new BusOptions { KeepAlive = false, Retries = 0 });
+        await bus.ConnectAsync(ct);
+        Assert.True(bus.SafeRead);
+        var gm5 = profile.GetEcu("GM5");
+        byte[] clear = [0x05];
+        var ex = await Assert.ThrowsAsync<RequestBlockedException>(() => bus.RequestAsync(gm5, clear, ct, elevation: RequestPolicy.FaultClear));
+        Assert.Contains("Nur-Lesen-Schutz", ex.Message, StringComparison.Ordinal);
+        Assert.Empty(transport.Writes);
+
+        // Lesen geht auf die Leitung, Löschen erst nach dem Ausschalten.
+        await Assert.ThrowsAsync<EcuTimeoutException>(() => bus.RequestAsync(gm5, new byte[] { 0x04 }, ct));
+        var afterRead = transport.Writes.Count;
+        Assert.NotEqual(0, afterRead);
+        bus.SafeRead = false;
+        await Assert.ThrowsAsync<EcuTimeoutException>(() => bus.RequestAsync(gm5, clear, ct, elevation: RequestPolicy.FaultClear));
+        Assert.True(transport.Writes.Count > afterRead);
+    }
+
+    [Fact]
     public async Task LiveData_SimulatorOnlyValues_AreNeverRequestedFromRealCar()
     {
         var ct = TestContext.Current.CancellationToken;

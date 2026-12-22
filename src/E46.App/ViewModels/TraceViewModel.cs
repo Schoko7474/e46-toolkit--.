@@ -55,10 +55,14 @@ public sealed partial class TraceViewModel : PageViewModel
     [RelayCommand]
     public async Task ExportAsync()
     {
-        var path = Path.Combine(AppFolders.Get(AppFolders.Traces), $"trace_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-        var lines = _state.Trace.Snapshot().Select(e => e.ToString());
-        await File.WriteAllLinesAsync(path, lines);
-        StatusMessage = $"Gespeichert: {path}";
+        try
+        {
+            StatusMessage = $"Gespeichert: {await TraceExport.SaveAllAsync(_state)}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = $"Speichern fehlgeschlagen: {ex.Message}";
+        }
     }
 
     public void Flush()

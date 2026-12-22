@@ -6,6 +6,26 @@
              x:Class="E46.App.Views.ConnectionView"
              x:DataType="vm:ConnectionViewModel">
 
+    <UserControl.Styles>
+        <Style Selector="Border.switchEnd">
+            <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="Width" Value="150" />
+        </Style>
+        <Style Selector="Border.switchEnd TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="Border.switchEnd.active">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <Style Selector="Border.switchEnd.active TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource AccentInkBrush}" />
+        </Style>
+    </UserControl.Styles>
+
     <ScrollViewer>
         <Grid ColumnDefinitions="420,*" Margin="24">
 
@@ -28,7 +48,7 @@
                         <RadioButton x:Name="CableRadio" GroupName="ConnectionKind" IsChecked="{Binding !UseSimulator, Mode=OneWay}">
                             <StackPanel>
                                 <TextBlock Text="K+DCAN-Kabel (echtes Fahrzeug)" FontWeight="SemiBold" />
-                                <TextBlock Text="FTDI-Kabel am OBD-Stecker, Schalter auf K-Line (Pin 7+8)." Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding CableDescription}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                             </StackPanel>
                         </RadioButton>
 
@@ -44,9 +64,8 @@
                                 </ComboBox>
                                 <Button Grid.Column="1" Content="Aktualisieren" Command="{Binding RefreshPortsCommand}" />
                             </Grid>
-                            <Border Classes="notice warn" IsVisible="{Binding ShowLatencyWarning}">
-                                <TextBlock TextWrapping="Wrap" FontSize="12"
-                                           Text="Latenz-Timer des FTDI-Treibers ist größer als 2 ms. Für stabile K-Line-Kommunikation im Geräte-Manager → Anschlüsse → COM-Port → Erweitert auf 1 ms stellen." />
+                            <Border x:Name="CableUnsupported" Classes="notice warn" IsVisible="{Binding ShowCableUnsupported}">
+                                <TextBlock TextWrapping="Wrap" FontSize="12" Text="{Binding CableUnsupportedText}" />
                             </Border>
                             <TextBlock Text="Echo der K-Line" Classes="muted" FontSize="12" />
                             <ComboBox ItemsSource="{Binding EchoOptions}" SelectedItem="{Binding SelectedEcho}" HorizontalAlignment="Stretch">
@@ -74,6 +93,42 @@
                         <Border Classes="notice danger" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
                             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" />
                         </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Nur-Lesen-Schutz: immer sichtbar, farbige Kante zeigt den Zustand -->
+                <Border x:Name="SafeReadCard" Classes="notice" Classes.ok="{Binding SafeReadOn}" Classes.warn="{Binding SafeReadOff}" Padding="16,14">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                            <Panel VerticalAlignment="Center">
+                                <PathIcon Data="{StaticResource Icon.Shield}" Width="22" Height="22" Foreground="{StaticResource OkBrush}" IsVisible="{Binding SafeReadOn}" />
+                                <PathIcon Data="{StaticResource Icon.Alert}" Width="22" Height="22" Foreground="{StaticResource WarnBrush}" IsVisible="{Binding SafeReadOff}" />
+                            </Panel>
+                            <TextBlock Grid.Column="1" x:Name="SafeReadTitle" Text="{Binding SafeReadTitle}" Classes="caption" VerticalAlignment="Center" Margin="0" />
+                            <ToggleSwitch Grid.Column="2" x:Name="SafeReadToggle" IsChecked="{Binding SafeReadSwitch}" OnContent="An" OffContent="Aus" MinWidth="0" />
+                        </Grid>
+                        <TextBlock Text="{Binding SafeReadText}" TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource TextBrush}" />
+                        <StackPanel Spacing="8" IsVisible="{Binding ConfirmSafeReadOff}">
+                            <TextBlock x:Name="SafeReadQuestion" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                                       Text="Schutz wirklich ausschalten? Nötig ist das nur, um den Fehlerspeicher am Fahrzeug zu löschen. Nach dem Trennen ist er wieder an." />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Schutz ausschalten" Classes="danger" Command="{Binding TurnSafeReadOffCommand}" />
+                                <Button Content="An lassen" Command="{Binding KeepSafeReadCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Raw-Trace" Classes="caption" />
+                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                   Text="Speichert jedes Byte der laufenden oder letzten Verbindung mit Zeitstempel als Textdatei. Damit lassen sich die ersten Antworten vom Fahrzeug auswerten." />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="SaveTraceButton" Content="Raw-Trace speichern" Command="{Binding SaveTraceCommand}" />
+                            <Button Content="Ordner öffnen" Command="{Binding OpenTraceFolderCommand}" IsVisible="{Binding CanOpenFolders}" />
+                        </StackPanel>
+                        <TextBlock x:Name="TraceMessage" Text="{Binding TraceMessage}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasTraceMessage}" />
                     </StackPanel>
                 </Border>
 
@@ -128,9 +183,81 @@
 
             <!-- Rechte Spalte: gefundene Steuergeräte -->
             <StackPanel Grid.Column="1" Margin="24,0,0,0" Spacing="12">
+
+                <!-- Hardware-Assistent (nur bei Verbindung über Kabel) -->
+                <StackPanel x:Name="Assistant" Spacing="12" IsVisible="{Binding ShowAssistant}" Margin="0,0,0,16">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding AssistantTitle}" Classes="h1" />
+                        <Panel>
+                            <TextBlock Text="{Binding SetupSummary}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !SetupComplete}" />
+                            <TextBlock Text="{Binding SetupSummary}" Classes="ok" FontWeight="SemiBold" IsVisible="{Binding SetupComplete}" />
+                        </Panel>
+                    </StackPanel>
+                    <Border Classes="card" Padding="18,6">
+                        <ItemsControl x:Name="SetupSteps" ItemsSource="{Binding SetupSteps}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SetupStepViewModel">
+                                    <Grid ColumnDefinitions="34,*,Auto" ColumnSpacing="12" Margin="0,12">
+                                        <Border Width="30" Height="30" CornerRadius="15" VerticalAlignment="Top" Background="{StaticResource Surface3Brush}"
+                                                Classes.ok="{Binding IsOk}" Classes.warn="{Binding IsWarning}">
+                                            <TextBlock Text="{Binding Number}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="6">
+                                            <TextBlock Text="{Binding Title}" Classes="caption" Margin="0" />
+                                            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+                                            <!-- Kippschalter am Kabel: richtige Stellung hervorgehoben -->
+                                            <ContentControl Content="{Binding}" IsVisible="{Binding IsSwitchStep}">
+                                                <ContentControl.ContentTemplate>
+                                                    <DataTemplate x:DataType="vm:SetupStepViewModel">
+                                                        <StackPanel Orientation="Horizontal" Spacing="0" Margin="0,2">
+                                                            <Border Classes="switchEnd" Classes.active="{Binding SwitchToKLine}" CornerRadius="6,0,0,6">
+                                                                <StackPanel>
+                                                                    <TextBlock Text="K-Line" FontWeight="SemiBold" />
+                                                                    <TextBlock Text="Pin 7+8 gebrückt" FontSize="12" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                            <Border Classes="switchEnd" Classes.active="{Binding !SwitchToKLine}" CornerRadius="0,6,6,0">
+                                                                <StackPanel>
+                                                                    <TextBlock Text="D-CAN" FontWeight="SemiBold" />
+                                                                    <TextBlock Text="nicht gebrückt" FontSize="12" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ContentControl.ContentTemplate>
+                                            </ContentControl>
+                                            <ItemsControl ItemsSource="{Binding Instructions}" IsVisible="{Binding ShowInstructions}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Spacing="4" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid ColumnDefinitions="14,*">
+                                                            <TextBlock Text="•" Classes="muted" FontSize="12.5" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding}" Classes="muted" FontSize="12.5" TextWrapping="Wrap" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <Button Content="Geräte-Manager öffnen" IsVisible="{Binding ShowDeviceManager}" HorizontalAlignment="Left"
+                                                    Command="{Binding $parent[UserControl].((vm:ConnectionViewModel)DataContext).OpenDeviceManagerCommand}" />
+                                            <CheckBox Content="{Binding ConfirmText}" IsChecked="{Binding IsConfirmed}" IsVisible="{Binding NeedsConfirmation}" />
+                                        </StackPanel>
+                                        <Border Grid.Column="2" Classes="badge" Classes.ok="{Binding IsOk}" Classes.warn="{Binding IsWarning}" VerticalAlignment="Top">
+                                            <TextBlock Text="{Binding StateText}" />
+                                        </Border>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                </StackPanel>
+
                 <StackPanel Spacing="2">
                     <TextBlock Text="Steuergeräte" Classes="h1" />
-                    <TextBlock Text="Identifikation über DS2 (GM5, LSZ, Kombi) und KWP2000 (DDE). Es werden nur Lese-Befehle gesendet." Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding IdentDescription}" Classes="muted" TextWrapping="Wrap" />
                 </StackPanel>
 
                 <Border Classes="card" IsVisible="{Binding !Results.Count}">

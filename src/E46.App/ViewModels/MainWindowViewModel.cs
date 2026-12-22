@@ -248,6 +248,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(ModeText));
         OnPropertyChanged(nameof(ModeBrush));
         OnPropertyChanged(nameof(ModeInk));
+        RaiseSafeRead();
         SelectedPage = (selectType is null ? null : Pages.FirstOrDefault(selectType.IsInstanceOfType)) ?? Connection;
         SafeSetActive(SelectedPage, true);
         foreach (var group in NavGroups)
@@ -303,7 +304,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     /// <summary>Schrift- und Punktfarbe im Modus-Abzeichen (dunkel auf Gelb/Rot, hell auf Grau).</summary>
     public IBrush ModeInk => State.Mode == ConnectionMode.Disconnected ? LightInk : DarkInk;
 
-    public string PolicyText => "Nur lesen, Freigabe je Aktion";
+    /// <summary>Stand des Nur-Lesen-Schutzes für das echte Fahrzeug.</summary>
+    public string PolicyText => State.SafeRead ? "Nur-Lesen-Schutz an" : "Nur-Lesen-Schutz aus";
+
+    public string PolicyHint => State.SafeRead
+        ? "Am echten Fahrzeug wird nur gelesen. Im Simulator ist alles erlaubt."
+        : "Am echten Fahrzeug ist das Löschen des Fehlerspeichers nach Bestätigung möglich. Einschalten unter „Verbindung“.";
+
+    public bool SafeReadOn => State.SafeRead;
+
+    public bool SafeReadOff => !State.SafeRead;
 
     public string AppName => Branding.WordMark;
 
@@ -328,6 +338,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(AppState.SafeRead))
+        {
+            RaiseSafeRead();
+        }
+
         if (e.PropertyName == nameof(AppState.Mode))
         {
             OnPropertyChanged(nameof(ModeText));
@@ -335,6 +350,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             OnPropertyChanged(nameof(ModeInk));
             UpdateStatus();
         }
+    }
+
+    private void RaiseSafeRead()
+    {
+        OnPropertyChanged(nameof(PolicyText));
+        OnPropertyChanged(nameof(PolicyHint));
+        OnPropertyChanged(nameof(SafeReadOn));
+        OnPropertyChanged(nameof(SafeReadOff));
     }
 
     private void UpdateStatus()

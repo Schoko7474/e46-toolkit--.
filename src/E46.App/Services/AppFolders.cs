@@ -10,8 +10,11 @@ public static class AppFolders
     /// <summary>Aufzeichnungen der Live-Daten (CSV).</summary>
     public const string Recordings = "Aufzeichnungen";
 
-    /// <summary>Telegramm-Mitschnitte.</summary>
-    public const string Traces = "Mitschnitte";
+    /// <summary>Telegramm-Mitschnitte (Raw-Traces).</summary>
+    public const string Traces = "Traces";
+
+    /// <summary>Name des Trace-Ordners bis Version 0.3.</summary>
+    internal const string LegacyTraces = "Mitschnitte";
 
     /// <summary>Fehlerspeicher-Berichte.</summary>
     public const string Reports = "Berichte";
@@ -84,8 +87,31 @@ public static class AppFolders
     public static string Get(string name)
     {
         var path = Path.Combine(Root, name);
+        if (name == Traces)
+        {
+            RenameLegacyTraces(path);
+        }
+
         Directory.CreateDirectory(path);
         return path;
+    }
+
+    /// <summary>„Mitschnitte“ (bis 0.3) heißt jetzt „Traces“: Ordner samt Inhalt umbenennen, solange es den neuen noch nicht gibt.</summary>
+    private static void RenameLegacyTraces(string path)
+    {
+        var legacy = Path.Combine(Root, LegacyTraces);
+        try
+        {
+            if (Directory.Exists(legacy) && !Directory.Exists(path))
+            {
+                Directory.Move(legacy, path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Der alte Ordner bleibt, wie er ist; neue Traces landen im neuen Ordner.
+            AppLog.Error("Ordner „Mitschnitte“ umbenennen", ex);
+        }
     }
 
     /// <summary>Für Tests: Übernahme erneut erlauben.</summary>

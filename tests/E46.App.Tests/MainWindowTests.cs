@@ -21,9 +21,9 @@ public sealed class MainWindowTests
         Assert.Equal("FLUXBOLT", window.FindControl<TextBlock>("BrandName")!.Text);
         Assert.NotNull(window.FindControl<Image>("BrandLogo")?.Source);
         Assert.Equal("Nicht verbunden", vm.ModeText);
-        Assert.Equal("Nur lesen, Freigabe je Aktion", vm.PolicyText);
+        Assert.Equal("Nur-Lesen-Schutz an", vm.PolicyText);
         Assert.Equal(
-            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Codierung & Fahrzeug", "Service & Check", "Prüfstand", "ECU-Flasher", "Telegramme"],
+            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Codierung & Fahrzeug", "Service & Check", "Prüfstand", "Performance-Timer", "ECU-Flasher", "Telegramme"],
             vm.Pages.Select(p => p.Title));
         Assert.Equal(["Phase 4"], vm.Pages.Where(p => p.HasPhaseTag).Select(p => p.PhaseTag));
         Ui.FindView<ConnectionView>(window);

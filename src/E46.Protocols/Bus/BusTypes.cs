@@ -16,6 +16,9 @@ public sealed record BusOptions
     public bool KeepAlive { get; init; } = true;
 
     public RequestPolicy Policy { get; init; } = RequestPolicy.ReadOnly;
+
+    /// <summary>Nur-Lesen-Schutz beim Verbinden (siehe <see cref="DiagnosticBus.SafeRead"/>). Ab Werk an.</summary>
+    public bool SafeRead { get; init; } = true;
 }
 
 /// <summary>

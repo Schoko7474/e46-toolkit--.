@@ -19,6 +19,9 @@ public enum ConnectionMode
     LiveVehicle,
 }
 
+/// <summary>Letzte Verbindung (bleibt nach dem Trennen für den Trace-Export erhalten).</summary>
+public sealed record DiagnosticSession(DateTimeOffset Start, string TransportName, bool IsSimulated, EchoMode EchoMode);
+
 /// <summary>
 /// Gemeinsamer Zustand der App: Fahrzeugprofil, Telegramm-Mitschnitt und die aktuelle
 /// Verbindung (Simulator oder echtes Kabel). Alle Seiten arbeiten mit derselben Instanz.
@@ -73,6 +76,34 @@ public sealed partial class AppState : ObservableObject
     public bool IsSimulation => Mode == ConnectionMode.Simulation;
 
     public bool IsLiveVehicle => Mode == ConnectionMode.LiveVehicle;
+
+    /// <summary>
+    /// Nur-Lesen-Schutz für das echte Fahrzeug. An beim Programmstart und nach jedem Trennen vom Kabel;
+    /// im Simulator ohne Wirkung.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool SafeRead { get; set; } = true;
+
+    /// <summary>Daten der laufenden oder letzten Verbindung.</summary>
+    public DiagnosticSession? LastSession { get; private set; }
+
+    /// <summary>Für Tests: ersetzt das serielle Kabel.</summary>
+    internal Func<string, SerialOptions, IKLineTransport> TransportFactory { get; set; } =
+        (port, options) => new SerialKLineTransport(port, options);
+
+    partial void OnSafeReadChanged(bool value)
+    {
+        if (Bus is not { } bus)
+        {
+            return;
+        }
+
+        bus.SafeRead = value;
+        if (!bus.Transport.IsSimulated)
+        {
+            Trace.Info("BUS", value ? "Nur-Lesen-Schutz eingeschaltet." : "Nur-Lesen-Schutz vom Benutzer ausgeschaltet.");
+        }
+    }
 
     /// <summary>Wird vor dem Trennen ausgelöst, damit laufende Abfragen sauber stoppen können.</summary>
     public event Func<Task>? Disconnecting;
@@ -135,7 +166,7 @@ public sealed partial class AppState : ObservableObject
         }
 
         await DisconnectAsync();
-        var transport = new SerialKLineTransport(portName, serialOptions);
+        var transport = TransportFactory(portName, serialOptions);
         await ConnectAsync(transport, echoMode, cancellationToken);
         Mode = ConnectionMode.LiveVehicle;
     }
@@ -156,20 +187,27 @@ public sealed partial class AppState : ObservableObject
         }
 
         var bus = Bus;
+        var wasLive = IsLiveVehicle;
         Bus = null;
         Simulator = null;
         await bus.DisposeAsync();
         await bus.Transport.DisposeAsync();
         Mode = ConnectionMode.Disconnected;
+        if (wasLive)
+        {
+            // Jede neue Verbindung zum Fahrzeug beginnt wieder geschützt.
+            SafeRead = true;
+        }
     }
 
     private async Task ConnectAsync(IKLineTransport transport, EchoMode echoMode, CancellationToken cancellationToken)
     {
+        LastSession = new DiagnosticSession(DateTimeOffset.Now, transport.Name, transport.IsSimulated, echoMode);
         var bus = new DiagnosticBus(
             transport,
             Profile,
             Trace,
-            new BusOptions { EchoMode = echoMode, Policy = RequestPolicy.ReadOnly, KeepAlive = true });
+            new BusOptions { EchoMode = echoMode, Policy = RequestPolicy.ReadOnly, KeepAlive = true, SafeRead = SafeRead });
         try
         {
             await bus.ConnectAsync(cancellationToken);

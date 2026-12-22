@@ -12,7 +12,7 @@ public sealed record SerialPortInfo(string PortName, string Description, bool Is
     public bool LatencyTooHigh => LatencyTimerMs is > 2;
 
     public string Display => LatencyTimerMs is { } latency
-        ? $"{PortName} – {Description} (Latenz {latency} ms)"
+        ? $"{PortName} – {Description}, Latenz {latency} ms"
         : $"{PortName} – {Description}";
 }
 
@@ -41,7 +41,7 @@ public static class PortDiscovery
         {
             var key = OperatingSystem.IsWindows() ? name : Path.GetFileName(name);
             var isFtdi = ftdi.TryGetValue(key, out var latency);
-            result.Add(new SerialPortInfo(name, isFtdi ? "FTDI USB-Seriell (K+DCAN?)" : "Serieller Anschluss", isFtdi, latency));
+            result.Add(new SerialPortInfo(name, isFtdi ? "FTDI-Kabel" : "Serieller Anschluss", isFtdi, latency));
         }
 
         // FTDI-Kabel zuerst anzeigen.

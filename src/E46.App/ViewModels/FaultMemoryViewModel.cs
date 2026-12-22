@@ -392,6 +392,14 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
     [RelayCommand]
     public void RequestClear(EcuFaultGroupViewModel group)
     {
+        if (_state is { IsLiveVehicle: true, SafeRead: true })
+        {
+            PendingClear = null;
+            ClearResultIsBad = true;
+            ClearResult = "Der Nur-Lesen-Schutz ist an, Löschen ist gesperrt. Erst Fehler sichern und Trace speichern, dann den Schutz unter „Verbindung“ ausschalten.";
+            return;
+        }
+
         PendingClear = group;
         ConfirmRepaired = false;
         ConfirmNoted = false;

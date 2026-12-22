@@ -54,7 +54,9 @@ public sealed partial class ConnectionViewModel : PageViewModel
         _state.PropertyChanged += OnStateChanged;
         SelectedEcho = EchoOptions[0];
         SelectedScenario = Scenarios[1];
+        InitializeHardware();
         RefreshPorts();
+        UpdateSetup();
     }
 
     public IReadOnlyList<EchoOption> EchoOptions { get; } =
@@ -92,19 +94,16 @@ public sealed partial class ConnectionViewModel : PageViewModel
 
     public bool IsSimulationActive => _state.IsSimulation;
 
-    public bool ShowLatencyWarning => !UseSimulator && SelectedPort?.LatencyTooHigh == true;
-
     public bool ShowSerialSettings => !UseSimulator;
 
     public bool IsManualScenario => SelectedScenario.Scenario == EngineScenario.Manual;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowSerialSettings), nameof(ShowLatencyWarning))]
+    [NotifyPropertyChangedFor(nameof(ShowSerialSettings), nameof(ShowAssistant), nameof(ShowCableUnsupported))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
     public partial bool UseSimulator { get; set; } = true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLatencyWarning))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
     public partial SerialPortInfo? SelectedPort { get; set; }
 
@@ -155,14 +154,24 @@ public sealed partial class ConnectionViewModel : PageViewModel
     [RelayCommand]
     public void RefreshPorts()
     {
-        var selected = SelectedPort?.PortName;
-        Ports.Clear();
-        foreach (var port in PortDiscovery.List())
+        var found = PortSource();
+        if (!found.SequenceEqual(Ports))
         {
-            Ports.Add(port);
+            var selected = SelectedPort?.PortName;
+            var known = Ports.Select(p => p.PortName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            Ports.Clear();
+            foreach (var port in found)
+            {
+                Ports.Add(port);
+            }
+
+            // Ein frisch eingestecktes FTDI-Kabel hat Vorrang vor einem gewählten Anschluss ohne FTDI-Chip.
+            var kept = Ports.FirstOrDefault(p => p.PortName == selected);
+            var plugged = Ports.FirstOrDefault(p => p.IsFtdi && !known.Contains(p.PortName));
+            SelectedPort = kept is { IsFtdi: true } ? kept : plugged ?? kept ?? Ports.FirstOrDefault();
         }
 
-        SelectedPort = Ports.FirstOrDefault(p => p.PortName == selected) ?? Ports.FirstOrDefault();
+        UpdateSetup();
     }
 
     [RelayCommand(CanExecute = nameof(CanConnect))]
@@ -184,7 +193,7 @@ public sealed partial class ConnectionViewModel : PageViewModel
             {
                 var port = SelectedPort ?? throw new InvalidOperationException("Kein COM-Port ausgewählt.");
                 await _state.ConnectSerialAsync(port.PortName, new SerialOptions { Dtr = Dtr, Rts = Rts }, SelectedEcho.Mode, cts.Token);
-                StatusMessage = $"Verbunden über {port.PortName}. Nur-Lese-Modus aktiv. Zündung an? Dann „Steuergeräte suchen“.";
+                StatusMessage = $"Verbunden über {port.PortName}. {SafeReadTitle}. Zündung an? Dann „Steuergeräte suchen“.";
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or OperationCanceledException)
@@ -233,10 +242,11 @@ public sealed partial class ConnectionViewModel : PageViewModel
             var results = await Task.Run(() => EcuScanner.ScanAsync(bus, progress, cts.Token), cts.Token);
             var found = results.Count(r => r.Reachable);
             StatusMessage = $"{found} von {results.Count} Steuergeräten antworten.";
+            ConfirmFromScan(found, results.Count);
             if (found == 0 && _state.IsLiveVehicle)
             {
-                ErrorMessage = "Keine Antwort. Prüfen: Zündung an (Klemme 15)? Kabel-Schalter auf K-Line / Pin 7+8? " +
-                               "Richtiger COM-Port? Echo-Einstellung, ggf. DTR/RTS umschalten.";
+                ErrorMessage = $"Keine Antwort. Prüfen: Zündung an (Klemme 15)? Kabel-Schalter auf {_state.Vehicle.Connection.SwitchPosition}? " +
+                               "Richtiger COM-Port? Danach Echo-Einstellung und DTR/RTS umschalten. Der Raw-Trace zeigt, ob überhaupt Bytes ankommen.";
             }
         }
         catch (Exception ex) when (ex is DiagnosticException or OperationCanceledException or InvalidOperationException)
@@ -248,6 +258,14 @@ public sealed partial class ConnectionViewModel : PageViewModel
             IsBusy = false;
         }
     }
+
+    partial void OnUseSimulatorChanged(bool value)
+    {
+        UpdatePortTimer();
+        UpdateSetup();
+    }
+
+    partial void OnSelectedPortChanged(SerialPortInfo? value) => UpdateSetup();
 
     partial void OnSelectedScenarioChanged(ScenarioOption value)
     {
@@ -277,7 +295,7 @@ public sealed partial class ConnectionViewModel : PageViewModel
 
     partial void OnEchoEnabledChanged(bool value) => ApplySimulatorSettings();
 
-    private bool CanConnect() => !IsBusy && (UseSimulator || SelectedPort is not null);
+    private bool CanConnect() => !IsBusy && (UseSimulator || (SelectedPort is not null && CableSupported));
 
     private bool CanUseConnection() => !IsBusy && _state.IsConnected;
 
@@ -300,6 +318,12 @@ public sealed partial class ConnectionViewModel : PageViewModel
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(AppState.SafeRead))
+        {
+            OnSafeReadStateChanged();
+            return;
+        }
+
         if (e.PropertyName != nameof(AppState.Mode))
         {
             return;
@@ -311,5 +335,8 @@ public sealed partial class ConnectionViewModel : PageViewModel
         ConnectCommand.NotifyCanExecuteChanged();
         DisconnectCommand.NotifyCanExecuteChanged();
         ScanCommand.NotifyCanExecuteChanged();
+        SaveTraceCommand.NotifyCanExecuteChanged();
+        UpdatePortTimer();
+        UpdateSetup();
     }
 }
