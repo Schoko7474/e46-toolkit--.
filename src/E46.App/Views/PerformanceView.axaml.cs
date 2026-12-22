@@ -36,6 +36,7 @@ public sealed partial class PerformanceView : UserControl
 
     private readonly AvaPlot _chart = new();
     private readonly TextBlock _curveLabel = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _stockLabel = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly Control _stockLegend;
     private readonly Stopwatch _sinceDraw = Stopwatch.StartNew();
     private PerformanceViewModel? _viewModel;
@@ -63,7 +64,7 @@ public sealed partial class PerformanceView : UserControl
         _chart.PointerExited += (_, _) => HideCrosshair();
         ChartHost.Content = _chart;
 
-        _stockLegend = LegendItem(new TextBlock { Text = "Original-Serie (berechnet)", FontSize = 12, VerticalAlignment = VerticalAlignment.Center }, StockColor, dashed: true);
+        _stockLegend = LegendItem(_stockLabel, StockColor, dashed: true);
         ChartLegend.Content = new WrapPanel
         {
             ItemSpacing = 16,
@@ -128,6 +129,7 @@ public sealed partial class PerformanceView : UserControl
         CurvePoints = curve.Count > 1 ? Add(plot, curve, TuneColor, 2.5f, dashed: false) : 0;
         _stockLegend.IsVisible = showStock;
         _curveLabel.Text = vm.CurveLabel;
+        _stockLabel.Text = vm.StockCurveLabel;
 
         var crosshair = plot.Add.VerticalLine(0);
         crosshair.LineColor = AxisInk;

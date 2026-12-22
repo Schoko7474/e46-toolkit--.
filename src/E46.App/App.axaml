@@ -88,6 +88,10 @@
         <Style Selector="UserControl">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         </Style>
+        <!-- Aufklappfenster erben die Schrift nicht vom Hauptfenster. -->
+        <Style Selector=":is(PopupRoot), :is(OverlayPopupHost)">
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+        </Style>
 
         <!-- Karten: flach, Haarlinie, keine Schatten. Radien nach Hierarchie: Karte 8, Kachel 6, Marke 3. -->
         <Style Selector="Border.card">

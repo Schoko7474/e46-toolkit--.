@@ -63,6 +63,44 @@ public sealed class ServiceAndVehicleTests
         await vm.Connection.DisconnectCommand.ExecuteAsync(null);
     }
 
+    [AvaloniaTheory]
+    [InlineData("scirocco3", "VAG")]
+    [InlineData("f32", "Bimmer")]
+    public async Task Gesperrtes_Fahrzeug_bietet_Diagnose_Codierung_und_Service_aber_kein_Tuning(string generation, string lights)
+    {
+        var vehicle = VehicleCatalog.All.First(v => v.GenerationId == generation);
+        Assert.False(vehicle.TuningUnlocked);
+        var (window, vm) = Ui.OpenMainWindow(Fast);
+        await vm.SwitchVehicleAsync(vehicle);
+        Ui.Pump();
+        var page = Assert.Single(vm.Pages.OfType<TuningLockedViewModel>());
+        Assert.DoesNotContain(vm.Pages, p => p is DynoViewModel or PerformanceViewModel);
+        window.Navigate(page);
+        Ui.Pump();
+        var view = Ui.FindView<TuningLockedView>(window);
+        Assert.Equal("Für dieses Fahrzeugprofil sind nur Diagnose, Codierung & Service hinterlegt", view.FindControl<TextBlock>("LockedNote")!.Text);
+        Assert.Equal(9, page.Unlocked.Count);
+        Ui.Screenshot(window, $"27_tuning_gesperrt_{generation}.png");
+
+        // Alles andere läuft mit dem virtuellen Fahrzeug: Verbinden, Fehlerspeicher, Codierung, Service.
+        await vm.Connection.ConnectCommand.ExecuteAsync(null);
+        Assert.True(vm.State.IsSimulation);
+        Assert.Contains(lights, vm.Coding.LightShow.Title, StringComparison.Ordinal);
+        foreach (var other in vm.Pages.Where(p => p != page))
+        {
+            window.Navigate(other);
+            Ui.Pump();
+        }
+
+        await vm.Coding.ReadCommand.ExecuteAsync(null);
+        var names = vm.Coding.EcuNames.Split([", ", " und "], StringSplitOptions.None);
+        Assert.Equal(names.Distinct(), names);
+        window.Navigate(vm.Coding);
+        Ui.Pump();
+        Ui.Screenshot(window, $"28_codierung_{generation}.png");
+        await vm.Connection.DisconnectCommand.ExecuteAsync(null);
+    }
+
     [AvaloniaFact]
     public async Task Fahrzeugwechsel_laedt_Profil_Steuergeraete_und_Kennlinien_neu()
     {

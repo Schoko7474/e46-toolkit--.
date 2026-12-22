@@ -160,6 +160,8 @@ public sealed class RenderingTests
             var (min, max) = car.Parts.Single(p => p.Name == name).Bounds();
             var inner = MathF.Min(MathF.Abs(min.X), MathF.Abs(max.X));
             Assert.True(inner > 0.715f, $"{name} beginnt bei {inner:0.000} m (Abblendlicht endet bei 0,705 m)");
+            var housing = car.Parts.Single(p => p.Name == "Scheinwerfer-Glas").Positions.Where(v => v.X * side > 0).Max(v => MathF.Abs(v.X));
+            Assert.True(housing < inner, $"Das Scheinwerferglas reicht mit {housing:0.000} m über {name} ({inner:0.000} m)");
             Assert.True(max.Z - min.Z > 0.15f, $"{name} ist nur {max.Z - min.Z:0.000} m um die Ecke gezogen");
             Assert.True(max.Y - min.Y > 0.05f, $"{name} ist nur {max.Y - min.Y:0.000} m hoch");
         }

@@ -76,7 +76,7 @@ public sealed class PlaceholderViewModel(string title, string iconKey, string ph
 /// Ersetzt Prüfstand und Performance-Timer bei Fahrzeugen, die nicht als Motorsport-/Testfahrzeug hinterlegt sind.
 /// </summary>
 public sealed partial class TuningLockedViewModel(VehicleSpec vehicle, Action openPicker)
-    : PageViewModel("Prüfstand & Stage 1/2", "Icon.Dyno", "Gesperrt", isAvailable: false)
+    : PageViewModel("Prüfstand", "Icon.Dyno", "Gesperrt", isAvailable: false)
 {
     public string VehicleName { get; } = vehicle.Name;
 

@@ -29,7 +29,8 @@ public sealed class PerformanceTests
     public async Task Hardware_Setup_gilt_fuer_Pruefstand_und_Timer_und_zaehlt_nicht_fuer_die_Freigabe()
     {
         var (window, vm) = Ui.OpenMainWindow(new SimulatorOptions { SimulateWireTiming = false });
-        await vm.SwitchVehicleAsync(E46.Core.Vehicles.VehicleCatalog.Get("e91-318d"));
+        await vm.SwitchVehicleAsync(VehicleCatalog.Get("e91-318d"));
+        Ui.Pump();
         window.Navigate(vm.Dyno);
         Ui.Pump();
         var dyno = vm.Dyno;

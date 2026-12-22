@@ -202,18 +202,26 @@ public sealed partial class CodingViewModel : PageViewModel
         {
             var visible = Ecus.Sum(e => e.Parameters.Count(p => p.IsVisible));
             return visible == ParameterCount
-                ? $"{ParameterCount} Funktionen in {Ecus.Count} Steuergeräten"
+                ? $"{ParameterCount} Funktionen in {Ecus.Select(e => e.Ecu.Label).Distinct(StringComparer.Ordinal).Count()} Steuergeräten"
                 : visible == 0 ? "Keine Funktion passt zur Suche." : $"{visible} von {ParameterCount} Funktionen";
         }
     }
 
     /// <summary>Kurznamen der codierbaren Steuergeräte, z. B. „GM5, LSZ, KOMBI“.</summary>
-    public string EcuNames => Ecus.Count switch
+    public string EcuNames
     {
-        0 => "keinem Steuergerät",
-        1 => Ecus[0].Ecu.Label,
-        _ => string.Join(", ", Ecus.Take(Ecus.Count - 1).Select(e => e.Ecu.Label)) + " und " + Ecus[^1].Ecu.Label,
-    };
+        get
+        {
+            // Bei der F-Serie stecken Komfort und Licht im selben Steuergerät (FEM).
+            var names = Ecus.Select(e => e.Ecu.Label).Distinct(StringComparer.Ordinal).ToList();
+            return names.Count switch
+            {
+                0 => "keinem Steuergerät",
+                1 => names[0],
+                _ => string.Join(", ", names.Take(names.Count - 1)) + " und " + names[^1],
+            };
+        }
+    }
 
     public string IntroText =>
         $"Codierungen erst am virtuellen {_state.Vehicle.ShortName} ausprobieren: Das Auto reagiert live auf die Codierdaten im simulierten {EcuNames}.";

@@ -251,7 +251,9 @@ public sealed partial class PerformanceViewModel : PageViewModel
         ? _timer.Samples
         : _computed.TryGetValue(SelectedMap.Map.Id, out var run) ? run.Samples : [];
 
-    public string CurveLabel => $"{SelectedMap.Title} ({(CurveIsDriven ? "gefahren" : "berechnet")})";
+    public string CurveLabel => $"{SelectedMap.Title}{(_computedHardware.IsStock ? string.Empty : " mit Hardware-Setup")} ({(CurveIsDriven ? "gefahren" : "berechnet")})";
+
+    public string StockCurveLabel => _computedHardware.IsStock ? "Original-Serie (berechnet)" : "Serie ohne Umbau (berechnet)";
 
     /// <summary>Auswertung des laufenden oder letzten Laufs.</summary>
     public PerformanceResult? LastResult { get; private set; }

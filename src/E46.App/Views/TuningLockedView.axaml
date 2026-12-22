@@ -6,7 +6,7 @@
 
     <StackPanel Margin="24" Spacing="16" MaxWidth="760" HorizontalAlignment="Left">
         <StackPanel Spacing="2">
-            <TextBlock Text="{Binding Title}" Classes="h1" />
+            <TextBlock Text="Tuning &amp; Prüfstand (Stage 1/2)" Classes="h1" />
             <TextBlock Text="{Binding VehicleName}" Classes="muted" />
         </StackPanel>
         <Border Classes="notice warn" Padding="16,14">

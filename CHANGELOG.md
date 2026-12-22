@@ -1,5 +1,35 @@
 # Änderungen
 
+## 0.5.0 – 2026-12-22
+
+Download: `Fluxbolt-win-x64.zip` unter *Releases*. ZIP entpacken und `Fluxbolt.exe` starten;
+einen vorhandenen Ordner aktualisiert `UPDATE.bat`.
+
+### Neu
+- **Fahrzeugauswahl in Stufen:** Marke → Baureihe → Modell → Baujahr. 233 Modelle von BMW, VW, Audi, Seat und Škoda, vom E36 und Corrado bis zu G20, Golf 7.5 und A4 B9.
+- **Tuning nur für freigegebene Fahrzeuge:** Prüfstand und Performance-Timer gibt es für E46 320cd (Baujahr 2004), E46 330d, E91 318d, E90/E92 335i, F06 640d, Golf 4 1.9 TDI, Golf 5 2.0 TDI und Golf 6 GTI. Alle anderen Fahrzeuge zeigen dort: „Für dieses Fahrzeugprofil sind nur Diagnose, Codierung & Service hinterlegt“.
+- **Verbinden erkennt das Fahrzeug:** Ein Klick probiert die Protokolle durch, liest Fahrgestellnummer und Steuergeräte und stellt Marke, Baureihe, Motor und Baujahr ein. Passen bei BMW mehrere Modelle, fragt die App einmal nach und merkt sich die Antwort auf dem PC.
+- **Neue Protokolle zum Lesen:** D-CAN (BMW E9x, E60, F-Serie), ENET (BMW F- und G-Serie), TP2.0 und UDS (VAG) und KWP1281 (ältere VAG). Für VAG über CAN ist ein CAN-Adapter mit SLCAN-Befehlssatz nötig, das K+DCAN-Kabel kann das nicht.
+- **Hardware-Assistent:** prüft den Latenz-Timer (1 ms), zeigt die Schalterstellung (Pin 7+8 oder D-CAN) je Fahrzeug und warnt, wenn der Adapter nicht zum Fahrzeug passt.
+- **Hardware-Setup im Simulator:** Downpipe mit Sportkat, verschlossenes AGR, entfernte Drallklappen und aufgehobene Vmax-Begrenzung für reine Rennstrecken- und Testfahrzeuge. Wirkt auf Abgasgegendruck, Ansprechen des Laders, Abgastemperatur, Leistungskurve und Zeiten. Dazu zeigt der Prüfstand den Abgasgegendruck und die gerechnete Höchstgeschwindigkeit.
+- **Codierliste je Baureihe:** neu sind Zeigertest, Regenschließen, Tränenwischen und Start-Stopp-Memory, wo es die Technik gibt.
+- **VAG-Lichtspiel** mit Coming Home, Leaving Home und Abbiegelicht-Welle.
+
+### Behoben
+- **Blinker im 3D-Modell:** Das Scheinwerferglas ragte über den Blinker. Er sitzt jetzt links wie rechts frei an der Fahrzeugecke.
+- Aufklappfenster benutzen dieselbe Schrift wie die restliche App.
+
+### Grenzen
+- **Am echten Fahrzeug liest Fluxbolt nur:** Kennungen, Fahrgestellnummer, Fehlerspeicher und Live-Daten, soweit das Steuergerät antwortet. Löschen geht nur mit Bestätigung. Codieren, Service zurücksetzen, Batterie registrieren und DPF-Regeneration laufen weiter nur im Simulator.
+- Alle Verbindungen sind mit nachgebildeten Steuergeräten getestet, noch nicht an einem Auto. Vor allem die Adressen der VAG-Steuergeräte sind unbestätigt.
+- Die Kommandozeile liest am Kabel weiterhin nur die E46-Diesel über K-Line.
+- Leistungsdaten der Fahrzeuge ohne Tuning-Freigabe sind Katalogwerte für das Motormodell, keine Messungen.
+
+### Sicherheit
+Das Hardware-Setup verändert nur das Motormodell: keine .bin-Dateien, keine unterdrückten Fehlercodes, keine Wirkung am echten Fahrzeug, keine Freigabe eines Datenstands. Es gibt weiterhin keine Wegfahrsperren- und keine Abgas-Abschaltfunktionen für echte Steuergeräte. Nur für Test-, Show- und Trackfahrzeuge auf abgesperrtem Gelände.
+
+Getestet: 368 Kern-Tests und 59 UI-Tests, Windows-Build in der CI.
+
 ## 0.4.0 – 2026-12-22
 
 Download: `Fluxbolt-win-x64.zip` unter *Releases*. ZIP entpacken und `Fluxbolt.exe` starten;

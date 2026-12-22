@@ -84,6 +84,8 @@
                     </StackPanel>
                 </Border>
 
+                <views:HardwareSetupView x:Name="HardwarePanel" DataContext="{Binding Hardware}" />
+
                 <Border Classes="card">
                     <StackPanel Spacing="8">
                         <Grid ColumnDefinitions="*,Auto">
@@ -174,8 +176,6 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
-
-                <views:HardwareSetupView x:Name="HardwarePanel" DataContext="{Binding Hardware}" />
 
                 <Border Classes="card">
                     <StackPanel Spacing="8">

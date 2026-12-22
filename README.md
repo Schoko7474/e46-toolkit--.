@@ -2,39 +2,67 @@
 
 # Fluxbolt
 
-**Diagnose · Codierung · Tuning** – Werkzeug für den **BMW E46 (320cd und 330d)** über ein
-**K+DCAN-USB-Kabel (FTDI)**, dazu sechs weitere BMW und VW im Simulator. Eigener DS2-/KWP2000-Stack, läuft ohne EDIABAS/INPA.
-Mit eingebautem **digitalem Zwilling** (Motor, Karosserie, Kombi, Prüfstand, 3D-Modell),
-damit alles erst am PC ausprobiert werden kann. Der Name ist markenneutral; das Fahrzeug ist
-nur ein Profil.
+**Diagnose · Codierung · Tuning** für BMW, VW, Audi, Seat und Škoda. Fluxbolt erkennt Protokoll,
+Fahrgestellnummer und Fahrzeug selbst und bringt für jedes Fahrzeug einen **digitalen Zwilling** mit
+(Motor, Karosserie, Kombi, 3D-Modell), damit alles erst am PC ausprobiert werden kann. Der Diagnose-Stack
+ist eigenständig und läuft ohne EDIABAS/INPA.
 
-Im Simulator stehen acht Fahrzeuge zur Wahl (oben in der Kopfzeile), je mit eigenem Motor,
-Steuergeräten, Kennlinien, Kombi und Prüfstandsgrenzen:
+### Fahrzeuge
 
-| Fahrzeug | Motor | Leistung | Kabel-Schalter | Echtes Fahrzeug |
-|---|---|---|---|---|
-| BMW E46 320cd Coupé (2004) | M47TU, Common-Rail-Diesel | 150 PS / 330 Nm | K-Line, Pin 7+8 gebrückt | nur lesen |
-| BMW E46 330d (2004) | M57TU, Reihensechszylinder-Diesel | 204 PS / 410 Nm | K-Line, Pin 7+8 gebrückt | nur lesen |
-| BMW E91 318d Touring (2007) | N47, Diesel mit DPF | 143 PS / 300 Nm | D-CAN, nicht gebrückt | nur Simulator |
-| BMW E90 335i (2007) | N54, Biturbo-Benziner | 306 PS / 400 Nm | D-CAN, nicht gebrückt | nur Simulator |
-| BMW F06 640d Gran Coupé (2013) | N57Z, Biturbo-Diesel mit DPF | 313 PS / 630 Nm | D-CAN, nicht gebrückt | nur Simulator |
-| VW Golf 4 1.9 TDI (2003) | ARL, Pumpe-Düse | 150 PS / 320 Nm | K-Line, Pin 7+8 gebrückt | nur Simulator |
-| VW Golf 5 2.0 TDI (2006) | BKD, Pumpe-Düse | 140 PS / 320 Nm | D-CAN, nicht gebrückt | nur Simulator |
-| VW Golf 6 GTI 2.0 TFSI (2010) | CCZB, Turbo-Benziner | 211 PS / 280 Nm | D-CAN, nicht gebrückt | nur Simulator |
+Die Auswahl in der Kopfzeile geht in Stufen: Marke → Baureihe → Modell → Baujahr. Insgesamt sind 233
+Modelle hinterlegt.
 
-Warum nur der E46 am Kabel läuft: Fluxbolt spricht bisher DS2 und KWP2000 über die K-Line. Dem
-Golf 4 fehlt noch der 5-Baud-Verbindungsaufbau (KWP1281), Golf 5, Golf 6, E9x und F06 brauchen CAN.
+| Marke | Baureihen |
+|---|---|
+| BMW | 3er E36, E46, E90/E91/E92, F30/F31, G20/G21 · 4er F32, F33, F36, G22 · 5er/6er E39, E60/E61, F10/F11, F06, G30 |
+| VW | Golf 4/Bora, Golf 5, Golf 6, Golf 7/7.5 · Scirocco III, CC/Passat CC, Corrado · Passat B6/B7/B8, Polo 6R/6C |
+| Audi | A3/S3 8L, 8P, 8V · A4 B6, B7, B8, B9 · A5 8T, F5 · A6 C6, C7 |
+| Seat, Škoda | Leon 1M, 1P, 5F · Octavia 1Z, 5E |
+
+**Alle Fahrzeuge** haben Diagnose, Codierung und Service & Check. **Tuning und Prüfstand** gibt es nur für
+diese Test- und Rennstreckenfahrzeuge, bei allen anderen ist der Bereich gesperrt:
+
+| Fahrzeug | Motor | Leistung Serie |
+|---|---|---|
+| BMW E46 320cd Coupé (nur Baujahr 2004) | M47TU, Common-Rail-Diesel | 150 PS / 330 Nm |
+| BMW E46 330d (204 PS) | M57TU, Reihensechszylinder-Diesel | 204 PS / 410 Nm |
+| BMW E91 318d Touring | N47, Diesel mit DPF | 143 PS / 300 Nm |
+| BMW E90 335i und E92 335i | N54, Biturbo-Benziner | 306 PS / 400 Nm |
+| BMW F06 640d Gran Coupé | N57Z, Biturbo-Diesel mit DPF | 313 PS / 630 Nm |
+| VW Golf 4 1.9 TDI | ARL, Pumpe-Düse | 150 PS / 320 Nm |
+| VW Golf 5 2.0 TDI | BKD, Pumpe-Düse | 140 PS / 320 Nm |
+| VW Golf 6 GTI | CCZB, Turbo-Benziner | 211 PS / 280 Nm |
+
 Das 3D-Modell ist bei allen Fahrzeugen das E46 Coupé; eigene Modelle lassen sich importieren.
+
+### Welcher Adapter für welches Fahrzeug
+
+| Adapter | Fahrzeuge | Protokoll |
+|---|---|---|
+| K+DCAN-Kabel (FTDI), Schalter auf K-Line (Pin 7+8 gebrückt) | BMW E36, E39, E46 · ältere VAG-Fahrzeuge wie Golf 4 | DS2, KWP2000 · KWP1281 |
+| K+DCAN-Kabel (FTDI), Schalter auf D-CAN | BMW E9x, E60/E61, F-Baureihen | D-CAN |
+| ENET-Kabel (Netzwerk) | BMW F- und G-Baureihen | UDS über Ethernet |
+| CAN-Adapter mit SLCAN-Befehlssatz | VW, Audi, Seat, Škoda ab etwa 2003 | TP2.0, UDS |
+
+Ein K+DCAN-Kabel kann das CAN-Protokoll der VAG-Fahrzeuge nicht. Die App sagt das vor dem Verbinden.
 
 > Private Nutzung an eigenen Motorsport-, Show- und Testfahrzeugen ohne Straßenzulassung,
 > nur auf abgesperrtem Privatgelände, Prüfstand oder Rennstrecke. Am echten Fahrzeug ist die
 > App **nur lesend**. Fehlerspeicher-Löschen braucht eine Bestätigung je Vorgang. Codieren und
-> Datenstände laufen bisher **nur im Simulator**. Keine Wegfahrsperren- und keine
+> Service laufen bisher **nur im Simulator**, Datenstände und Prüfstand grundsätzlich. Keine Wegfahrsperren- und keine
 > Abgas-Abschaltfunktionen.
 
 | Codierung & Fahrzeug: 3D-Vorschau, Fahren, Codierliste | Lichtspiel-Editor („Show-Modus“) |
 |---|---|
 | ![Codierung](docs/img/08_codierung_fahrzeug.png) | ![Lichtspiel](docs/img/13_lichtspiel.png) |
+
+| Fahrzeugauswahl in Stufen | Automatisch erkanntes Fahrzeug |
+|---|---|
+| ![Fahrzeugauswahl](docs/img/24_fahrzeugauswahl.png) | ![Erkennung](docs/img/23_fahrzeug_erkannt.png) |
+
+| Hardware-Setup im Performance-Timer (nur Simulator) | Fahrzeug ohne Tuning-Freigabe |
+|---|---|
+| ![Hardware-Setup](docs/img/26_timer_hardware.png) | ![Gesperrt](docs/img/27_tuning_gesperrt_scirocco3.png) |
 
 | Verbindung: Kabel einrichten, Nur-Lesen-Schutz | Performance-Timer: Stage 1 gegen Serie |
 |---|---|
@@ -102,7 +130,7 @@ Alles, was du erzeugst, liegt **getrennt vom Programm** in `Dokumente\Fluxbolt\`
 | Ordner | Inhalt |
 |---|---|
 | `Codierung-Backups\` | Backup (JSON + SHA-256) vor jedem Codier-Schreibvorgang |
-| `Einstellungen\` | Tacho-Layout je Fahrzeug (`tacho.json`, `tacho_<fahrzeug>.json`), 3D-Modell-Wahl (`3d-modell.json`), Fahrzeugwahl (`fahrzeug.json`) |
+| `Einstellungen\` | Tacho-Layout je Fahrzeug (`tacho.json`, `tacho_<fahrzeug>.json`), 3D-Modell-Wahl (`3d-modell.json`), Fahrzeugwahl (`fahrzeug.json`), bestätigte Fahrzeuge zu Fahrgestellnummern (`fahrgestellnummern.json`, nur lokal) |
 | `Lichtspiele\` | eigene Lichtshows (JSON) aus dem Lichtspiel-Editor |
 | `Logs\` | `fluxbolt.log` – Fehlerprotokoll der App |
 | `Maps\` | die vier Test-Maps als .bin und eigene Dateien |
@@ -119,16 +147,28 @@ Daten aus dem früheren Ordner `Dokumente\E46Toolkit` werden beim ersten Start �
 
 | Seite | Inhalt | Echtes Auto | Simulator |
 |---|---|---|---|
-| Verbindung | Simulator (je gewähltem Fahrzeug) oder K+DCAN-Kabel, Steuergeräte-Suche. **Kabel-Assistent** in fünf Schritten: FTDI-Kabel erkennen, Latenz-Timer prüfen, Schalter je Fahrzeug, Zündung, Schutz. **Nur-Lesen-Schutz** (siehe unten). **Raw-Trace** mit einem Klick speichern | lesen | ja |
+| Verbindung | Simulator (je gewähltem Fahrzeug) oder echtes Fahrzeug. **Verbinden** probiert die passenden Protokolle durch, liest Fahrgestellnummer und Steuergeräte und stellt das Fahrzeug ein (siehe unten). **Kabel-Assistent**: Adapter erkennen, Latenz-Timer prüfen (1 ms), Schalterstellung je Fahrzeug, Zündung, Schutz. **Nur-Lesen-Schutz** (siehe unten). Steuergeräte-Suche. **Raw-Trace** mit einem Klick speichern | lesen | ja |
 | Tacho & Fahrpedal | Frei belegbare Rundinstrumente (Drehzahl mit Warn- und Rotbereich je Motor, Geschwindigkeit, Ladedruck Soll/Ist, Rail, Luftmasse, Kühlmittel, Öl, Abgastemperatur, Batterie …), Layout wird gespeichert. Zeiger laufen im Bildschirmtakt weich nach. Fahrpedal 0–100 %, Last (frei drehen, Straße, Prüfstand mit Bremse) | nur Anzeige | ja |
 | Live-Daten | Diagramme je Größe, Min/Max, CSV-Aufzeichnung | lesen | ja |
 | Fehlerspeicher | Alle Steuergeräte lesen. Je Code (Diesel, Pumpe-Düse und Benziner): Bedeutung, typische Ursachen, Prüfschritte mit Live-Werten, Hinweise vor dem Löschen. Löschen erst nach zwei Bestätigungen, danach Vorher/Nachher-Vergleich und Bericht. **Fehler auslösen (Simulator)**: LMM, Ladedruck, Glühkerze, AGR, Raildruck, Abblendlicht, zufälliger Fehler | lesen, Löschen mit Bestätigung | ja |
-| Codierung & Fahrzeug | **Vorschau** mit Splitter und Zoom, Umschalter „3D-Fahrzeug / Kombiinstrument“. 3D-Modell (drehen, zoomen, verschieben; Studio oder Straße bei Dämmerung) mit Standlichtringen, Abblend- und Fernlicht, Nebelscheinwerfern, Blinkern, Rück- und Bremslichtern, drehenden Rädern; Import eigener .glb/.gltf/.obj. **Fahren & Bedienen**: Zündung, Motor, Anfahren, schneller, Anhalten, ZV, Blinker, Licht. **Codierliste** mit 42 Funktionen in GM5, LSZ, Kombi, IHKA und PDC (gruppiert, durchsuchbar, Wirkung am virtuellen Auto), Backup und Rücklese-Vergleich. **Lichtspiel-Editor** (siehe unten) | gesperrt | ja |
+| Codierung & Fahrzeug | **Vorschau** mit Splitter und Zoom, Umschalter „3D-Fahrzeug / Kombiinstrument“. 3D-Modell (drehen, zoomen, verschieben; Studio oder Straße bei Dämmerung) mit Standlichtringen, Abblend- und Fernlicht, Nebelscheinwerfern, Blinkern, Rück- und Bremslichtern, drehenden Rädern; Import eigener .glb/.gltf/.obj. **Fahren & Bedienen**: Zündung, Motor, Anfahren, schneller, Anhalten, ZV, Blinker, Licht. **Codierliste** passend zur Baureihe, beim E46 mit 42 Funktionen in GM5, LSZ, Kombi, IHKA und PDC (gruppiert, durchsuchbar, Wirkung am virtuellen Auto), Backup und Rücklese-Vergleich. **Lichtspiel-Editor** (siehe unten) | gesperrt | ja |
 | Service & Check | **Gebrauchtwagen-Check**: Kilometerstand aus Kombi, LSZ/FRM, CAS, DDE und Getriebe gleichzeitig lesen und vergleichen, FIN über alle Steuergeräte abgleichen (Alarm bei Abweichung). **Injektor-Abgleich**: Mengenkorrektur, Laufruhe und bei Pumpe-Düse die Schaltzeit je Zylinder als Balken, mit Warnung vor verschlissenen Injektoren. **Service-Intervalle** zurücksetzen. **Batterie registrieren** (Kapazität, Blei-Säure/AGM, IBS). **DPF**: Ruß, Asche, Differenzdruck, Zwangsregeneration mit Vorbedingungen (Kühlmittel > 75 °C, Motor läuft, Tank, keine Fehler) | lesen (km, FIN) | ja |
-| Prüfstand | **Vier Test-Maps** je Fahrzeug oder eigene .bin, Prüfung und Checksummen-Korrektur, Hex-Vergleich mit Serie. **Volllastmessung** im Prüfstandsgang: großes Diagramm PS und Nm über Drehzahl, gestrichelte Serienkurve, die Kurve entsteht während der Messung, das Auto dreht dazu in 3D in der Prüfstandshalle (oder fährt auf der Straße). Schadensmodell je Motor (Lader, Rail, Abgas, Kupplung). Ein Schaden sperrt die Datei (SHA-256). Live-Betrieb mit Fahrpedal | – | ja |
-| Performance-Timer | Beschleunigungslauf auf der virtuellen Straße: 0–100, 80–120, 100–200 km/h und Viertelmeile, immer mit einem Vergleichslauf auf dem Serienstand. Tempo-Kurve, Streckenbild und Ergebniskarten mit der Differenz zur Serie | – | ja |
+| Prüfstand | **Vier Test-Maps** je Fahrzeug oder eigene .bin, Prüfung und Checksummen-Korrektur, Hex-Vergleich mit Serie. **Volllastmessung** im Prüfstandsgang: großes Diagramm PS und Nm über Drehzahl, gestrichelte Serienkurve, die Kurve entsteht während der Messung, das Auto dreht dazu in 3D in der Prüfstandshalle (oder fährt auf der Straße). Schadensmodell je Motor (Lader, Rail, Abgas, Kupplung). Ein Schaden sperrt die Datei (SHA-256). Live-Betrieb mit Fahrpedal. **Hardware-Setup** (siehe unten). Nur für die freigegebenen Fahrzeuge | – | ja |
+| Performance-Timer | Beschleunigungslauf auf der virtuellen Straße: 0–100, 80–120, 100–200 km/h und Viertelmeile, immer mit einem Vergleichslauf auf dem Serienstand. Tempo-Kurve, Streckenbild und Ergebniskarten mit der Differenz zur Serie. Mit Hardware-Setup. Nur für die freigegebenen Fahrzeuge | – | ja |
 | Telegramme | Jeder Rahmen mit Zeitstempel, Filter, Export | ja | ja |
 | ECU-Flasher | geplant (Phase 4 am Fahrzeug) | – | – |
+
+### Automatische Erkennung
+
+„Verbinden“ mit „Echtes Fahrzeug“ macht alles in einem Schritt:
+
+1. Protokolle durchprobieren, die der angeschlossene Adapter kann: K-Line, D-CAN, TP2.0, UDS, ENET.
+2. Fahrgestellnummer und Kennungen von Motorsteuergerät, Kombi und Karosserie lesen.
+3. Marke, Baureihe, Motor und Baujahr daraus ableiten und einstellen.
+
+VAG-Fahrgestellnummern enthalten Baureihe und Modelljahr. BMW-Nummern verraten das Modell nur über eine
+Werkstabelle, die nicht frei verfügbar ist: Passen mehrere Modelle, fragt die App einmal nach und merkt sich
+die Antwort für diese Fahrgestellnummer auf dem PC.
 
 ### Nur-Lesen-Schutz
 
@@ -141,7 +181,9 @@ Fehlerspeicher zu löschen. Codieren, Service-Schreibzugriffe und Flashen bleibe
 
 ### Codierliste (Simulator)
 
-Die Liste orientiert sich an dem, was gängige Codier-Werkzeuge für den E46 anbieten:
+Die Liste richtet sich nach der Baureihe: Zeigertest für F-, G- und neuere VAG-Fahrzeuge, Regenschließen,
+Tränenwischen und Start-Stopp-Memory, wo es die Technik gibt. Für den E46 orientiert sie sich an dem, was
+gängige Codier-Werkzeuge anbieten:
 
 - **GM5**: Verriegeln beim Anfahren, Entriegeln bei Zündung aus, automatisch wiederverriegeln,
   selektives Entriegeln, Blinkerquittierung und akustische Quittierung (je Verriegeln und
@@ -159,12 +201,12 @@ Die Liste orientiert sich an dem, was gängige Codier-Werkzeuge für den E46 anb
 
 Jede Funktion zeigt, was sie tut und wie man sie im Simulator testet.
 
-### Lichtspiel („BimmerLights“-Modus, nur virtuell)
+### Lichtspiel („BimmerLights“ und „VAG-Lichtspiel“, nur virtuell)
 
 Eine frei programmierbare Lichtshow für Show- und Track-Fahrzeuge: Schritt-Sequenzer mit
 Abblendlicht, Fernlicht, Standlichtringen, Blinkern links und rechts, Nebelscheinwerfern und
 Rückleuchten, Takt 50–1000 ms, Wiederholen, Vorlagen (Begrüßung, Wechselblinken, Stroboskop,
-Herzschlag Angel Eyes, Lauflicht, Finale), Speichern und Laden als JSON. Die Show läuft live am 3D-Modell. Am echten
+Herzschlag Angel Eyes, Lauflicht, Finale; bei VAG Coming Home, Leaving Home, Abbiegelicht-Welle), Speichern und Laden als JSON. Die Show läuft live am 3D-Modell. Am echten
 Fahrzeug wäre das ein Stellgliedtest (schreibend) – der Editor ist dort ausgeblendet.
 
 ### Die vier Test-Maps (nur Simulator)
@@ -189,6 +231,23 @@ eine Klopfregelung:
 
 Die Werte stammen aus dem Motormodell des Simulators, nicht von einem echten Prüfstand. Die
 Dateien liegen zusätzlich als .bin in `Dokumente\Fluxbolt\Maps`.
+
+### Hardware-Setup (nur Simulator)
+
+Für reine Rennstrecken- und Testfahrzeuge ohne Straßenzulassung rechnen Prüfstand und Performance-Timer
+mit umgebauter Hardware: Downpipe mit Sportkat (bei DPF-Fahrzeugen ohne Filter), verschlossene
+Abgasrückführung, entfernte Drallklappen und aufgehobene Vmax-Begrenzung. Das Modell ändert Abgasgegendruck,
+Ansprechen des Laders, Abgastemperatur und Füllung. Werte mit Seriendatenstand:
+
+| Fahrzeug | Leistung | 0–100 km/h | 100–200 km/h | Höchstgeschwindigkeit |
+|---|---|---|---|---|
+| E46 320cd | 150 → 154 PS | 9,6 → 9,2 s | 34,0 → 32,2 s | 222 → 224 km/h |
+| E91 318d | 143 → 151 PS | 10,1 → 9,5 s | 45,2 → 39,3 s | 213 → 217 km/h |
+| E92 335i | 309 → 317 PS | 6,1 → 6,0 s | 13,9 → 13,5 s | 250 (begrenzt) → 284 km/h |
+| F06 640d | 313 → 338 PS | 6,0 → 5,7 s | 14,7 → 13,4 s | 250 (begrenzt) → 288 km/h |
+
+Das Setup verändert **ausschließlich das Motormodell**. Es schreibt nichts in .bin-Dateien, unterdrückt keine
+Fehlercodes, erreicht nie das echte Fahrzeug, und Messungen damit zählen nicht für die Freigabe eines Datenstands.
 
 Adressen, Messwert-Positionen, Fehlercode-Zuordnung und Codier-Bits sind noch **nicht am
 echten Fahrzeug bestätigt**. Die App kennzeichnet sie als „unbestätigt“. Wie man sie bestätigt,
@@ -215,10 +274,11 @@ dotnet run --project src/E46.Cli -- scan --port COM3 --trace scan.txt
 dotnet test E46Toolkit.slnx
 ```
 
-281 Kern-Tests (Telegramme, acht Fahrzeugprofile, Sicherheits-Policy, Motormodelle,
-Fahrzeugbedienung, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service-Funktionen,
-Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Checksummen, Prüfstand, Test-Maps,
-Freigabeliste) und 56 App-Tests (alle Seiten, Kabel-Assistent und Nur-Lesen-Schutz,
+368 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
+Fahrzeugkatalog, Sicherheits-Policy, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher,
+Codierliste mit Wirkung, Lichtspiel, Service-Funktionen, Injektor-Abgleich, Performance-Timer, Bin-Prüfung,
+Checksummen, Prüfstand, Test-Maps, Freigabeliste) und 59 App-Tests (alle Seiten, Kabel-Assistent und
+Nur-Lesen-Schutz, Fahrzeugauswahl, gesperrte Fahrzeuge,
 Tacho-Tab nach vielen Wechseln, Fehler-Knöpfe bis zum Löschen, Prüfstand, Fahrzeugwechsel,
 Service & Check, Lichtspiel am 3D-Modell, 3D-Renderer, .obj/.glb-Import, Kombi). Die UI-Tests
 laufen ohne Bildschirm und erzeugen Screenshots (`E46_SCREENSHOT_DIR`).
@@ -228,10 +288,10 @@ laufen ohne Bildschirm und erzeugen Screenshots (`E46_SCREENSHOT_DIR`).
 ```
 src/E46.Core          Fahrzeuge und Profile (JSON), Fehlercode-Wissen, Codier-Katalog,
                       Kennlinien, Lichtspiel, Service-Telegramme
-src/E46.Protocols     DS2, KWP2000, K-Line-Echo, DiagnosticBus mit Nur-Lese-Policy
+src/E46.Protocols     DS2, KWP2000, KWP1281, D-CAN, ENET, TP2.0, UDS, DiagnosticBus mit Nur-Lese-Policy
 src/E46.Transport     Serielles K-Line-Kabel (FTDI), Port-Erkennung
 src/E46.Simulator     Virtuelle Fahrzeuge: Motormodelle, Steuergeräte, Karosserie, Service, Defekte
-src/E46.Diagnostics   Suche, Live-Daten, Fehlerspeicher, Codierung (Backup), Service, Injektor-Abgleich, CSV
+src/E46.Diagnostics   Automatische Erkennung, Suche, Live-Daten, Fehlerspeicher, Codierung (Backup), Service, Injektor-Abgleich, CSV
 src/E46.Tuning        Simulator-.bin, Checksummen, Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste
 src/E46.Cli           Kommandozeile „e46“
 src/E46.App           Desktop-App „Fluxbolt“ (Avalonia), 3D-Software-Renderer, Import .glb/.obj

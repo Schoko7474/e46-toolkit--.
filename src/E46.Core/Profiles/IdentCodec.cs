@@ -53,7 +53,14 @@ public static class IdentCodec
             }
         }
 
-        return printable * 2 >= data.Length && printable >= 4 ? text.ToString().Trim() : Hex.Format(data);
+        if (printable * 2 < data.Length || printable < 4)
+        {
+            return Hex.Format(data);
+        }
+
+        // Einzelne Bytes zwischen den Texten (Index, Datum) sehen wie Satzzeichen aus und sagen nichts aus.
+        var words = text.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Any(char.IsLetterOrDigit)).ToList();
+        return words.Count > 0 ? string.Join(' ', words) : Hex.Format(data);
     }
 
     public static string DecodeField(ReadOnlySpan<byte> slice, IdentEncoding encoding)
