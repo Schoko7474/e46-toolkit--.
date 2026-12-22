@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-2022]
+        os: [windows-latest]
     defaults:
       run:
         working-directory: C:\
@@ -31,7 +31,7 @@ jobs:
             "=== $name"
             $start = Get-Date
             $p = Start-Process C:\d\app\Fluxbolt.exe -PassThru
-            foreach ($i in 1..20) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { break } }
+            foreach ($i in 1..10) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { break } }
             if ($p.HasExited) { "BEENDET nach {0:0.0} s, Code 0x{1:X8}" -f ($p.ExitTime - $start).TotalSeconds, $p.ExitCode }
             else {
               "laeuft. Fenster '$($p.MainWindowTitle)' Handle $($p.MainWindowHandle) antwortet $($p.Responding)"
@@ -45,8 +45,20 @@ jobs:
             Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=$start} -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'NET Runtime|Application Error|Windows Error' } | ForEach-Object { "--- $($_.ProviderName)"; $_.Message }
             if (Test-Path "$docs\Fluxbolt\Logs\fluxbolt.log") { "--- fluxbolt.log"; Get-Content "$docs\Fluxbolt\Logs\fluxbolt.log" -Tail 60 }
           }
-          Probe 'frisch'
-          Probe 'zweiter-start'
+          $set = "$docs\Fluxbolt\Einstellungen"; $dyno = "$docs\Fluxbolt\Pruefstand"
+          function Reset-Data { if (Test-Path "$docs\Fluxbolt") { Remove-Item "$docs\Fluxbolt" -Recurse -Force }; mkdir $set, $dyno -Force | Out-Null }
+          Reset-Data; Set-Content "$dyno\freigaben.json" 'kaputt'; Probe 'freigabeliste-beschaedigt'
+          Reset-Data; Set-Content "$set\fahrzeug.json" '{"id":"e46-320cd","year":null}'; Probe 'fahrzeug-ohne-jahr'
+          Reset-Data; Set-Content "$set\fahrzeug.json" '{"id":"e90-335i","name":"BMW E90 335i"}'; Probe 'daten-040'
+          Remove-Item "$docs\Fluxbolt" -Recurse -Force
+          icacls $docs /deny "$($env:USERNAME):(OI)(CI)(W,AD,WD)" | Out-Null
+          Probe 'dokumente-gesperrt'
+          icacls $docs /remove:d $env:USERNAME | Out-Null
+          Set-Culture de-DE; Reset-Data; Probe 'deutsch'
+          Set-Culture en-US
+          $alt = $env:TEMP; mkdir 'C:\Jörg Müßig\Temp' -Force | Out-Null; $env:TEMP = $env:TMP = 'C:\Jörg Müßig\Temp'; Probe 'umlaut-temp'
+          $env:TEMP = $env:TMP = 'C:\gibt-es-nicht'; Probe 'temp-fehlt'
+          $env:TEMP = $env:TMP = $alt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
