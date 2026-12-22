@@ -28,22 +28,45 @@
             </StackPanel>
 
             <Border Classes="card">
-                <Grid ColumnDefinitions="130,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="12">
-                    <TextBlock Text="1. Original" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" x:Name="OriginalInfo" Text="{Binding OriginalText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-                    <Button Grid.Column="2" Content="Original laden …" Click="OnLoadOriginal" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                    <TextBlock Grid.Row="1" Text="2. Eigene Datei" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="OwnInfo" Text="{Binding OwnText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-                    <Button Grid.Row="1" Grid.Column="2" Content="Eigene Datei laden …" Click="OnLoadOwn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                    <TextBlock Grid.Row="2" Text="3. Definition" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DefinitionText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-                    <StackPanel Grid.Row="2" Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                        <Button Content="Entfernen" Command="{Binding RemoveDefinitionCommand}" IsVisible="{Binding HasDefinitions}" />
-                        <Button Content="Definition laden …" Click="OnLoadDefinition" />
-                    </StackPanel>
-                    <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding BackupText}" Classes="muted" FontSize="12" TextWrapping="Wrap"
-                               IsVisible="{Binding BackupText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                </Grid>
+                <StackPanel Spacing="14">
+                    <Grid ColumnDefinitions="130,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="12">
+                        <TextBlock Text="1. Original" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" x:Name="OriginalInfo" Text="{Binding OriginalText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Content="Original laden …" Click="OnLoadOriginal" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" x:Name="BackupInfo" Text="{Binding BackupText}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                   IsVisible="{Binding BackupText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Grid.Row="2" Text="2. Eigene Datei" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="OwnInfo" Text="{Binding OwnText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Row="2" Grid.Column="2" Content="Eigene Datei laden …" Click="OnLoadOwn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        <TextBlock Grid.Row="3" Text="3. Definition" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="DefinitionInfo" Text="{Binding DefinitionText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Row="3" Grid.Column="2" Content="Definition laden …" Click="OnLoadDefinition" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        <WrapPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" ItemSpacing="8" LineSpacing="8">
+                            <Button x:Name="TemplateButton" Content="EDC16C1-Vorlage verwenden" Command="{Binding UseTemplateCommand}" IsVisible="{Binding CanUseTemplate}" />
+                            <Button x:Name="SaveListButton" Content="Adressliste als CSV speichern" Command="{Binding SaveAddressListCommand}" />
+                            <Button Content="Definition entfernen" Command="{Binding RemoveDefinitionCommand}" IsVisible="{Binding HasDefinitions}" />
+                        </WrapPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource MutedBrush}" Opacity="0.25" />
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Text="4. Fertige Flash-Datei exportieren" FontWeight="SemiBold" />
+                            <TextBlock x:Name="ExportInfo" Text="{Binding ExportText}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
+                            <Button x:Name="ExportButton" Content="{Binding ExportLabel}" Classes="accent" Command="{Binding ExportCommand}" IsEnabled="{Binding CanExport}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button Content="Ordner öffnen" Command="{Binding OpenExportFolderCommand}" IsVisible="{x:Static vm:EcuFileViewModel.CanOpenFolders}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                    <Border x:Name="ExportWarning" Classes="notice danger" IsVisible="{Binding HasExportConcerns}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Vor dem Flashen klären" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding ExportConcerns}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </Border>
 
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />

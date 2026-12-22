@@ -36,8 +36,14 @@ public static class AppFolders
     /// <summary>Test-Maps und eigene .bin-Dateien.</summary>
     public const string Maps = "Maps";
 
-    /// <summary>Automatische Sicherungskopien ausgelesener Originaldateien (Kennfeld-Werkstatt).</summary>
-    public const string EcuOriginals = "Original-Dateien";
+    /// <summary>Automatische, schreibgeschützte Sicherungskopien ausgelesener Originaldateien (Kennfeld-Werkstatt).</summary>
+    public const string EcuBackups = "Backups";
+
+    /// <summary>Name des Ordners mit den Sicherungskopien in Version 0.6 und 0.7.</summary>
+    internal const string LegacyEcuBackups = "Original-Dateien";
+
+    /// <summary>Geprüfte Datenstände für das Flash-Programm, jeweils mit Prüfbericht (Kennfeld-Werkstatt, Schritt 4).</summary>
+    public const string ReadyToFlash = "ReadyToFlash";
 
     /// <summary>Importierte 3D-Modelle (.glb/.obj).</summary>
     public const string Models = "3D-Modelle";
@@ -45,7 +51,7 @@ public static class AppFolders
     /// <summary>Eigene Lichtspiele (JSON).</summary>
     public const string LightShows = "Lichtspiele";
 
-    /// <summary>Fehlerprotokoll der App.</summary>
+    /// <summary>Fehlerprotokoll der App und Messprotokolle des Stage-Checks.</summary>
     public const string Logs = "Logs";
 
     private static readonly Lock Gate = new();
@@ -67,7 +73,7 @@ public static class AppFolders
     /// <summary>Meldung der Übernahme aus dem alten Ordner (null = bei diesem Start nichts übernommen).</summary>
     public static string? MigrationNote { get; private set; }
 
-    public static IReadOnlyList<string> All { get; } = [Recordings, Traces, Reports, CodingBackups, Dyno, Settings, Maps, EcuOriginals, Models, Logs];
+    public static IReadOnlyList<string> All { get; } = [Recordings, Traces, Reports, CodingBackups, Dyno, Settings, Maps, EcuBackups, ReadyToFlash, Models, Logs];
 
     public static string Root
     {
@@ -182,9 +188,9 @@ public static class AppFolders
             }
         }
 
-        if (name == Traces)
+        if (name is Traces or EcuBackups)
         {
-            RenameLegacyTraces(path);
+            RenameLegacy(name == Traces ? LegacyTraces : LegacyEcuBackups, path);
         }
 
         try
@@ -206,21 +212,32 @@ public static class AppFolders
         }
     }
 
-    /// <summary>„Mitschnitte“ (bis 0.3) heißt jetzt „Traces“: Ordner samt Inhalt umbenennen, solange es den neuen noch nicht gibt.</summary>
-    private static void RenameLegacyTraces(string path)
+    /// <summary>
+    /// „Mitschnitte“ (bis 0.3) heißt jetzt „Traces“, „Original-Dateien“ (bis 0.7) „Backups“: Ordner samt Inhalt
+    /// umbenennen, solange es den neuen noch nicht gibt.
+    /// </summary>
+    private static void RenameLegacy(string legacyName, string path)
     {
-        var legacy = Path.Combine(Root, LegacyTraces);
+        var legacy = Path.Combine(Root, legacyName);
         try
         {
             if (Directory.Exists(legacy) && !Directory.Exists(path))
             {
                 Directory.Move(legacy, path);
+                if (legacyName == LegacyEcuBackups)
+                {
+                    // Bis 0.7 waren die Kopien noch beschreibbar.
+                    foreach (var file in Directory.EnumerateFiles(path, "*.*", SearchOption.TopDirectoryOnly))
+                    {
+                        File.SetAttributes(file, File.GetAttributes(file) | FileAttributes.ReadOnly);
+                    }
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Der alte Ordner bleibt, wie er ist; neue Traces landen im neuen Ordner.
-            AppLog.Error("Ordner „Mitschnitte“ umbenennen", ex);
+            // Der alte Ordner bleibt, wie er ist; neue Dateien landen im neuen Ordner.
+            AppLog.Error($"Ordner „{legacyName}“ umbenennen", ex);
         }
     }
 

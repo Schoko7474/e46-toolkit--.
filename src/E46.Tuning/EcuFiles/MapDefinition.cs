@@ -13,6 +13,9 @@ public enum MapRole
     Boost,
     Rail,
     Limiter,
+
+    /// <summary>Fahrerwunsch: Pedalstellung und Drehzahl → angefordertes Drehmoment.</summary>
+    DriverWish,
 }
 
 public enum CellType
@@ -28,6 +31,7 @@ public enum CellType
 
 /// <summary>Bekanntes Kennfeld aus einer Definitionsdatei des Benutzers.</summary>
 /// <param name="Convert">Umrechnung Rohwert → Einheit (null: Formel nicht lesbar, der Wert wird nicht bewertet).</param>
+/// <param name="Suspected">Adresse nur am Aufbau erkannt oder in der Liste als „vermutet“ geführt.</param>
 public sealed record MapDefinition(
     string Name,
     MapRole Role,
@@ -37,7 +41,8 @@ public sealed record MapDefinition(
     CellType Type,
     bool BigEndian,
     string Unit,
-    Func<double, double>? Convert)
+    Func<double, double>? Convert,
+    bool Suspected = false)
 {
     public int Cells => Rows * Columns;
 
@@ -97,15 +102,29 @@ public sealed record MapDefinition(
 }
 
 /// <summary>Geladene Definitionsdatei.</summary>
-public sealed record MapDefinitionSet(string Source, IReadOnlyList<MapDefinition> Maps, int Skipped);
+public sealed record MapDefinitionSet(string Source, IReadOnlyList<MapDefinition> Maps, int Skipped)
+{
+    /// <summary>Kennfelder ohne Adresse, die erst im Original gesucht werden (<see cref="MapSearch"/>).</summary>
+    public IReadOnlyList<MapPattern> Patterns { get; init; } = [];
+
+    /// <summary>Nach der Suche: Muster ohne brauchbaren Treffer, mit Begründung.</summary>
+    public IReadOnlyList<PatternMiss> Misses { get; init; } = [];
+}
 
 /// <summary>
 /// Liest Kennfeld-Adressen, die der Benutzer mitbringt: TunerPro-Definitionen (<c>.xdf</c>) oder eine einfache
-/// <c>.csv</c>. TrackCore liefert selbst keine Adressen für echte Steuergeräte mit, weil keine bestätigt sind.
+/// <c>.csv</c>. Feste Adressen für echte Steuergeräte liefert TrackCore nicht mit, weil keine bestätigt sind;
+/// die mitgelieferte Vorlage (<see cref="EcuTemplates"/>) beschreibt nur den Aufbau der gesuchten Kennfelder.
 /// </summary>
 public static partial class MapDefinitionReader
 {
     public const string CsvHeader = "name;art;adresse;zeilen;spalten;typ;faktor;offset;einheit";
+
+    /// <summary>Zusätzliche Spalten der Vorlage (freiwillig).</summary>
+    public const string CsvExtraHeader = "stand;spitze;tiefster;drehzahl_bis;achse2_bis";
+
+    /// <summary>Eintrag in der Spalte „adresse“: Das Kennfeld wird am Aufbau gesucht.</summary>
+    public const string SearchAddress = "suche";
 
     private const int MaxCells = 0x10000;
 
@@ -130,39 +149,80 @@ public static partial class MapDefinitionReader
             return MapRole.Rail;
         }
 
+        if (WishPattern().IsMatch(name))
+        {
+            return MapRole.DriverWish;
+        }
+
         return LimiterPattern().IsMatch(name) ? MapRole.Limiter : MapRole.Other;
     }
 
     private static MapDefinitionSet ReadCsv(string content, string fileName)
     {
         var lines = content.TrimStart('\uFEFF').Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#').ToList();
-        if (lines.Count == 0 || !lines[0].Replace(" ", string.Empty, StringComparison.Ordinal).Equals(CsvHeader, StringComparison.OrdinalIgnoreCase))
+        var header = lines.Count == 0 ? string.Empty : lines[0].Replace(" ", string.Empty, StringComparison.Ordinal).TrimEnd(';');
+        if (!header.Equals(CsvHeader, StringComparison.OrdinalIgnoreCase) && !header.Equals($"{CsvHeader};{CsvExtraHeader}", StringComparison.OrdinalIgnoreCase))
         {
             throw new FormatException($"„{fileName}“ ist keine Kennfeld-Liste. Erste Zeile muss lauten: {CsvHeader}");
         }
 
         var maps = new List<MapDefinition>();
+        var patterns = new List<MapPattern>();
         for (var i = 1; i < lines.Count; i++)
         {
             var f = lines[i].Split(';').Select(c => c.Trim()).ToArray();
+            if (f.Length >= 9 && f[2].Equals(SearchAddress, StringComparison.OrdinalIgnoreCase))
+            {
+                patterns.Add(Pattern(f) ?? throw new FormatException(
+                    $"„{fileName}“, Eintrag {i}: „{lines[i]}“ ist nicht lesbar. Beispiel: Ladedruck-Soll;ladedruck;suche;8..20;8..20;u16be;1;0;hPa;vermutet;1700..2900;700..1500;3800..6500;2500..12000"));
+                continue;
+            }
+
             if (f.Length < 9 || Address(f[2]) is not { } address || !int.TryParse(f[3], out var rows) || !int.TryParse(f[4], out var columns) ||
                 rows < 1 || columns < 1 || (long)rows * columns > MaxCells || CellTypeOf(f[5]) is not var (type, bigEndian) || Number(f[6]) is not { } factor || Number(f[7]) is not { } offset)
             {
                 throw new FormatException($"„{fileName}“, Eintrag {i}: „{lines[i]}“ ist nicht lesbar. Beispiel: Ladedruck-Soll;ladedruck;0x1A2B4;16;16;u16be;1;0;hPa");
             }
 
-            var role = f[1].ToLowerInvariant() switch
-            {
-                "ladedruck" => MapRole.Boost,
-                "raildruck" => MapRole.Rail,
-                "begrenzer" => MapRole.Limiter,
-                "" => RoleOf(f[0]),
-                _ => MapRole.Other,
-            };
-            maps.Add(new MapDefinition(f[0], role, address, rows, columns, type, bigEndian, f[8], x => (x * factor) + offset));
+            var suspected = f.Length > 9 && f[9].StartsWith("vermutet", StringComparison.OrdinalIgnoreCase);
+            maps.Add(new MapDefinition(f[0], RoleOf(f[1], f[0]), address, rows, columns, type, bigEndian, f[8], x => (x * factor) + offset, suspected));
         }
 
-        return new MapDefinitionSet(fileName, maps, 0);
+        return new MapDefinitionSet(fileName, maps, 0) { Patterns = patterns };
+    }
+
+    private static MapRole RoleOf(string kind, string name) => kind.ToLowerInvariant() switch
+    {
+        "ladedruck" => MapRole.Boost,
+        "raildruck" => MapRole.Rail,
+        "begrenzer" => MapRole.Limiter,
+        "fahrerwunsch" => MapRole.DriverWish,
+        "" => RoleOf(name),
+        _ => MapRole.Other,
+    };
+
+    /// <summary>Gesuchtes Kennfeld: Zeilen und Spalten als Bereich, dazu die Merkmale in den Zusatzspalten.</summary>
+    private static MapPattern? Pattern(string[] f)
+    {
+        if (f.Length < 13 || Range(f[3]) is not { } rows || Range(f[4]) is not { } columns || CellTypeOf(f[5]) is not var (type, bigEndian) || type is not (CellType.U16 or CellType.S16) ||
+            Number(f[6]) is not { } factor || factor <= 0 || Number(f[7]) is not { } offset ||
+            Range(f[10]) is not { } peak || Range(f[11]) is not { } lowest || Range(f[12]) is not { } rpm ||
+            rows.From < 1 || columns.From < 2 || rows.To > MapSearch.MaxAxis || columns.To > MapSearch.MaxAxis)
+        {
+            return null;
+        }
+
+        var second = f.Length > 13 && f[13].Length > 0 ? Range(f[13]) : null;
+        return second is null && rows.To > 1
+            ? null
+            : new MapPattern(f[0], RoleOf(f[1], f[0]), rows, columns, type, bigEndian, factor, offset, f[8], peak, lowest, rpm, second);
+    }
+
+    /// <summary>„8..20“ oder eine einzelne Zahl.</summary>
+    private static ValueRange? Range(string text)
+    {
+        var parts = text.Split("..");
+        return parts.Length is 1 or 2 && Number(parts[0]) is { } from && Number(parts[^1]) is { } to && from <= to ? new ValueRange(from, to) : null;
     }
 
     private static MapDefinitionSet ReadXdf(string content, string fileName)
@@ -296,6 +356,9 @@ public static partial class MapDefinitionReader
 
     [GeneratedRegex(@"rail|kraftstoffdruck|fuel.?pressure", RegexOptions.IgnoreCase)]
     private static partial Regex RailPattern();
+
+    [GeneratedRegex(@"fahrerwunsch|driver.?(?:wish|demand|request)|accped_trq", RegexOptions.IgnoreCase)]
+    private static partial Regex WishPattern();
 
     [GeneratedRegex(@"begrenz|limit|drehmoment.?max|max.?drehmoment|max.?torque|torque.?max", RegexOptions.IgnoreCase)]
     private static partial Regex LimiterPattern();

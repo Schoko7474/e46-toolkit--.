@@ -20,33 +20,40 @@ public sealed record GuardItem(GuardRow Row)
 
     public string Text => Row.Text;
 
-    public bool IsOk => Row.Status == GuardStatus.Ok;
+    /// <summary>Grün nur bei bestätigten Adressen: „In Ordnung“ an einer vermuteten Stelle ist noch kein Beleg.</summary>
+    public bool IsOk => Row.Status == GuardStatus.Ok && !Row.Suspected;
 
     public bool IsExceeded => Row.Status == GuardStatus.Exceeded;
 
-    public bool IsOpen => Row.Status == GuardStatus.NotCheckable;
+    public bool IsOpen => !IsOk && !IsExceeded;
 
     public string StatusText => Row.Status switch
     {
-        GuardStatus.Ok => "in Ordnung",
-        GuardStatus.Exceeded => "Grenze überschritten",
+        GuardStatus.Ok => Row.Suspected ? "in Ordnung, Adresse vermutet" : "in Ordnung",
+        GuardStatus.Exceeded => Row.Suspected ? "Grenze überschritten, Adresse vermutet" : "Grenze überschritten",
         _ => "nicht prüfbar",
     };
 }
 
 /// <summary>
 /// Kennfeld-Werkstatt für echte .bin-Dateien: Original und eigene Datei vergleichen, Motorschutz und Prüfsummen
-/// prüfen, korrigierte Datei speichern. Mit dem Fahrzeug spricht diese Seite nicht.
+/// prüfen, fertige Flash-Datei mit Prüfbericht ablegen. Mit dem Fahrzeug spricht diese Seite nicht.
 /// </summary>
 public sealed partial class EcuFileViewModel : PageViewModel
 {
     /// <summary>Größte Datei, die geladen wird (die Abbilder dieser Steuergeräte haben höchstens 4–8 MiB).</summary>
     public const int MaxFileBytes = 16 * 1024 * 1024;
 
+    /// <summary>Mit Kennung am Anfang, damit auch ältere Editoren die Umlaute richtig zeigen.</summary>
+    private static readonly System.Text.UTF8Encoding Utf8WithMark = new(encoderShouldEmitUTF8Identifier: true);
+
     private readonly AppState _state;
     private byte[]? _original;
     private byte[]? _own;
     private MapDefinitionSet? _definitions;
+
+    /// <summary>Hat der Benutzer die Vorlage selbst gewählt (true) oder entfernt (false)?</summary>
+    private bool? _templateChoice;
     private int _run;
 
     public EcuFileViewModel(AppState state, EcuFileViewModel? previous = null)
@@ -59,6 +66,21 @@ public sealed partial class EcuFileViewModel : PageViewModel
             // Beim Fahrzeugwechsel bleiben die geladenen Dateien stehen und werden neu bewertet.
             (_original, _own, _definitions) = (previous._original, previous._own, previous._definitions);
             (OriginalName, OwnName, OriginalPath, BackupText) = (previous.OriginalName, previous.OwnName, previous.OriginalPath, previous.BackupText);
+        }
+
+        // Beim EDC16C1 ist die Vorlage von Anfang an gewählt. Woanders gilt sie nur, wenn der Benutzer sie selbst wählt.
+        _templateChoice = previous?._templateChoice;
+        if (_definitions is null && _templateChoice != false && EcuTemplates.IsMadeFor(state.Vehicle))
+        {
+            _definitions = EcuTemplates.Edc16C1();
+        }
+        else if (IsTemplate && !(_templateChoice == true ? EcuTemplates.Fits(state.Vehicle) : EcuTemplates.IsMadeFor(state.Vehicle)))
+        {
+            _definitions = null;
+        }
+
+        if (previous is not null)
+        {
             _ = CompareAsync();
         }
     }
@@ -80,7 +102,7 @@ public sealed partial class EcuFileViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReport), nameof(IsComparable), nameof(OriginalText), nameof(OwnText), nameof(Findings), nameof(Guard), nameof(Areas), nameof(Checksums), nameof(AreaSummary), nameof(ChecksumSummary), nameof(HasChecksums), nameof(HasAreas))]
-    [NotifyPropertyChangedFor(nameof(CanCorrect))]
+    [NotifyPropertyChangedFor(nameof(CanCorrect), nameof(CanExport), nameof(ExportText), nameof(ExportConcerns), nameof(HasExportConcerns), nameof(ExportLabel), nameof(DefinitionText))]
     public partial EcuReport? Report { get; private set; }
 
     [ObservableProperty]
@@ -120,9 +142,35 @@ public sealed partial class EcuFileViewModel : PageViewModel
 
     public string OwnText => Describe(OwnName, _own, "Dein abgestimmter Datenstand");
 
-    public string DefinitionText => _definitions is { } d
-        ? $"{d.Source} · {d.Maps.Count} Kennfelder"
-        : "Optional: TunerPro-Definition (.xdf) oder Adressliste (.csv). Ohne sie ist der Motorschutz-Check nicht möglich.";
+    /// <summary>Ist die mitgelieferte Vorlage gewählt?</summary>
+    public bool IsTemplate => _definitions?.Source == EcuTemplates.Edc16C1Name;
+
+    public bool CanUseTemplate => !IsTemplate && EcuTemplates.Fits(_state.Vehicle);
+
+    public string DefinitionText
+    {
+        get
+        {
+            if (_definitions is not { } d)
+            {
+                return "TunerPro-Definition (.xdf) oder Adressliste (.csv)" + (CanUseTemplate ? ", oder die mitgelieferte EDC16C1-Vorlage. " : ". ") +
+                       "Ohne Definition ist der Motorschutz-Check nicht möglich.";
+            }
+
+            if (d.Patterns.Count == 0)
+            {
+                return $"{d.Source} · {d.Maps.Count} Kennfelder";
+            }
+
+            if (Report?.Definitions is not { } found)
+            {
+                return $"{d.Source} · sucht Ladedruck, Raildruck, Fahrerwunsch und Drehmomentbegrenzer am Aufbau im Original";
+            }
+
+            var text = $"{d.Source} · {found.Maps.Count} Kennfelder im Original gefunden, Adressen vermutet";
+            return found.Misses.Count == 0 ? text : $"{text} · nicht gefunden: {string.Join(", ", found.Misses.Select(m => m.Pattern.Name))}";
+        }
+    }
 
     public IReadOnlyList<EcuFindingItem> Findings =>
         [.. (Report?.Findings ?? []).OrderByDescending(f => f.Level).Select(f => new EcuFindingItem(f.Text, f.Level == BinFindingLevel.Error, f.Level == BinFindingLevel.Warning))];
@@ -147,12 +195,37 @@ public sealed partial class EcuFileViewModel : PageViewModel
             ? $"Alle {Checksums.Count} am Original nachgewiesenen Prüfsummen stimmen."
             : $"{Checksums.Count(c => !c.IsValid)} von {Checksums.Count} Prüfsummen stimmen nach den Änderungen nicht mehr.";
 
+    /// <summary>Meldung des letzten Exports (null: noch keiner für diese Dateien).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExportText))]
+    public partial string? ExportResult { get; private set; }
+
+    /// <summary>Zuletzt gespeicherte Flash-Datei.</summary>
+    public string? ExportPath { get; private set; }
+
+    public bool CanExport => IsComparable && !IsBusy;
+
+    public static bool CanOpenFolders => SystemTools.IsAvailable;
+
+    /// <summary>Was gegen das Schreiben dieser Datei spricht. Gesperrt wird nichts, aber es steht neben dem Knopf.</summary>
+    public string ExportConcerns => Report is { IsComparable: true } report ? string.Join(Environment.NewLine, FlashExport.Concerns(report)) : string.Empty;
+
+    public bool HasExportConcerns => ExportConcerns.Length > 0;
+
+    public string ExportLabel => HasExportConcerns ? "Trotzdem exportieren" : "Flash-Datei exportieren";
+
+    public string ExportText => ExportResult ?? (!IsComparable
+        ? "Original und eigene Datei laden. Danach liegt die geprüfte Datei mit einem Klick bereit."
+        : HasChecksums
+            ? $"Rechnet die Prüfsummen neu und legt Datei und Prüfbericht in „{AppFolders.ReadyToFlash}“ ab."
+            : $"Legt Datei und Prüfbericht in „{AppFolders.ReadyToFlash}“ ab. Die Prüfsummen muss dein Flash-Programm rechnen, weil am Original kein Verfahren nachweisbar ist.");
+
     public bool CanCorrect => HasChecksums && !Report!.ChecksumsOk && !IsBusy;
 
     /// <summary>Warum hier nichts ins Steuergerät geschrieben wird.</summary>
     public string TransferNote =>
         $"Diese Seite arbeitet nur mit Dateien. Auslesen und Schreiben über OBD ist nicht eingebaut: Für {_state.Vehicle.Engine.EcuName} fehlen ein bestätigtes Speicherlayout, der Zugang zum Programmiermodus und ein am echten Steuergerät erprobter Ablauf. " +
-        "Ein falscher oder abgebrochener Schreibvorgang macht das Steuergerät unbrauchbar. Lies das Original mit einem dafür gebauten Werkzeug aus, prüfe hier und schreibe die gespeicherte Datei mit demselben Werkzeug.";
+        "Ein falscher oder abgebrochener Schreibvorgang macht das Steuergerät unbrauchbar. Lies das Original mit deinem Flash-Kabel (MPPS, KESS …) aus, prüfe hier und schreibe die Datei aus Schritt 4 mit demselben Kabel.";
 
     public string SuggestedFileName => $"{Path.GetFileNameWithoutExtension(OwnName ?? "datenstand")}_geprueft.bin";
 
@@ -165,7 +238,7 @@ public sealed partial class EcuFileViewModel : PageViewModel
         }
 
         (_original, OriginalName, OriginalPath) = (data, name, path);
-        BackupText = Backup(name, data);
+        BackupText = Backup(name, data, path);
         SetMessage(null, false);
         await CompareAsync();
     }
@@ -187,6 +260,7 @@ public sealed partial class EcuFileViewModel : PageViewModel
     {
         try
         {
+            // Eine gespeicherte Kopie der Vorlage ist eine eigene Liste, auch wenn sie gleich heißt.
             _definitions = MapDefinitionReader.Read(content, name);
         }
         catch (FormatException ex)
@@ -200,13 +274,91 @@ public sealed partial class EcuFileViewModel : PageViewModel
         await CompareAsync();
     }
 
+    /// <summary>Wählt die mitgelieferte EDC16C1-Vorlage.</summary>
+    [RelayCommand]
+    private async Task UseTemplateAsync()
+    {
+        _definitions = EcuTemplates.Edc16C1();
+        _templateChoice = true;
+        SetMessage(null, false);
+        RaiseDefinition();
+        await CompareAsync();
+    }
+
+    /// <summary>
+    /// Speichert eine Adressliste als CSV zum Weiterbearbeiten: nach einem Vergleich mit den gefundenen Adressen,
+    /// sonst die unveränderte Vorlage als Beispiel.
+    /// </summary>
+    [RelayCommand]
+    private void SaveAddressList()
+    {
+        var found = Report?.Definitions;
+        var hasAddresses = found is { Maps.Count: > 0 };
+        var software = Report?.Original.SoftwareNumbers is { Count: > 0 } numbers ? $"SW{numbers[0]}" : "SW-unbekannt";
+        var text = hasAddresses
+            ? EcuTemplates.ToCsv(found!.Maps, $"Adressliste zu {OriginalName}, {Report!.Original.IdentText}\n" +
+                "vermutet = nur am Aufbau erkannt. Nach eigener Prüfung in der Spalte stand auf bestaetigt ändern." +
+                string.Concat(found.Misses.Select(m => $"\nNicht gefunden: {m.Pattern.Name}")))
+            : EcuTemplates.Edc16C1Text;
+        var path = Path.Combine(AppFolders.Get(AppFolders.Maps), hasAddresses ? $"Adressliste_{software}.csv" : "EDC16C1-Beispiel.csv");
+        try
+        {
+            path = Unused(path);
+            File.WriteAllText(path, text, Utf8WithMark);
+            SetMessage($"Adressliste gespeichert: {path}", false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetMessage($"Adressliste konnte nicht gespeichert werden: {ex.Message}", true);
+        }
+    }
+
     [RelayCommand]
     private async Task RemoveDefinitionAsync()
     {
         _definitions = null;
+        _templateChoice = false;
         RaiseDefinition();
         await CompareAsync();
     }
+
+    /// <summary>
+    /// Schritt 4: geprüfte Datei mit neu gerechneten Prüfsummen und Prüfbericht nach <c>ReadyToFlash</c>. Die Datei
+    /// wird nach dem Schreiben zurückgelesen, denn ein Lesefehler fiele sonst erst im Steuergerät auf.
+    /// </summary>
+    [RelayCommand]
+    private async Task ExportAsync()
+    {
+        if (!CanExport || Report is not { } report || _original is not { } original || _own is not { } own)
+        {
+            return;
+        }
+
+        try
+        {
+            var package = FlashExport.Create(report, original, own, _state.Vehicle, OriginalName!, OwnName!, DateTimeOffset.Now, TraceExport.AppVersion);
+            var path = Unused(Path.Combine(AppFolders.Get(AppFolders.ReadyToFlash), package.BaseName + ".bin"));
+            await File.WriteAllBytesAsync(path, package.Data);
+            var written = await File.ReadAllBytesAsync(path);
+            if (!package.Data.AsSpan().SequenceEqual(written))
+            {
+                SetMessage($"„{path}“ ließ sich nicht fehlerfrei zurücklesen. Diese Datei nicht verwenden; Datenträger prüfen.", true);
+                return;
+            }
+
+            await File.WriteAllTextAsync(Path.ChangeExtension(path, null) + "_Pruefbericht.txt", package.Report, Utf8WithMark);
+            ExportPath = path;
+            ExportResult = $"Gespeichert: {path} (Prüfbericht liegt daneben). {package.ChecksumText}";
+            SetMessage(null, false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetMessage($"Export nicht möglich: {ex.Message}", true);
+        }
+    }
+
+    [RelayCommand]
+    private static void OpenExportFolder() => SystemTools.OpenFolder(AppFolders.Get(AppFolders.ReadyToFlash));
 
     /// <summary>Korrigierte Datei zum Speichern (null: nicht möglich, die Meldung erklärt warum).</summary>
     public byte[]? BuildCorrected()
@@ -237,7 +389,7 @@ public sealed partial class EcuFileViewModel : PageViewModel
     public bool IsOriginal(string? path) =>
         path is not null &&
         (string.Equals(Path.GetFullPath(path), OriginalPath is null ? null : Path.GetFullPath(OriginalPath), StringComparison.OrdinalIgnoreCase) ||
-         string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFullPath(AppFolders.Get(AppFolders.EcuOriginals)), StringComparison.OrdinalIgnoreCase));
+         string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFullPath(AppFolders.Get(AppFolders.EcuBackups)), StringComparison.OrdinalIgnoreCase));
 
     public void ReportError(string text) => SetMessage(text, true);
 
@@ -276,7 +428,11 @@ public sealed partial class EcuFileViewModel : PageViewModel
         }
     }
 
-    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanCorrect));
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanCorrect));
+        OnPropertyChanged(nameof(CanExport));
+    }
 
     private int Clamp(int address)
     {
@@ -287,6 +443,7 @@ public sealed partial class EcuFileViewModel : PageViewModel
     private async Task CompareAsync()
     {
         var run = ++_run;
+        ExportResult = null;
         OnPropertyChanged(nameof(OriginalText));
         OnPropertyChanged(nameof(OwnText));
         if (_original is not { } original || _own is not { } own)
@@ -332,25 +489,45 @@ public sealed partial class EcuFileViewModel : PageViewModel
         return false;
     }
 
-    /// <summary>Sicherungskopie des Originals; der Name trägt die Prüfsumme, damit nie eine andere Datei überschrieben wird.</summary>
-    private static string Backup(string name, byte[] data)
+    /// <summary>
+    /// Schreibgeschützte Sicherungskopie des Originals. Der Name trägt die Prüfsumme; eine vorhandene Datei wird nur
+    /// weiterbenutzt, wenn ihr Inhalt stimmt, und nie überschrieben.
+    /// </summary>
+    private static string Backup(string name, byte[] data, string? source)
     {
         try
         {
+            var folder = AppFolders.Get(AppFolders.EcuBackups);
             var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
-            var path = Path.Combine(AppFolders.Get(AppFolders.EcuOriginals), $"{sha[..12]}_{Path.GetFileName(name)}");
-            if (!File.Exists(path))
+            var path = source is not null && string.Equals(Path.GetDirectoryName(Path.GetFullPath(source)), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)
+                ? Path.GetFullPath(source)
+                : Path.Combine(folder, $"{sha[..12]}_{Path.GetFileName(name)}");
+            if (!File.Exists(path) || !data.AsSpan().SequenceEqual(File.ReadAllBytes(path)))
             {
+                path = Unused(path);
                 File.WriteAllBytes(path, data);
             }
 
-            return $"Sicherungskopie: {path}";
+            File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
+            return $"Schreibgeschütztes Backup: {path}";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AppLog.Error("Sicherungskopie des Originals", ex);
-            return $"Keine Sicherungskopie möglich: {ex.Message}";
+            return $"Kein Backup möglich: {ex.Message}";
         }
+    }
+
+    /// <summary>Derselbe Pfad oder mit angehängter Nummer, wenn es die Datei schon gibt.</summary>
+    private static string Unused(string path)
+    {
+        var (folder, name, extension) = (Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path), Path.GetExtension(path));
+        for (var i = 2; File.Exists(path); i++)
+        {
+            path = Path.Combine(folder, $"{name}_{i}{extension}");
+        }
+
+        return path;
     }
 
     private static string Describe(string? name, byte[]? data, string hint) =>
@@ -360,6 +537,8 @@ public sealed partial class EcuFileViewModel : PageViewModel
     {
         OnPropertyChanged(nameof(DefinitionText));
         OnPropertyChanged(nameof(HasDefinitions));
+        OnPropertyChanged(nameof(IsTemplate));
+        OnPropertyChanged(nameof(CanUseTemplate));
     }
 
     private void SetMessage(string? text, bool error)

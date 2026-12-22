@@ -4,6 +4,9 @@
     <Description>Simulator-Datenstände (.bin) mit Checksummen, virtueller Leistungsprüfstand, Schadensmodell und Freigabeliste.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="EcuFiles\Vorlagen\EDC16C1-Vorlage.csv" LogicalName="E46.Tuning.EDC16C1-Vorlage.csv" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\E46.Core\E46.Core.csproj" />
     <ProjectReference Include="..\E46.Simulator\E46.Simulator.csproj" />
   </ItemGroup>

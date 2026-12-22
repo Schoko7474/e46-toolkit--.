@@ -6,7 +6,7 @@ namespace E46.Tuning.EcuFiles;
 
 public enum AreaKind
 {
-    /// <summary>Kennfeld aus der Definition des Benutzers.</summary>
+    /// <summary>Kennfeld aus der Definition (eigene Liste oder mitgelieferte Vorlage).</summary>
     DefinedMap,
 
     /// <summary>Struktur, die wie ein Kennfeld aussieht.</summary>
@@ -38,6 +38,9 @@ public sealed record EcuReport(
     IReadOnlyList<GuardRow> Guard,
     IReadOnlyList<ChecksumState> Checksums)
 {
+    /// <summary>Benutzte Definition; Muster der Vorlage sind hier schon durch die gefundenen Kennfelder ersetzt.</summary>
+    public MapDefinitionSet? Definitions { get; init; }
+
     public int ChangedBytes => Areas.Sum(a => a.ChangedBytes);
 
     public bool ChecksumsOk => Checksums.Count > 0 && Checksums.All(c => c.IsValid);
@@ -82,6 +85,7 @@ public static partial class EcuWorkshop
             findings.Add(new BinFinding(BinFindingLevel.Info, $"{definitions.Skipped} Einträge der Definition benutzen ein nicht unterstütztes Format und wurden ausgelassen."));
         }
 
+        definitions = definitions is null ? null : MapSearch.Resolve(definitions, original);
         var blocks = ChecksumDetector.Detect(original);
         var changes = ByteDiff.Compare(original, own);
         var areas = DescribeChanges(original, own, changes, definitions, blocks);
@@ -92,7 +96,10 @@ public static partial class EcuWorkshop
             findings.Add(new BinFinding(BinFindingLevel.Warning, $"{before.Family ?? vehicle.Engine.EcuFamily}: Diese Steuergeräte prüfen zusätzlich eine Signatur des Herstellers. Richtige Prüfsummen genügen dort nicht; ein geänderter Datenstand wird ohne Weiteres abgelehnt."));
         }
 
-        return new EcuReport(before, after, true, findings, areas, MotorGuard.Check(original, own, definitions, vehicle), [.. blocks.Select(b => new ChecksumState(b, b.IsValid(own)))]);
+        return new EcuReport(before, after, true, findings, areas, MotorGuard.Check(original, own, definitions, vehicle), [.. blocks.Select(b => new ChecksumState(b, b.IsValid(own)))])
+        {
+            Definitions = definitions,
+        };
     }
 
     private static void CheckContent(EcuFileInfo info, string subject, List<BinFinding> findings)
@@ -186,7 +193,7 @@ public static partial class EcuWorkshop
             if (Count(original, own, map.Address, map.End) is var changed and > 0)
             {
                 var values = map.Convert is null ? (map.ReadRaw(original)!, map.ReadRaw(own)!) : (map.Read(original)!, map.Read(own)!);
-                areas.Add(Describe(map.Address, map.End - map.Address, changed, AreaKind.DefinedMap, map.Name, values));
+                areas.Add(Describe(map.Address, map.End - map.Address, changed, AreaKind.DefinedMap, map.Suspected ? $"{map.Name} (vermutet)" : map.Name, values));
                 named.Add((map.Address, map.End));
             }
         }

@@ -86,8 +86,9 @@ public sealed class EcuFileViewTests
         Ui.Pump();
         Ui.Screenshot(window, "30_hex_vergleich.png");
 
-        // Das Original liegt als Kopie bereit und wird nie als Speicherziel angenommen.
-        var copy = Assert.Single(Directory.GetFiles(AppFolders.Get(AppFolders.EcuOriginals), "*_530d_original.bin"));
+        // Das Original liegt als schreibgeschützte Kopie bereit und wird nie als Speicherziel angenommen.
+        var copy = Assert.Single(Directory.GetFiles(AppFolders.Get(AppFolders.EcuBackups), "*_530d_original.bin"));
+        Assert.True(File.GetAttributes(copy).HasFlag(FileAttributes.ReadOnly));
         Assert.Equal(original, await File.ReadAllBytesAsync(copy, TestContext.Current.CancellationToken));
         Assert.True(page.IsOriginal("/tmp/530d_original.bin"));
         Assert.True(page.IsOriginal(copy));
@@ -110,7 +111,7 @@ public sealed class EcuFileViewTests
         Assert.Null(page.OwnName);
         await page.LoadDefinitionAsync("bild.xdf", "<html>");
         Assert.True(page.MessageIsError);
-        Assert.False(page.HasDefinitions);
+        Assert.True(page.IsTemplate); // eine unlesbare Datei verdrängt die Vorlage nicht
 
         var original = SyntheticEcuFile.Build(checksums: false);
         await page.LoadOriginalAsync("a.bin", original);
@@ -125,6 +126,102 @@ public sealed class EcuFileViewTests
         Assert.False(page.CanCorrect);
         Assert.Contains("kein Verfahren", page.ChecksumSummary, StringComparison.Ordinal);
         Assert.Null(page.BuildCorrected());
-        Assert.Contains(AppFolders.EcuOriginals, page.BackupText, StringComparison.Ordinal);
+        Assert.Contains(AppFolders.EcuBackups, page.BackupText, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public async Task Vorlage_ist_beim_320cd_gewaehlt_und_Schritt_4_legt_Datei_und_Bericht_ab()
+    {
+        var (window, vm) = Ui.OpenMainWindow();
+        var page = vm.Workshop;
+        window.Navigate(page);
+        Ui.Pump();
+        var view = Ui.FindView<EcuFileView>(window);
+        Assert.True(page.IsTemplate);
+        Assert.False(view.FindControl<Button>("TemplateButton")!.IsVisible);
+        Assert.False(view.FindControl<Button>("ExportButton")!.IsEffectivelyEnabled);
+
+        // Vor dem Vergleich speichert der Knopf die Vorlage als Beispiel; sie lässt sich wieder laden.
+        page.SaveAddressListCommand.Execute(null);
+        var maps = AppFolders.Get(AppFolders.Maps);
+        var example = MapDefinitionReader.Read(await File.ReadAllTextAsync(Path.Combine(maps, "EDC16C1-Beispiel.csv"), TestContext.Current.CancellationToken), "b.csv");
+        Assert.Equal(5, example.Patterns.Count);
+
+        var original = SyntheticEcuFile.Build();
+        var own = (byte[])original.Clone();
+        SyntheticEcuFile.Scale(own, SyntheticEcuFile.BoostData, 192, 1.06);
+        await page.LoadOriginalAsync("320cd_original.bin", original, "/tmp/320cd_original.bin");
+        await page.LoadOwnAsync("320cd Stage 1.bin", own);
+        Ui.Pump();
+        Assert.Equal(["Ladedruck", "Raildruck", "Begrenzer", "Fahrerwunsch"], page.Guard.Select(g => g.Subject));
+        Assert.Equal("in Ordnung, Adresse vermutet", page.Guard[0].StatusText);
+        Assert.False(page.Guard[0].IsOk);
+        Assert.True(page.Guard[3].IsOpen);
+        Assert.Contains("nicht gefunden: Fahrerwunsch-Drehmoment", page.DefinitionText, StringComparison.Ordinal);
+        Assert.False(page.HasExportConcerns);
+        Ui.Screenshot(window, "31_flash_export.png");
+
+        Assert.True(view.FindControl<Button>("ExportButton")!.IsEffectivelyEnabled);
+        await page.ExportCommand.ExecuteAsync(null);
+        await page.ExportCommand.ExecuteAsync(null);
+        Ui.Pump();
+        var folder = AppFolders.Get(AppFolders.ReadyToFlash);
+        Assert.Equal(2, Directory.GetFiles(folder, "*.bin").Length); // nichts überschrieben
+        Assert.Equal(2, Directory.GetFiles(folder, "*_Pruefbericht.txt").Length);
+        var written = await File.ReadAllBytesAsync(page.ExportPath!, TestContext.Current.CancellationToken);
+        Assert.True(EcuWorkshop.Compare(original, written, null, vm.State.Vehicle).ChecksumsOk);
+        Assert.Contains(page.ExportPath!, view.FindControl<TextBlock>("ExportInfo")!.Text, StringComparison.Ordinal);
+        Assert.Contains("320cd Stage 1.bin", await File.ReadAllTextAsync(page.ExportPath![..^4] + "_Pruefbericht.txt", TestContext.Current.CancellationToken), StringComparison.Ordinal);
+
+        // Nach dem Vergleich enthält die Liste die gefundenen Adressen.
+        page.SaveAddressListCommand.Execute(null);
+        Assert.Contains("0x4103C", await File.ReadAllTextAsync(Path.Combine(maps, "Adressliste_SW1037372345.csv"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+
+        // Überschrittene Grenze: Hinweis neben dem Knopf, aber keine Sperre.
+        SyntheticEcuFile.Scale(own, SyntheticEcuFile.BoostData, 192, 1.4);
+        await page.LoadOwnAsync("320cd Stage 3.bin", own);
+        Ui.Pump();
+        Assert.True(view.FindControl<Border>("ExportWarning")!.IsVisible);
+        Assert.Equal("Trotzdem exportieren", page.ExportLabel);
+        Assert.True(page.CanExport);
+        Assert.DoesNotContain("Gespeichert", page.ExportText, StringComparison.Ordinal);
+
+        // Abgewählt bleibt abgewählt, auch nach einem Fahrzeugwechsel.
+        await page.RemoveDefinitionCommand.ExecuteAsync(null);
+        await vm.SwitchVehicleAsync(VehicleCatalog.Get("e60-530d"));
+        await vm.SwitchVehicleAsync(VehicleCatalog.Get("e46-320cd"));
+        Assert.False(vm.Workshop.HasDefinitions);
+        Assert.True(vm.Workshop.CanUseTemplate);
+        await vm.Workshop.UseTemplateCommand.ExecuteAsync(null);
+        Assert.True(vm.Workshop.IsTemplate);
+    }
+
+    [AvaloniaFact]
+    public async Task Backup_wird_nie_ueberschrieben_und_alte_Kopien_ziehen_um()
+    {
+        AppFolders.RootOverride = Path.Combine(Path.GetTempPath(), "e46-app-tests", Guid.NewGuid().ToString("N"));
+        var legacy = Path.Combine(AppFolders.Root, "Original-Dateien");
+        Directory.CreateDirectory(legacy);
+        await File.WriteAllTextAsync(Path.Combine(legacy, "alt.bin"), "alt", TestContext.Current.CancellationToken);
+
+        var page = new EcuFileViewModel(new AppState());
+        var original = SyntheticEcuFile.Build();
+        await page.LoadOriginalAsync("a.bin", original);
+        var folder = AppFolders.Get(AppFolders.EcuBackups);
+        Assert.False(Directory.Exists(legacy));
+        Assert.True(File.GetAttributes(Path.Combine(folder, "alt.bin")).HasFlag(FileAttributes.ReadOnly));
+        var copy = Assert.Single(Directory.GetFiles(folder, "*_a.bin"));
+
+        // Aus dem Backup-Ordner geladen entsteht keine Kopie der Kopie.
+        await page.LoadOriginalAsync(Path.GetFileName(copy), original, copy);
+        Assert.Equal(2, Directory.GetFiles(folder).Length);
+
+        // Eine beschädigte Kopie bleibt liegen, das gute Backup kommt daneben.
+        File.SetAttributes(copy, FileAttributes.Normal);
+        await File.WriteAllTextAsync(copy, "kaputt", TestContext.Current.CancellationToken);
+        await page.LoadOriginalAsync("a.bin", original);
+        Assert.Equal(3, Directory.GetFiles(folder).Length);
+        Assert.Contains("_a_2.bin", page.BackupText, StringComparison.Ordinal);
+        Assert.Equal("kaputt", await File.ReadAllTextAsync(copy, TestContext.Current.CancellationToken));
     }
 }
