@@ -480,7 +480,7 @@ public sealed partial class DashboardViewModel : PageViewModel
             File.WriteAllText(path, JsonSerializer.Serialize(Gauges.Select(g => g.ToConfig()).ToList(), JsonOptions));
             LayoutMessage = $"Gespeichert: {path}";
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             LayoutMessage = $"Speichern fehlgeschlagen: {ex.Message}";
         }
@@ -560,19 +560,24 @@ public sealed partial class DashboardViewModel : PageViewModel
         {
             var path = LayoutPath();
             if (File.Exists(path) &&
-                JsonSerializer.Deserialize<List<GaugeConfig>>(File.ReadAllText(path), JsonOptions) is { Count: > 0 } saved &&
-                Available(saved.Select(Migrate)) is { Count: > 0 } usable)
+                JsonSerializer.Deserialize<List<GaugeConfig?>>(File.ReadAllText(path), JsonOptions) is { Count: > 0 } saved &&
+                Available(saved.OfType<GaugeConfig>().Where(HasUsableScale).Select(Migrate)) is { Count: > 0 } usable)
             {
                 return usable;
             }
         }
-        catch (Exception ex) when (ex is IOException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             // Beschädigte Einstellung: Standard verwenden.
+            AppLog.Error("Tacho-Belegung lesen", ex);
         }
 
         return DefaultLayoutForProfile();
     }
+
+    /// <summary>Skalenwerte, die sich anzeigen und bearbeiten lassen (die Eingabefelder rechnen mit decimal).</summary>
+    private static bool HasUsableScale(GaugeConfig config) =>
+        new[] { config.Min, config.Max, config.WarnFrom ?? 0, config.DangerFrom ?? 0, config.LowWarnBelow ?? 0 }.All(v => Math.Abs(v) < 1e9);
 
     /// <summary>Alte Standardskalen (bis 0.1) auf die E46-Diesel-Skalen heben; eigene Einstellungen bleiben.</summary>
     private static GaugeConfig Migrate(GaugeConfig config) => config switch

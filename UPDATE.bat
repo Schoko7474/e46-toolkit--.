@@ -15,6 +15,9 @@ rem   - ZIP-Ordner (Fluxbolt.exe aus dem Release): neueste EXE aus dem
 rem     Release "aktuell" laden und austauschen. Bei privatem Repository:
 rem     GitHub CLI "gh" (einmal "gh auth login") oder Umgebungsvariable
 rem     FLUXBOLT_GITHUB_TOKEN (Token mit Leserecht auf das Repository).
+rem
+rem  Eine mit Install-Desktop.bat eingerichtete Kopie in
+rem  %LOCALAPPDATA%\Fluxbolt wird in beiden Faellen mit aktualisiert.
 rem ======================================================================
 setlocal EnableExtensions
 
@@ -69,6 +72,7 @@ call :closeapp
 echo  [3/3] Neu bauen und starten ...
 call START.bat /neu
 if errorlevel 1 goto :failed
+call :updateinstalled "%CD%\app" "%CD%"
 echo.
 echo  Update fertig.
 if defined DIRTY echo  Hinweis: Deine Quellcode-Aenderungen liegen in "git stash list".
@@ -120,8 +124,9 @@ del /q "%TARGET%\Fluxbolt.alt.exe" >nul 2>nul
 if exist "%TARGET%\E46Toolkit.exe" del /q "%TARGET%\E46Toolkit.exe" >nul 2>nul
 rem Im ZIP-Ordner auch Updater und Kurzanleitung erneuern (nicht im Git-Ordner).
 if not exist "START.bat" (
-  for %%f in (UPDATE.bat LIESMICH.txt) do if exist "%WORK%\neu\%%f" copy /y "%WORK%\neu\%%f" "%CD%\%%f" >nul
+  for %%f in (UPDATE.bat Install-Desktop.bat LIESMICH.txt) do if exist "%WORK%\neu\%%f" copy /y "%WORK%\neu\%%f" "%CD%\%%f" >nul
 )
+call :updateinstalled "%WORK%\neu" "%WORK%\neu"
 rd /s /q "%WORK%" >nul 2>nul
 echo.
 echo  Update fertig - Fluxbolt startet.
@@ -130,6 +135,20 @@ timeout /t 4 >nul
 exit /b 0
 
 rem ---------------------------------------------------------------- Hilfen
+rem Eingerichtete Kopie erneuern. %1 = Ordner der neuen EXE, %2 = Ordner der Skripte
+:updateinstalled
+set "INSTALLED=%LOCALAPPDATA%\Fluxbolt"
+if not exist "%INSTALLED%\Fluxbolt.exe" goto :eof
+if /i "%TARGET%"=="%INSTALLED%" goto :eof
+copy /y "%~1\Fluxbolt.exe" "%INSTALLED%\Fluxbolt.exe" >nul
+if errorlevel 1 (
+  echo        Hinweis: Die Kopie in "%INSTALLED%" ist noch alt. Install-Desktop.bat holt das nach.
+  goto :eof
+)
+for %%f in (UPDATE.bat Install-Desktop.bat) do if exist "%~2\%%f" copy /y "%~2\%%f" "%INSTALLED%\%%f" >nul
+echo        Desktop-Version in "%INSTALLED%" ebenfalls aktualisiert.
+goto :eof
+
 :closeapp
 for %%p in (Fluxbolt.exe E46Toolkit.exe) do (
   tasklist /fi "imagename eq %%p" 2>nul | find /i "%%p" >nul

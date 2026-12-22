@@ -644,7 +644,7 @@ public sealed partial class DynoViewModel : PageViewModel
             ShowApproval(record);
             ResultChanged?.Invoke();
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             SetMessage($"Freigabeliste konnte nicht gespeichert werden: {ex.Message}", true);
         }
@@ -1158,7 +1158,7 @@ public sealed partial class DynoViewModel : PageViewModel
                         ShowApproval(record);
                     }
                 }
-                catch (IOException ex)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     SetMessage($"Sperre konnte nicht gespeichert werden: {ex.Message}", true);
                 }
