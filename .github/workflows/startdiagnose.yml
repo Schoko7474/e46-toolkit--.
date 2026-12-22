@@ -6,62 +6,38 @@ permissions:
   contents: read
 jobs:
   start:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: "1"
     defaults:
       run:
-        working-directory: C:\
+        working-directory: C:\e46
         shell: pwsh
     steps:
-      - name: Release-ZIP starten
+      - name: Quellcode holen
+        working-directory: C:\
         env:
-          GH_TOKEN: ${{ github.token }}
+          TOKEN: ${{ github.token }}
         run: |
-          mkdir C:\d, C:\out | Out-Null
-          gh release download aktuell -R ${{ github.repository }} -p Fluxbolt-win-x64.zip -D C:\d
-          Expand-Archive C:\d\Fluxbolt-win-x64.zip C:\d\app
-          (Get-Item C:\d\app\Fluxbolt.exe).VersionInfo.ProductVersion
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $docs = [Environment]::GetFolderPath('MyDocuments')
-          function Probe($name) {
-            "=== $name"
-            $start = Get-Date
-            $p = Start-Process C:\d\app\Fluxbolt.exe -PassThru
-            foreach ($i in 1..10) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { break } }
-            if ($p.HasExited) { "BEENDET nach {0:0.0} s, Code 0x{1:X8}" -f ($p.ExitTime - $start).TotalSeconds, $p.ExitCode }
-            else {
-              "laeuft. Fenster '$($p.MainWindowTitle)' Handle $($p.MainWindowHandle) antwortet $($p.Responding)"
-              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-              [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-              $bmp.Save("C:\out\$name.png")
-              Stop-Process -Id $p.Id -Force
-              Start-Sleep 1
-            }
-            Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=$start} -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'NET Runtime|Application Error|Windows Error' } | ForEach-Object { "--- $($_.ProviderName)"; $_.Message }
-            if (Test-Path "$docs\Fluxbolt\Logs\fluxbolt.log") { "--- fluxbolt.log"; Get-Content "$docs\Fluxbolt\Logs\fluxbolt.log" -Tail 60 }
-          }
-          $set = "$docs\Fluxbolt\Einstellungen"; $dyno = "$docs\Fluxbolt\Pruefstand"
-          function Reset-Data { if (Test-Path "$docs\Fluxbolt") { Remove-Item "$docs\Fluxbolt" -Recurse -Force }; mkdir $set, $dyno -Force | Out-Null }
-          Reset-Data; Set-Content "$dyno\freigaben.json" 'kaputt'; Probe 'freigabeliste-beschaedigt'
-          Reset-Data; Set-Content "$set\fahrzeug.json" '{"id":"e46-320cd","year":null}'; Probe 'fahrzeug-ohne-jahr'
-          Reset-Data; Set-Content "$set\fahrzeug.json" '{"id":"e90-335i","name":"BMW E90 335i"}'; Probe 'daten-040'
-          Remove-Item "$docs\Fluxbolt" -Recurse -Force
-          icacls $docs /deny "$($env:USERNAME):(OI)(CI)(W,AD,WD)" | Out-Null
-          Probe 'dokumente-gesperrt'
-          icacls $docs /remove:d $env:USERNAME | Out-Null
-          Set-Culture de-DE; Reset-Data; Probe 'deutsch'
-          Set-Culture en-US
-          $alt = $env:TEMP; mkdir 'C:\Jörg Müßig\Temp' -Force | Out-Null; $env:TEMP = $env:TMP = 'C:\Jörg Müßig\Temp'; Probe 'umlaut-temp'
-          $env:TEMP = $env:TMP = 'C:\gibt-es-nicht'; Probe 'temp-fehlt'
-          $env:TEMP = $env:TMP = $alt
-      - uses: actions/upload-artifact@v4
-        if: always()
+          git init --quiet C:\e46
+          git -C C:\e46 remote add origin "https://x-access-token:$env:TOKEN@github.com/${{ github.repository }}.git"
+          git -C C:\e46 fetch --quiet --depth 1 origin "${{ github.sha }}"
+          git -C C:\e46 checkout --quiet FETCH_HEAD
+      - uses: actions/setup-dotnet@v4
         with:
-          name: diagnose-${{ matrix.os }}
-          path: C:\out
-          if-no-files-found: ignore
+          dotnet-version: "10.0.x"
+      - name: EXE bauen
+        shell: cmd
+        run: call START.bat /nurbauen
+      - run: Compress-Archive -Path app/Fluxbolt.exe, Install-Desktop.bat, UPDATE.bat, tools/release/LIESMICH.txt -DestinationPath Fluxbolt-win-x64.zip -Force
+      - name: Starttest
+        run: ./tools/ci/Starttest.ps1 -Zip Fluxbolt-win-x64.zip
+      - name: Bilder ausgeben
+        if: always()
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem C:\starttest\*.png | ForEach-Object {
+            $b = [System.Drawing.Bitmap]::new($_.FullName); $m = [IO.MemoryStream]::new(); $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            "BILD $($_.BaseName) $([Convert]::ToBase64String($m.ToArray()))"
+          }
