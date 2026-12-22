@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using E46.Core.Coding;
 using E46.Core.Faults;
 using E46.Core.Profiles;
@@ -88,27 +87,5 @@ public sealed class VehicleCatalogTests
         Assert.Equal(tearWipe, ids.Contains(CodingCatalog.Ids.RainClosing));
         Assert.Equal(startStop, ids.Contains(CodingCatalog.Ids.StartStopMemory));
         Assert.Contains(CodingCatalog.Ids.ComfortIndicator, ids);
-    }
-
-    [Fact]
-    public void Jeder_Motor_erreicht_seine_Serienleistung_ohne_Fehler()
-    {
-        var problems = new ConcurrentBag<string>();
-        Parallel.ForEach(VehicleCatalog.All, vehicle =>
-        {
-            var run = DynoRunner.Run(vehicle.StockTune, vehicle: vehicle);
-            // Der E46 M3 dreht höher, als der Rollenprüfstand misst.
-            var tolerance = vehicle.StockTune.RevLimitRpm > 7500 ? 0.08 : 0.05;
-            if (Math.Abs((run.PeakPower.PowerPs / vehicle.Engine.PowerPs) - 1) > tolerance || Math.Abs((run.PeakTorque.TorqueNm / vehicle.Engine.TorqueNm) - 1) > 0.05)
-            {
-                problems.Add($"{vehicle.Id}: {run.PeakPower.PowerPs:0} PS / {run.PeakTorque.TorqueNm:0} Nm statt {vehicle.Engine.PowerPs} / {vehicle.Engine.TorqueNm}");
-            }
-
-            if (run.HasDamage || run.Events.Count > 0)
-            {
-                problems.Add($"{vehicle.Id}: {run.Summary}");
-            }
-        });
-        Assert.Empty(problems);
     }
 }

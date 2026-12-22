@@ -198,13 +198,13 @@ public sealed class SimulatorIntegrationTests
     [Fact]
     public async Task KeepAlive_HoldsSessionWithTesterPresent()
     {
-        var profile = TestVehicle.FastProfile(sessionTimeoutMs: 1200, keepAliveMs: 300);
+        var profile = TestVehicle.FastProfile(sessionTimeoutMs: 3000, keepAliveMs: 300);
         var (bus, _, trace) = await TestVehicle.ConnectAsync(profile, options: new BusOptions { KeepAlive = true });
         await using var _ = bus;
         var dde = profile.GetEcu("DDE");
 
         Assert.True((await EcuScanner.IdentifyAsync(bus, dde, Ct)).Reachable);
-        await Task.Delay(2000, Ct);
+        await Task.Delay(3600, Ct); // länger als die Sitzung ohne TesterPresent hält
         Assert.True((await EcuScanner.IdentifyAsync(bus, dde, Ct)).Reachable);
 
         var entries = trace.Snapshot();

@@ -28,7 +28,7 @@ einen vorhandenen Ordner aktualisiert `UPDATE.bat`.
 ### Sicherheit
 Das Hardware-Setup verändert nur das Motormodell: keine .bin-Dateien, keine unterdrückten Fehlercodes, keine Wirkung am echten Fahrzeug, keine Freigabe eines Datenstands. Es gibt weiterhin keine Wegfahrsperren- und keine Abgas-Abschaltfunktionen für echte Steuergeräte. Nur für Test-, Show- und Trackfahrzeuge auf abgesperrtem Gelände.
 
-Getestet: 368 Kern-Tests und 59 UI-Tests, Windows-Build in der CI.
+Getestet: 368 Kern-Tests und 60 UI-Tests, Windows-Build in der CI.
 
 ## 0.4.0 – 2026-12-22
 

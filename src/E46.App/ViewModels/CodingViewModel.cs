@@ -154,7 +154,8 @@ public sealed partial class CodingViewModel : PageViewModel
     private readonly AppState _state;
     private readonly DispatcherTimer _timer;
     private BodyModel? _body;
-    private CancellationTokenSource? _cts;
+    /// <summary>Immer nur ein Codiervorgang: Ein zweiter wartet, bis der erste fertig ist.</summary>
+    private readonly SemaphoreSlim _oneAtATime = new(1, 1);
 
     private readonly Dispatcher _ui = Dispatcher.UIThread;
 
@@ -712,18 +713,19 @@ public sealed partial class CodingViewModel : PageViewModel
 
     private async Task RunAsync(Func<CodingService, CancellationToken, Task> action)
     {
-        var bus = _state.Bus;
-        if (bus is null)
-        {
-            SetMessage("Nicht verbunden.", true);
-            return;
-        }
-
-        IsBusy = true;
-        _cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await _oneAtATime.WaitAsync();
         try
         {
-            await action(new CodingService(bus, BackupFolder), _cts.Token);
+            var bus = _state.Bus;
+            if (bus is null)
+            {
+                SetMessage("Nicht verbunden.", true);
+                return;
+            }
+
+            IsBusy = true;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            await action(new CodingService(bus, BackupFolder), timeout.Token);
         }
         catch (Exception ex) when (ex is DiagnosticException or CodingException or IOException or FormatException
                                        or OperationCanceledException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -732,9 +734,8 @@ public sealed partial class CodingViewModel : PageViewModel
         }
         finally
         {
-            _cts.Dispose();
-            _cts = null;
             IsBusy = false;
+            _oneAtATime.Release();
         }
     }
 

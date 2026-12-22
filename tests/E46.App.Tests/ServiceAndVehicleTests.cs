@@ -102,6 +102,23 @@ public sealed class ServiceAndVehicleTests
     }
 
     [AvaloniaFact]
+    public async Task Zweiter_Codiervorgang_waehrend_des_ersten_stoert_nicht()
+    {
+        var (_, vm) = Ui.OpenMainWindow(Fast);
+        await vm.Connection.ConnectCommand.ExecuteAsync(null);
+
+        // Wie das automatische Lesen beim Öffnen der Seite und ein gleichzeitiges „Codierung lesen“.
+        var first = vm.Coding.ReadCommand.ExecuteAsync(null);
+        Assert.True(vm.Coding.IsBusy);
+        await vm.Coding.ReadCommand.ExecuteAsync(null);
+        await first;
+        Assert.False(vm.Coding.IsBusy);
+        Assert.False(vm.Coding.MessageIsError, vm.Coding.Message);
+        Assert.StartsWith("Codierdaten von", vm.Coding.Message, StringComparison.Ordinal);
+        await vm.Connection.DisconnectCommand.ExecuteAsync(null);
+    }
+
+    [AvaloniaFact]
     public async Task Fahrzeugwechsel_laedt_Profil_Steuergeraete_und_Kennlinien_neu()
     {
         var (window, vm) = Ui.OpenMainWindow(Fast);

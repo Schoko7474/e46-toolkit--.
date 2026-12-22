@@ -92,7 +92,7 @@ Grundsätze:
 | `src/E46.Cli` | Kommandozeile `e46` |
 | `src/E46.App` | Desktop-App `Fluxbolt.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
 | `tests/E46.Tests` | 368 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand |
-| `tests/E46.App.Tests` | 59 UI-Tests (ohne Bildschirm), erzeugen Screenshots |
+| `tests/E46.App.Tests` | 60 UI-Tests (ohne Bildschirm), erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 
