@@ -34,6 +34,8 @@ cd /d "%~2"
 set "REPO=Schoko7474/e46-toolkit--."
 set "ASSET=TrackCore-win-x64.zip"
 set "WORK=%TEMP%\trackcore-update"
+rem Aus einem PowerShell-7-Fenster gestartet, faende Windows PowerShell sonst dessen Module und koennte nicht entpacken.
+set "PSModulePath="
 if not defined TRACKCORE_GITHUB_TOKEN if defined FLUXBOLT_GITHUB_TOKEN set "TRACKCORE_GITHUB_TOKEN=%FLUXBOLT_GITHUB_TOKEN%"
 
 set "DOCS="

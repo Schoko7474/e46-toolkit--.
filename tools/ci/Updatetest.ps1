@@ -12,8 +12,8 @@ function Assert($condition, $text) { if (-not $condition) { throw "FEHLER: $text
 function Assert-New($file) { Assert ((Test-Path $file) -and (Get-FileHash $file).Hash -eq (Get-FileHash $neu).Hash) "$file ist nicht die neue Version" }
 function Assert-Gone($path) { Assert (-not (Test-Path $path)) "$path ist noch da" }
 function Set-Old($file) { New-Item (Split-Path $file) -ItemType Directory -Force | Out-Null; Set-Content $file 'alte Version' }
-function Invoke-Update($folder) {
-    cmd /c "cd /d `"$folder`" && call UPDATE.bat < nul"
+function Invoke-Update($folder, $vorher = 'ver>nul') {
+    cmd /c "$vorher& cd /d `"$folder`" && call UPDATE.bat < nul"
     Assert ($LASTEXITCODE -eq 0) "UPDATE.bat in ${folder}: Code $LASTEXITCODE"
 }
 
@@ -29,7 +29,8 @@ git -C C:\e46 fetch --quiet --depth 1 origin 2f9e04aa57634c032aa72dcf0ee41351cf5
 git -C C:\e46 show 2f9e04a:UPDATE.bat | Set-Content "$zip\UPDATE.bat" -Encoding ascii
 Assert ((Get-Content "$zip\UPDATE.bat" -Raw) -match 'Fluxbolt-win-x64\.zip') 'UPDATE.bat von 0.6 nicht gefunden'
 
-Invoke-Update $zip
+# Wie beim Doppelklick: ohne die Module dieser PowerShell 7, mit denen der alte UPDATE.bat nicht entpacken kann
+Invoke-Update $zip 'set PSModulePath='
 Assert-New "$zip\Fluxbolt.exe"
 Assert-New "$altLokal\Fluxbolt.exe"
 Assert ((Get-Content "$zip\UPDATE.bat" -Raw) -match 'TrackCore-win-x64\.zip') 'Der alte Updater hat den neuen nicht mitgebracht'

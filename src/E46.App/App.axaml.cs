@@ -63,8 +63,9 @@ public sealed partial class App : Application
     }
 
     /// <summary>
-    /// Hinweis zum Umstieg: was übernommen wurde und ob die Programmdatei noch den alten Namen trägt. Der alte UPDATE.bat (bis 0.6) legt das neue Programm noch als Fluxbolt.exe ab. Der neue UPDATE.bat, den er
-    /// mitbringt, schließt den Umstieg ab.
+    /// Hinweis zum Umstieg: was übernommen wurde und ob die Programmdatei noch den alten Namen trägt. Der alte
+    /// UPDATE.bat (bis 0.6) legt das neue Programm noch als Fluxbolt.exe ab. Der neue UPDATE.bat, den er mitbringt,
+    /// schließt den Umstieg ab.
     /// </summary>
     internal static string? RenameNote(string? processPath)
     {
