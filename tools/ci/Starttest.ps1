@@ -10,7 +10,8 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Nur für den CI-Rechner: Der Test löscht Dokumente\Fluxbolt.' }
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -Namespace Fluxbolt -Name Win32 -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr window, uint message, System.IntPtr w, System.IntPtr l);'
+Add-Type -Namespace Fluxbolt -Name Win32 -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr window, uint message, System.IntPtr w, System.IntPtr l);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr window, int[] rect);'
 New-Item $Bilder -ItemType Directory -Force | Out-Null
 
 $docs = [Environment]::GetFolderPath('MyDocuments')
@@ -69,6 +70,9 @@ function Test-Start($name, $file = "$lokal\Fluxbolt.exe") {
     foreach ($size in 0, 1) {
         Assert ([Fluxbolt.Win32]::SendMessageW($process.MainWindowHandle, 0x7F, $size, 0) -ne 0) "$name`: Fenster ohne Symbol (Titelleiste/Taskleiste)"
     }
+    # Titelleiste sichtbar (ein maximiertes Fenster ragt mit seinem Rahmen wenige Pixel über den Bildschirm)
+    $rect = [int[]]::new(4); $null = [Fluxbolt.Win32]::GetWindowRect($process.MainWindowHandle, $rect)
+    Assert ($rect[0] -ge -12 -and $rect[1] -ge -12) "$name`: Fenster ragt über den Bildschirmrand ($($rect -join ', '))"
     Save-Screen $name
     $null = $process.CloseMainWindow()
     Assert ($process.WaitForExit(15000)) "$name`: lässt sich nicht schließen"

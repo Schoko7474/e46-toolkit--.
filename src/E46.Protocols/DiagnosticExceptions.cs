@@ -20,6 +20,12 @@ public class DiagnosticException : Exception
     public virtual bool IsTransient => false;
 }
 
+/// <summary>
+/// Die Verbindung ist getrennt – auch mitten in einer laufenden Abfrage (Fahrzeugwechsel, Kabel gezogen, „Trennen“).
+/// Als <see cref="DiagnosticException"/> zeigt sie jede Seite als Meldung an, statt die App zu beenden.
+/// </summary>
+public sealed class NotConnectedException() : DiagnosticException("Nicht verbunden.");
+
 /// <summary>Keine (vollständige) Antwort innerhalb der Wartezeit.</summary>
 public sealed class EcuTimeoutException(string message, byte[] partial) : DiagnosticException(message)
 {

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Headless.XUnit;
 using E46.App.Services;
 using E46.App.ViewModels;
@@ -225,4 +226,13 @@ public sealed class StartupTests : IDisposable
         Assert.StartsWith(Path.Combine(_pc, "Lokal"), diverted, StringComparison.Ordinal);
         Assert.Contains("Ursache C", File.ReadAllText(diverted!), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(2560, 1392, 1.0, true)]
+    [InlineData(1920, 1032, 1.0, true)]
+    [InlineData(1920, 1020, 1.25, false)]
+    [InlineData(1920, 1008, 1.5, false)]
+    [InlineData(1366, 720, 1.0, false)]
+    public void Fenster_wird_maximiert_wenn_es_nicht_auf_den_Bildschirm_passt(int width, int height, double scaling, bool fits) =>
+        Assert.Equal(fits, MainWindow.Fits(new Size(1440, 920), new PixelSize(width, height), scaling));
 }
