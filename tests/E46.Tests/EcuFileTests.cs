@@ -315,6 +315,14 @@ public sealed class EcuFileTests
     public void Unlesbare_Formeln_werden_abgelehnt_statt_geraten(string text) => Assert.Null(Equation.Parse(text));
 
     [Fact]
+    public void Tief_verschachtelte_Formeln_beenden_die_App_nicht()
+    {
+        Assert.Null(Equation.Parse(new string('(', 100_000) + "X" + new string(')', 100_000)));
+        Assert.Null(Equation.Parse(new string('-', 100_000) + "X"));
+        Assert.Equal(7, Equation.Parse(new string('(', 200) + "X" + new string(')', 200))!(7));
+    }
+
+    [Fact]
     public void Fehlerhafte_Definitionen_geben_eine_lesbare_Meldung()
     {
         Assert.Throws<FormatException>(() => MapDefinitionReader.Read("irgendwas", "x.csv"));

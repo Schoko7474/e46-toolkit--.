@@ -8,9 +8,12 @@ namespace E46.Tuning.EcuFiles;
 /// </summary>
 public static class Equation
 {
+    /// <summary>Längere Formeln gibt es nicht; die Grenze schützt vor beliebig tief verschachtelten Klammern (Stapelüberlauf).</summary>
+    private const int MaxLength = 500;
+
     public static Func<double, double>? Parse(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxLength)
         {
             return null;
         }

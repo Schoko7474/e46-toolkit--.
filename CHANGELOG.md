@@ -18,7 +18,7 @@ einen vorhandenen Ordner aktualisiert `UPDATE.bat`.
 - Die Werkstatt ist mit nachgebauten Dateien getestet, noch nicht mit einem echten Datenstand.
 - V8- und V10-Motoren sowie die M2/M3/M4 der F-Baureihen fehlen. Leistungsdaten und Bauzeiten stammen aus allgemeinem Wissen, einzelne Werte können abweichen.
 
-Getestet: 427 Kern-Tests, 94 UI-Tests und der Starttest auf Windows in der CI.
+Getestet: 428 Kern-Tests, 94 UI-Tests und der Starttest auf Windows in der CI.
 
 ## 0.5.1 – 2026-12-22
 
