@@ -3,12 +3,18 @@ namespace E46.Protocols.Kwp;
 /// <summary>KWP2000-Dienste und negative Antwortcodes (ISO 14230-3).</summary>
 public static class KwpCodes
 {
+    // Gesetzlich genormte OBD-Dienste (SAE J1979), nur lesend
+    public const byte ObdCurrentData = 0x01;
+    public const byte ObdStoredCodes = 0x03;
+    public const byte ObdVehicleInformation = 0x09;
+
     // Dienste (Service Identifier)
     public const byte StartDiagnosticSession = 0x10;
     public const byte EcuReset = 0x11;
     public const byte ClearDiagnosticInformation = 0x14;
     public const byte ReadStatusOfDtc = 0x17;
     public const byte ReadDtcByStatus = 0x18;
+    public const byte ReadDtcInformation = 0x19;
     public const byte ReadEcuIdentification = 0x1A;
     public const byte ReadDataByLocalIdentifier = 0x21;
     public const byte ReadDataByCommonIdentifier = 0x22;
@@ -34,6 +40,8 @@ public static class KwpCodes
     // Diagnosesitzungen
     public const byte DefaultSession = 0x81;
     public const byte ProgrammingSession = 0x85;
+    public const byte UdsDefaultSession = 0x01;
+    public const byte VagStandardSession = 0x89;
 
     // Negative Response Codes
     public const byte NrcGeneralReject = 0x10;

@@ -211,7 +211,7 @@ public sealed class DiagnosticBus : IAsyncDisposable
             try
             {
                 await EnsureLineAsync(line, cancellationToken).ConfigureAwait(false);
-                if (ecu.Protocol == EcuProtocol.Kwp2000)
+                if (ecu.Protocol == EcuProtocol.Kwp2000 && !line.Sessionless)
                 {
                     await EnsureKwpSessionAsync(ecu, line, cancellationToken).ConfigureAwait(false);
                 }

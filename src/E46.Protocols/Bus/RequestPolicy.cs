@@ -47,8 +47,12 @@ public sealed class RequestPolicy
             KwpCodes.ReadDataByCommonIdentifier,
             KwpCodes.ReadDtcByStatus,
             KwpCodes.ReadStatusOfDtc,
+            KwpCodes.ReadDtcInformation, // UDS
+            KwpCodes.ObdCurrentData,
+            KwpCodes.ObdStoredCodes,
+            KwpCodes.ObdVehicleInformation,
         },
-        new HashSet<byte> { KwpCodes.DefaultSession });
+        new HashSet<byte> { KwpCodes.DefaultSession, KwpCodes.UdsDefaultSession, KwpCodes.VagStandardSession });
 
     /// <summary>
     /// Nur-Lesen-Schutz für die Arbeit am echten Fahrzeug: Identifikation (Teile- und Bosch-Nummern,

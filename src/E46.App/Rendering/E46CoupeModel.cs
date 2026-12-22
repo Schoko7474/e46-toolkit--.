@@ -696,12 +696,12 @@ public static class E46CoupeModel
 
         foreach (var side in (ReadOnlySpan<float>)[1f, -1f])
         {
-            // Scheinwerfer: eine Klarglas-Abdeckung (Tropfenform, außen um die Ecke gezogen) über
-            // zwei Rundscheinwerfern mit Standlichtringen – außen Abblendlicht, innen Fernlicht.
+            // Scheinwerfer: eine Klarglas-Abdeckung über zwei Rundscheinwerfern mit Standlichtringen –
+            // außen Abblendlicht, innen Fernlicht. Sie endet vor dem Blinkerglas (schmale Fuge in Wagenfarbe).
             Vector2[] lampOutline =
             [
-                new(0.262f, 0.712f), new(0.45f, 0.716f), new(0.64f, 0.712f), new(0.77f, 0.700f), new(0.815f, 0.672f),
-                new(0.805f, 0.630f), new(0.73f, 0.606f), new(0.56f, 0.598f), new(0.38f, 0.600f), new(0.285f, 0.612f), new(0.255f, 0.650f),
+                new(0.262f, 0.712f), new(0.45f, 0.716f), new(0.62f, 0.714f), new(0.688f, 0.704f), new(0.713f, 0.676f),
+                new(0.713f, 0.634f), new(0.688f, 0.608f), new(0.56f, 0.598f), new(0.38f, 0.600f), new(0.285f, 0.612f), new(0.255f, 0.650f),
             ];
             SurfacePolygon(housing, Mirror(Spline(lampOutline, 48), side), 0.004f, front: true);
             var lowX = side * 0.640f;
@@ -716,7 +716,7 @@ public static class E46CoupeModel
             FrontRing(rings, highX, LampY, 0.048f, 0.058f, 0.011f);
 
             // Blinker (Facelift ab 2003): eigenes Glas außen neben dem Abblendlicht, um die Fahrzeugecke gezogen.
-            var indicator = CornerLens(side > 0 ? indLeft : indRight, side, 2.152f, 1.955f, 0.622f, 0.694f, 0.646f, 0.684f, 0.009f);
+            var indicator = CornerLens(side > 0 ? indLeft : indRight, side, 2.140f, 1.940f, 0.622f, 0.694f, 0.646f, 0.684f, 0.009f);
 
             lamps.Add(new LampSpot(lowCenter.Position + (lowCenter.Normal * LampGap), lowCenter.Normal, LampKind.LowBeam, 0.55f));
             lamps.Add(new LampSpot(highCenter.Position + (highCenter.Normal * LampGap), highCenter.Normal, LampKind.HighBeam, 0.55f));

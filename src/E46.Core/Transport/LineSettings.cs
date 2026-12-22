@@ -17,7 +17,7 @@ public enum WakeupMode
     /// <summary>KWP2000 Fast-Init: 25 ms Low, 25 ms High, danach StartCommunication.</summary>
     FastInit,
 
-    /// <summary>5-Baud-Reizung (ISO 9141). In Phase 1 noch nicht implementiert.</summary>
+    /// <summary>5-Baud-Reizung (ISO 9141) für KWP1281, übernimmt der KWP1281-Transport.</summary>
     FiveBaud,
 }
 
@@ -65,6 +65,12 @@ public sealed record LineSettings
 
     /// <summary>Intervall für TesterPresent, solange eine Sitzung aktiv gehalten wird.</summary>
     public int KeepAliveIntervalMs { get; init; } = 2000;
+
+    /// <summary>
+    /// Leitung ohne K-Line-Sitzung (D-CAN, ENET, CAN-Adapter): weder Reizung noch StartCommunication,
+    /// StopCommunication oder TesterPresent.
+    /// </summary>
+    public bool Sessionless { get; init; }
 
     /// <summary>Dauer eines Zeichens auf der Leitung (Start + Daten + Parität + Stop).</summary>
     public double ByteTimeMs =>

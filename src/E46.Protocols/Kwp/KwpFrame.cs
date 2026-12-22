@@ -15,6 +15,7 @@ public static class KwpFrame
     public const byte PhysicalAddressing = 0x80;
     public const byte FunctionalAddressing = 0xC0;
     public const int MaxShortLength = 0x3F;
+    public const int ExtendedLengthBytes = 2;
 
     public static byte Checksum(ReadOnlySpan<byte> bytes)
     {
@@ -73,9 +74,31 @@ public static class KwpFrame
         if (length == 0)
         {
             length = header[after];
+            if (length == 0 && header.Length >= after + ExtendedLengthBytes + 1)
+            {
+                // Lange Antwort: Längenbyte 0, danach die Länge in zwei Byte (D-CAN, ENET, CAN-Adapter).
+                return 1 + after + ExtendedLengthBytes + ((header[after + 1] << 8) | header[after + 2]) + 1;
+            }
         }
 
         return 1 + after + length + 1;
+    }
+
+    /// <summary>True, wenn nach dem Header noch zwei Längenbytes folgen.</summary>
+    public static bool HasExtendedLength(ReadOnlySpan<byte> header) =>
+        (header[0] & 0x3F) == 0 && header.Length > HeaderBytesAfterFormat(header[0]) && header[HeaderBytesAfterFormat(header[0])] == 0;
+
+    /// <summary>Wie <see cref="Encode"/>, für Antworten der Gateways auch über 255 Byte.</summary>
+    public static byte[] EncodeLong(byte target, byte source, ReadOnlySpan<byte> data)
+    {
+        if (data.Length <= byte.MaxValue)
+        {
+            return Encode(target, source, data);
+        }
+
+        byte[] frame = [PhysicalAddressing, target, source, 0, (byte)(data.Length >> 8), (byte)data.Length, .. data, 0];
+        frame[^1] = Checksum(frame.AsSpan(0, frame.Length - 1));
+        return frame;
     }
 
     public static KwpMessage Decode(ReadOnlySpan<byte> frame)
@@ -107,7 +130,8 @@ public static class KwpFrame
         var hasAddress = (format & 0xC0) != 0;
         byte? target = hasAddress ? frame[1] : null;
         byte? source = hasAddress ? frame[2] : null;
-        var data = frame[(1 + after)..^1].ToArray();
+        var start = 1 + after + (frame.Length > 1 + after + 1 && HasExtendedLength(frame) ? ExtendedLengthBytes : 0);
+        var data = frame[start..^1].ToArray();
         if (data.Length == 0)
         {
             throw new FrameFormatException("KWP-Telegramm ohne Daten.");

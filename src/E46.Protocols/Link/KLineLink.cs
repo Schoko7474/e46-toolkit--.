@@ -88,6 +88,11 @@ public sealed class KLineLink
         var header = headerRest == 0
             ? format
             : Concat(format, await ReadExactAsync(headerRest, interByte, interByte, format, cancellationToken).ConfigureAwait(false));
+        if (KwpFrame.HasExtendedLength(header))
+        {
+            header = Concat(header, await ReadExactAsync(KwpFrame.ExtendedLengthBytes, interByte, interByte, header, cancellationToken).ConfigureAwait(false));
+        }
+
         var total = KwpFrame.TotalLength(header);
         var rest = await ReadExactAsync(total - header.Length, interByte, interByte, header, cancellationToken).ConfigureAwait(false);
         var frame = Concat(header, rest);
