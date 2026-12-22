@@ -52,9 +52,10 @@ public sealed partial class ConnectionViewModel : PageViewModel
     {
         _state = state;
         _state.PropertyChanged += OnStateChanged;
-        SelectedEcho = EchoOptions[0];
+        Scenarios = [.. AllScenarios.Where(s => s.Scenario != EngineScenario.DynoPull || state.Vehicle.TuningUnlocked)];
         SelectedScenario = Scenarios[1];
         InitializeHardware();
+        LoadCableSettings();
         RefreshPorts();
         UpdateSetup();
     }
@@ -66,7 +67,9 @@ public sealed partial class ConnectionViewModel : PageViewModel
         new(EchoMode.None, "Kabel ohne Echo"),
     ];
 
-    public IReadOnlyList<ScenarioOption> Scenarios { get; } =
+    public IReadOnlyList<ScenarioOption> Scenarios { get; }
+
+    private static readonly ScenarioOption[] AllScenarios =
     [
         new(EngineScenario.IgnitionOn, "Zündung an, Motor aus", "Wie vor dem Flashen: Drehzahl 0, Batteriespannung ohne Lichtmaschine."),
         new(EngineScenario.Idle, "Leerlauf", "Motor im Leerlauf, Kaltstart bei 15 °C."),
@@ -99,11 +102,12 @@ public sealed partial class ConnectionViewModel : PageViewModel
     public bool IsManualScenario => SelectedScenario.Scenario == EngineScenario.Manual;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowSerialSettings), nameof(ShowAssistant), nameof(ShowCableUnsupported))]
+    [NotifyPropertyChangedFor(nameof(ShowSerialSettings), nameof(ShowAssistant), nameof(ShowAdapterMismatch))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
     public partial bool UseSimulator { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAdapterMismatch))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
     public partial SerialPortInfo? SelectedPort { get; set; }
 
@@ -157,7 +161,7 @@ public sealed partial class ConnectionViewModel : PageViewModel
         var found = PortSource();
         if (!found.SequenceEqual(Ports))
         {
-            var selected = SelectedPort?.PortName;
+            var selected = SelectedPort?.PortName ?? _state.Cable.PortName;
             var known = Ports.Select(p => p.PortName).ToHashSet(StringComparer.OrdinalIgnoreCase);
             Ports.Clear();
             foreach (var port in found)
@@ -182,22 +186,26 @@ public sealed partial class ConnectionViewModel : PageViewModel
         Results.Clear();
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            if (UseSimulator)
+            if (UseSimulator && _state.Detection is not null)
             {
+                // Zurück vom echten Fahrzeug: Seiten mit dem Simulator-Profil neu aufbauen.
+                await _state.RequestWorkspaceAsync(new WorkspaceRequest(_state.Vehicle, Scenario: SelectedScenario.Scenario));
+            }
+            else if (UseSimulator)
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
                 await _state.ConnectSimulatorAsync(SelectedScenario.Scenario, cts.Token);
                 ApplySimulatorSettings();
                 StatusMessage = $"Simulator verbunden – virtueller {_state.Vehicle.ShortName}. Jetzt „Steuergeräte suchen“.";
             }
             else
             {
-                var port = SelectedPort ?? throw new InvalidOperationException("Kein COM-Port ausgewählt.");
-                await _state.ConnectSerialAsync(port.PortName, new SerialOptions { Dtr = Dtr, Rts = Rts }, SelectedEcho.Mode, cts.Token);
-                StatusMessage = $"Verbunden über {port.PortName}. {SafeReadTitle}. Zündung an? Dann „Steuergeräte suchen“.";
+                await DetectAsync();
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or OperationCanceledException)
         {
+            StatusMessage = null;
             ErrorMessage = $"Verbindung fehlgeschlagen: {ex.Message}";
         }
         finally
@@ -295,7 +303,7 @@ public sealed partial class ConnectionViewModel : PageViewModel
 
     partial void OnEchoEnabledChanged(bool value) => ApplySimulatorSettings();
 
-    private bool CanConnect() => !IsBusy && (UseSimulator || (SelectedPort is not null && CableSupported));
+    private bool CanConnect() => !IsBusy && (UseSimulator || SelectedPort is not null || SelectedAdapter?.Kind is AdapterKind.Auto or AdapterKind.Enet);
 
     private bool CanUseConnection() => !IsBusy && _state.IsConnected;
 
@@ -332,6 +340,7 @@ public sealed partial class ConnectionViewModel : PageViewModel
         OnPropertyChanged(nameof(IsConnected));
         OnPropertyChanged(nameof(IsDisconnected));
         OnPropertyChanged(nameof(IsSimulationActive));
+        OnPropertyChanged(nameof(ShowAdapterMismatch));
         ConnectCommand.NotifyCanExecuteChanged();
         DisconnectCommand.NotifyCanExecuteChanged();
         ScanCommand.NotifyCanExecuteChanged();

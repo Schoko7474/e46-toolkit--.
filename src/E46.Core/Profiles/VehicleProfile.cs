@@ -64,6 +64,21 @@ public enum DtcFormat
 
     /// <summary>DS2: je Eintrag 1 Byte Code + 1 Byte Status + 1 Byte Häufigkeit.</summary>
     Byte1StatusCount,
+
+    /// <summary>BMW D-CAN (KWP2000): 2 Byte BMW-Code (hexadezimal) + 1 Byte Status.</summary>
+    BmwHex2,
+
+    /// <summary>BMW F/G (UDS): 3 Byte BMW-Code (hexadezimal) + 1 Byte UDS-Status.</summary>
+    BmwUds,
+
+    /// <summary>VAG Motor/Getriebe (KWP1281, TP2.0): 2 Byte VAG-Nummer (16384 + P-Code) oder SAE-Code + Status.</summary>
+    VagEngine,
+
+    /// <summary>VAG übrige Steuergeräte (KWP1281, TP2.0): fünfstellige VAG-Nummer + Status.</summary>
+    VagBody,
+
+    /// <summary>VAG UDS: 2 Byte SAE-Code + 1 Byte Fehlerart + 1 Byte UDS-Status.</summary>
+    VagUds,
 }
 
 /// <summary>Fehlerspeicher-Zugriff eines Steuergeräts (Anfragen sind Annahmen, solange <see cref="Verified"/> false ist).</summary>
@@ -208,6 +223,11 @@ public sealed class VehicleProfile
     public string Description { get; init; } = string.Empty;
 
     public string Disclaimer { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Leitung, wenn das Profil zu einem echten Fahrzeug gehört (<see cref="LiveProfiles"/>). null = Simulator-Profil.
+    /// </summary>
+    public E46.Core.Vehicles.LiveLink? Link { get; init; }
 
     public required IReadOnlyDictionary<string, LineSettings> Lines { get; init; }
 

@@ -35,6 +35,7 @@ internal static class Program
           --dtr / --rts        DTR bzw. RTS setzen (nur falls das Kabel es braucht)
           --trace datei.txt    Telegramm-Mitschnitt in Datei schreiben
           --fahrzeug id        Fahrzeug, z. B. e90-335i oder golf4-19tdi-arl (Standard: e46-320cd)
+          --baujahr 2004       Baujahr innerhalb der Bauzeit des Modells
           --profile datei.json Eigenes Fahrzeugprofil statt des eingebauten
           --scenario name      Simulator: ignition | idle | freerev | dyno (Standard: idle)
           --defekt Name        Simulator: Defekt einbauen, z. B. VntVacuumLeak, MafDrift, LowBeamLeft
@@ -101,7 +102,7 @@ internal static class Program
         foreach (var vehicle in VehicleCatalog.All)
         {
             Console.WriteLine($"{vehicle.Id,-20} {vehicle.Name} · {vehicle.Engine.Summary}");
-            Console.WriteLine($"{string.Empty,-20} Kabel: {vehicle.Connection.SwitchPosition} · {(vehicle.RealVehicleSupported ? "echtes Fahrzeug: nur lesen" : "nur Simulator")}");
+            Console.WriteLine($"{string.Empty,-20} {vehicle.YearFrom}–{vehicle.YearTo} · {string.Join(", ", vehicle.Generation.Links.Select(VehicleGenerations.Describe))} · {(vehicle.IsTuningModel ? "mit Prüfstand" : "Diagnose, Codierung, Service")}");
         }
 
         return 0;
@@ -311,7 +312,9 @@ internal static class Program
         options.Get("profile") is { } path ? ProfileLoader.LoadFile(path) : ProfileLoader.Load(VehicleOf(options));
 
     private static VehicleSpec VehicleOf(Options options) =>
-        options.Get("fahrzeug") is { } id ? VehicleCatalog.Get(id) : VehicleCatalog.Default;
+        options.Get("fahrzeug") is { } id
+            ? options.Get("baujahr") is { } year ? VehicleCatalog.Get(id).WithYear(int.Parse(year, CultureInfo.InvariantCulture)) : VehicleCatalog.Get(id)
+            : VehicleCatalog.Default;
 
     private static async Task<int> FaultsAsync(Options options, CancellationToken cancellationToken)
     {
@@ -363,6 +366,11 @@ internal static class Program
     private static int Dyno(Options options)
     {
         var vehicle = VehicleOf(options);
+        if (!vehicle.TuningUnlocked)
+        {
+            return Fail($"{vehicle.Name}: {VehicleSpec.TuningLockedNote}.");
+        }
+
         var ident = E46.Tuning.SimBin.SoftwareIdentFor(vehicle.Engine.Code);
         E46.Core.Tuning.TuneMap tune;
         string name;
@@ -455,7 +463,7 @@ internal static class Program
             {
                 if (!vehicle.RealVehicleSupported)
                 {
-                    throw new InvalidOperationException($"{vehicle.Name}: {vehicle.RealVehicleNote}");
+                    throw new InvalidOperationException($"{vehicle.Name}: Die Kommandozeile spricht am Kabel nur E46-Diesel über die K-Line. Die App Fluxbolt erkennt das Fahrzeug über „Verbinden“ automatisch.");
                 }
 
                 transport = new SerialKLineTransport(port, new SerialOptions { Dtr = options.Has("dtr"), Rts = options.Has("rts") });

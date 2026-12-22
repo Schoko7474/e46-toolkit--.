@@ -38,6 +38,7 @@ public sealed class ViewLocator : IDataTemplate
             PerformanceViewModel => new PerformanceView(),
             TraceViewModel => new TraceView(),
             PlaceholderViewModel => new PlaceholderView(),
+            TuningLockedViewModel => new TuningLockedView(),
             _ => new TextBlock { Text = "Keine Ansicht für " + param.GetType().Name },
         };
         _cache.AddOrUpdate(param, view);

@@ -11,7 +11,7 @@ namespace E46.Diagnostics;
 /// <summary>Ein gelesener Fehlerspeichereintrag mit Reparaturhilfe.</summary>
 public sealed record FaultEntry(
     EcuDefinition Ecu,
-    ushort RawCode,
+    int RawCode,
     string Code,
     DtcState State,
     bool WarningLamp,
@@ -64,10 +64,12 @@ public sealed class FaultMemoryService(DiagnosticBus bus, DtcKnowledgeBase knowl
                 DtcEnvironment? env = null;
                 if (faults.EnvironmentRequest is { } envPrefix)
                 {
-                    env = await TryReadEnvironmentAsync(ecu, envPrefix, code, cancellationToken).ConfigureAwait(false);
+                    env = await TryReadEnvironmentAsync(ecu, envPrefix, (ushort)code, cancellationToken).ConfigureAwait(false);
                 }
 
-                var (state, lamp) = DtcCodec.DecodeStatus(status);
+                var (state, lamp) = faults.Format is DtcFormat.BmwUds or DtcFormat.VagUds
+                    ? DtcCodec.DecodeUdsStatus(status)
+                    : DtcCodec.DecodeStatus(status);
                 var text = FormatCode(faults.Format, code);
                 var info = knowledge.Find(ecu.Id, text);
                 entries.Add(new FaultEntry(
@@ -99,34 +101,59 @@ public sealed class FaultMemoryService(DiagnosticBus bus, DtcKnowledgeBase knowl
             .ConfigureAwait(false);
     }
 
-    /// <summary>Fehlercode als Text (DDE: SAE-Format, DS2: zweistellig hex).</summary>
-    public static string FormatCode(DtcFormat format, ushort code) => format == DtcFormat.Sae2Status
-        ? DtcCodec.ToSae(code)
-        : code.ToString("X2", CultureInfo.InvariantCulture);
+    /// <summary>Fehlercode als Text, so wie ihn Werkstatt und Fehlerlisten nennen.</summary>
+    public static string FormatCode(DtcFormat format, int code) => format switch
+    {
+        DtcFormat.Sae2Status => DtcCodec.ToSae((ushort)code),
+        DtcFormat.VagUds => DtcCodec.ToSae((ushort)(code >> 8)),
+        DtcFormat.VagEngine => DtcCodec.VagEngineCode(code),
+        DtcFormat.VagBody => code.ToString("00000", CultureInfo.InvariantCulture),
+        DtcFormat.BmwHex2 => code.ToString("X4", CultureInfo.InvariantCulture),
+        DtcFormat.BmwUds => code.ToString("X6", CultureInfo.InvariantCulture),
+        _ => code.ToString("X2", CultureInfo.InvariantCulture),
+    };
 
-    /// <summary>Zerlegt die Antwort (ohne Dienst-/Statusbyte): Anzahl, dann die Einträge.</summary>
-    public static IReadOnlyList<(ushort Code, byte Status, int Count)> Parse(DtcFormat format, ReadOnlySpan<byte> data)
+    /// <summary>
+    /// Zerlegt die Antwort (ohne Dienst-/Statusbyte). KWP2000 und DS2: Anzahl, dann je drei Byte.
+    /// UDS: Unterfunktion und Statusmaske, dann je vier Byte bis zum Ende.
+    /// </summary>
+    public static IReadOnlyList<(int Code, byte Status, int Count)> Parse(DtcFormat format, ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
         {
             throw new UnexpectedResponseException("Fehlerspeicher: leere Antwort.");
         }
 
+        var result = new List<(int, byte, int)>();
+        if (format is DtcFormat.BmwUds or DtcFormat.VagUds)
+        {
+            if (data.Length < 2 || (data.Length - 2) % 4 != 0)
+            {
+                throw new UnexpectedResponseException($"Fehlerspeicher: unvollständige UDS-Antwort ({Hex.Format(data)}).");
+            }
+
+            for (var i = 2; i < data.Length; i += 4)
+            {
+                result.Add(((data[i] << 16) | (data[i + 1] << 8) | data[i + 2], data[i + 3], 1));
+            }
+
+            return result;
+        }
+
         var count = data[0];
-        var entryLength = 3;
+        const int entryLength = 3;
         if (data.Length < 1 + (count * entryLength))
         {
             throw new UnexpectedResponseException(
                 $"Fehlerspeicher: {count} Einträge gemeldet, aber nur {data.Length - 1} Byte Daten ({Hex.Format(data)}).");
         }
 
-        var result = new List<(ushort, byte, int)>(count);
         for (var i = 0; i < count; i++)
         {
             var e = data.Slice(1 + (i * entryLength), entryLength);
-            result.Add(format == DtcFormat.Sae2Status
-                ? ((ushort)((e[0] << 8) | e[1]), e[2], 1)
-                : (e[0], e[1], e[2]));
+            result.Add(format == DtcFormat.Byte1StatusCount
+                ? (e[0], e[1], e[2])
+                : ((e[0] << 8) | e[1], e[2], 1));
         }
 
         return result;

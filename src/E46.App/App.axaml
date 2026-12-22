@@ -315,12 +315,27 @@
         </Style>
 
         <!-- Fahrzeugwahl in der Kopfzeile -->
-        <Style Selector="ComboBox.vehicle">
+        <Style Selector="ToggleButton.vehicle">
             <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
             <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="12,6,8,6" />
+            <Setter Property="Padding" Value="12,6,12,6" />
             <Setter Property="MinWidth" Value="380" />
+            <Setter Property="MaxWidth" Value="470" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="ToggleButton.vehicle /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.vehicle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource Surface3Brush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.vehicle:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource Surface3Brush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         </Style>
         <Style Selector="Slider">
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />

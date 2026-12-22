@@ -86,6 +86,7 @@ public sealed partial class DynoView : UserControl
         _charts.Add(engine.IsPetrol
             ? CreateChart("Zündwinkelrücknahme (Klopfen)", "°KW", "0.0", p => p.KnockDegrees, limits.KnockDegrees, DamageSeverity.Warning, EngineModel.KnockRetard)
             : CreateChart("Rauchtrübung", "1/m", "0.0", p => p.SootK, limits.SootK, DamageSeverity.Warning, EngineModel.Soot));
+        _charts.Add(CreateChart("Abgasgegendruck", "mbar", "0", p => p.BackpressureHpa, null, null, null));
         PowerCard.Child = BuildPowerCard(limits);
         foreach (var chart in _charts.Where(c => !c.Big))
         {

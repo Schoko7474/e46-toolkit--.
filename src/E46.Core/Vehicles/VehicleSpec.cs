@@ -40,6 +40,9 @@ public enum InjectionSystem
 
     /// <summary>Benzin-Direkteinspritzung mit Hochdruckpumpe.</summary>
     GasolineDirect,
+
+    /// <summary>Benzin-Saugrohreinspritzung (kein Hochdrucksystem).</summary>
+    PortInjection,
 }
 
 /// <summary>Diagnoseleitung am OBD-Stecker.</summary>
@@ -127,12 +130,18 @@ public sealed record EngineSpec(
     /// <summary>Wirkungsgradfaktor des Motormodells (Abstimmung auf die Werksangabe).</summary>
     public double EfficiencyFactor { get; init; } = 1.0;
 
+    /// <summary>Luftaufwand des Motormodells (null = Standard: Diesel 0,85, Benziner 0,92). Saugmotoren mit Schwingrohr liegen höher.</summary>
+    public double? VolumetricEfficiency { get; init; }
+
     /// <summary>Zulässige Abgastemperatur vor Turbine im Dauerbetrieb [°C] (Benziner halten mehr aus als Diesel).</summary>
     public double ExhaustLimitC { get; init; } = 850;
 
     public bool IsPetrol => Fuel == FuelKind.Petrol;
 
     public bool IsUnitInjector => Injection == InjectionSystem.UnitInjector;
+
+    /// <summary>Motor mit Aufladung. Saugmotoren haben weder Lader noch Ladedruckfehler.</summary>
+    public bool Turbocharged { get; init; } = true;
 
     /// <summary>Leerlaufregelung kann Zylinder in mg/Hub abgleichen (Diesel); Benziner in % Gemischkorrektur.</summary>
     public string InjectorCorrectionUnit => IsPetrol ? "%" : "mg/Hub";
@@ -159,6 +168,9 @@ public sealed record DrivetrainSpec(
 
     /// <summary>Zugkraftunterbrechung beim Schalten unter Volllast [s].</summary>
     public double ShiftSeconds { get; init; } = Automatic ? 0.12 : 0.40;
+
+    /// <summary>Elektronische Höchstgeschwindigkeitsbegrenzung ab Werk [km/h] (null = keine).</summary>
+    public double? SpeedLimiterKmh { get; init; }
 }
 
 /// <summary>Starterbatterie und Energiemanagement.</summary>
@@ -213,11 +225,50 @@ public sealed record VehicleSpec
     /// <summary>Diagnoseanschluss und Kabeleinstellung (Verbindungsassistent).</summary>
     public required DiagnosticConnection Connection { get; init; }
 
-    /// <summary>Echtes Fahrzeug über das K+DCAN-Kabel (K-Line) lesbar.</summary>
-    public bool RealVehicleSupported { get; init; }
+    /// <summary>Baureihe im Katalog (Marke, Baureihe, Diagnoseleitungen).</summary>
+    public required string GenerationId { get; init; }
 
-    /// <summary>Warum das echte Fahrzeug (noch) nicht unterstützt wird.</summary>
-    public string RealVehicleNote { get; init; } = string.Empty;
+    public VehicleGeneration Generation => VehicleGenerations.Get(GenerationId);
+
+    /// <summary>Modell innerhalb der Baureihe, z. B. „320cd Coupé“.</summary>
+    public required string ModelName { get; init; }
+
+    /// <summary>Erstes und letztes Baujahr dieses Modells.</summary>
+    public required int YearFrom { get; init; }
+
+    public required int YearTo { get; init; }
+
+    public IReadOnlyList<int> Years => [.. Enumerable.Range(YearFrom, YearTo - YearFrom + 1)];
+
+    /// <summary>
+    /// Freigeschaltetes Motorsport-/Testfahrzeug: Prüfstand, Test-Maps und Performance-Timer. Alle anderen
+    /// Fahrzeuge haben Diagnose, Codierung und Service.
+    /// </summary>
+    public bool IsTuningModel { get; init; }
+
+    /// <summary>Freischaltung gilt nur für dieses Baujahr (null = alle Baujahre des Modells).</summary>
+    public int? TuningYear { get; init; }
+
+    public bool TuningUnlocked => IsTuningModel && (TuningYear is null || TuningYear == Year);
+
+    /// <summary>Hinweis, wenn Prüfstand und Tuning für das Fahrzeug gesperrt sind.</summary>
+    public const string TuningLockedNote = "Für dieses Fahrzeugprofil sind nur Diagnose, Codierung & Service hinterlegt";
+
+    /// <summary>Fahrzeug, dessen Motormodell und Motorprofil der Simulator nutzt (null = eigenes).</summary>
+    public string? EngineBaseId { get; init; }
+
+    /// <summary>Fahrzeug, dessen Karosserie-Steuergeräte der Simulator nutzt (null = eigene).</summary>
+    public string? BodyBaseId { get; init; }
+
+    /// <summary>Dasselbe Modell mit anderem Baujahr (auf die Bauzeit begrenzt).</summary>
+    public VehicleSpec WithYear(int year)
+    {
+        year = Math.Clamp(year, YearFrom, YearTo);
+        return year == Year ? this : this with { Year = year, Name = Name.Replace($"({Year})", $"({year})", StringComparison.Ordinal) };
+    }
+
+    /// <summary>Messwerte und Steuergeräte des Simulator-Profils gelten auch am Kabel (E46-Diesel über K-Line).</summary>
+    public bool RealVehicleSupported { get; init; }
 
     /// <summary>Fahrzeug des VW-Konzerns (VW, Audi, Seat, Škoda).</summary>
     public bool IsVag => Family is VehicleFamily.Pq34 or VehicleFamily.Pq35;
@@ -229,21 +280,10 @@ public sealed record VehicleSpec
     public string ServiceSystem => HasCbs ? "CBS" : IsVag ? "WIV" : "SIA";
 
     /// <summary>Kurzname des Lichtmoduls (Rolle LSZ).</summary>
-    public string LightModuleName => Family switch
-    {
-        VehicleFamily.E46 => "LSZ",
-        VehicleFamily.E9x => "FRM2",
-        VehicleFamily.F0x => "FRM3",
-        _ => "BNS",
-    };
+    public string LightModuleName => Generation.LightModule;
 
     /// <summary>Kurzname der Zugangsberechtigung (Rolle EWS; wird nur gelesen).</summary>
-    public string AccessModuleName => Family switch
-    {
-        VehicleFamily.E46 => "EWS",
-        VehicleFamily.E9x or VehicleFamily.F0x => "CAS",
-        _ => "WFS",
-    };
+    public string AccessModuleName => Generation.AccessModule;
 
     /// <summary>Kurzname der Fahrgestellnummer, wie ihn die Steuergeräte speichern (letzte 7 Zeichen).</summary>
     public string ShortVin => SimulatorVin[^7..];

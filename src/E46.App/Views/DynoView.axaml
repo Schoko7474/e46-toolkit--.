@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:E46.App.ViewModels"
              xmlns:controls="using:E46.App.Controls"
+             xmlns:views="using:E46.App.Views"
              x:Class="E46.App.Views.DynoView"
              x:DataType="vm:DynoViewModel">
 
@@ -174,6 +175,8 @@
                     </StackPanel>
                 </Border>
 
+                <views:HardwareSetupView x:Name="HardwarePanel" DataContext="{Binding Hardware}" />
+
                 <Border Classes="card">
                     <StackPanel Spacing="8">
                         <TextBlock Text="Live im Simulator" Classes="caption" />
@@ -294,6 +297,8 @@
                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                             <TextBlock x:Name="ResultSummary" Text="{Binding ResultSummary}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding ResultDelta}" Classes="muted" FontSize="12" />
+                            <TextBlock x:Name="TopSpeedLabel" Text="{Binding TopSpeedText}" Classes="muted" FontSize="12"
+                                       IsVisible="{Binding TopSpeedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         </StackPanel>
                         <Panel Grid.Column="2" VerticalAlignment="Center">
                             <Border x:Name="BlockedBadge" Classes="badge danger" IsVisible="{Binding IsBlocked}" Padding="10,4">
@@ -315,6 +320,9 @@
                     </Grid>
                 </Border>
                 <TextBlock Text="{Binding ApprovalDetail}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="4,-6,4,0" />
+                <Border x:Name="HardwareNotice" Classes="notice warn" IsVisible="{Binding HasHardwareNote}">
+                    <TextBlock Text="{Binding HardwareNote}" FontSize="12" TextWrapping="Wrap" />
+                </Border>
 
                 <Border Classes="card" Padding="0" ClipToBounds="True" Height="330">
                     <Grid>

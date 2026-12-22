@@ -206,9 +206,9 @@
                             <StackPanel Spacing="10" DataContext="{Binding LightShow}" x:DataType="vm:LightShowViewModel">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Spacing="2">
-                                        <TextBlock Text="Lichtspiel (Show-Modus)" Classes="caption" />
+                                        <TextBlock Text="{Binding Title}" Classes="caption" />
                                         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                                                   Text="Frei programmierbare Lichtshow wie im „BimmerLights“-Modus: Zellen anklicken, Takt wählen, live am 3D-Modell testen. Läuft nur am virtuellen Fahrzeug – Lichtspiele nur auf abgesperrtem Gelände zeigen." />
+                                                   Text="Frei programmierbare Lichtshow: Vorlage wählen oder Zellen anklicken, Takt wählen, live am 3D-Modell testen. Läuft nur am virtuellen Fahrzeug – Lichtspiele nur auf abgesperrtem Gelände zeigen." />
                                     </StackPanel>
                                     <Button Grid.Column="1" x:Name="LightShowPlayButton" Classes="accent" Content="{Binding PlayText}"
                                             Command="{Binding TogglePlayCommand}" VerticalAlignment="Top" MinWidth="100" Margin="12,0,0,0" />

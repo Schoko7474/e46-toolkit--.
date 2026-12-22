@@ -31,6 +31,11 @@ public static class SimulatedVehicle
     public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> IdentFor(VehicleSpec vehicle)
     {
         ArgumentNullException.ThrowIfNull(vehicle);
+        if (!vehicle.IsTuningModel)
+        {
+            return DerivedIdent(vehicle);
+        }
+
         switch (vehicle.Engine.Code)
         {
             case "M57TU":
@@ -78,6 +83,24 @@ public static class SimulatedVehicle
                 ["EGS"] = Ds2Ident("8618543", "0A", "06", "35", "04", "0913", "08", "40"),
             },
         };
+    }
+
+    /// <summary>
+    /// Diagnosefahrzeug: Kennungen der ähnlichen Plattform (Beispielwerte). Bei VAG steht vorn die
+    /// Baureihe aus der Teilenummernlogik (z. B. 3C0 für den Passat).
+    /// </summary>
+    private static Dictionary<string, IReadOnlyDictionary<string, string>> DerivedIdent(VehicleSpec vehicle)
+    {
+        if (vehicle.IsVag)
+        {
+            var platform = vehicle.Generation.VinCodes[0] + "0";
+            var engine = vehicle.Engine.IsPetrol ? $"{platform}907115" : $"{platform}906016";
+            return Vag(platform, engine, "0010", "0281SIM001", "1037SIM100", "00072", $"{platform}959433", $"{platform}920870", $"{platform}907044");
+        }
+
+        var ident = new Dictionary<string, IReadOnlyDictionary<string, string>>(IdentFor(VehicleCatalog.Get(vehicle.BodyBaseId!)), StringComparer.Ordinal);
+        ident["DDE"] = DdeIdent("7800000", "0281SIM001", "1037SIM100", "01", "10", $"25{vehicle.Year % 100:00}");
+        return ident;
     }
 
     public static VirtualKLineBus Create(VehicleProfile profile, SimulatorOptions? options = null, TimeProvider? time = null)

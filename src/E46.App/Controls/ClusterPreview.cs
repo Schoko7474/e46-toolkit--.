@@ -117,8 +117,8 @@ public sealed class ClusterPreview : Control
             var style = Style;
             var lit = s.Ignition;
             var snap = change.Property == StyleProperty || change.OldValue is null;
-            _needles.SetTarget(SpeedChannel, lit ? Math.Clamp(s.SpeedKmh, 0, style.SpeedMax) : 0, snap);
-            _needles.SetTarget(RpmChannel, lit ? Math.Clamp(s.Rpm / 1000, 0, style.TachMaxRpm / 1000) : 0, snap);
+            _needles.SetTarget(SpeedChannel, lit ? s.NeedleSweep * style.SpeedMax ?? Math.Clamp(s.SpeedKmh, 0, style.SpeedMax) : 0, snap);
+            _needles.SetTarget(RpmChannel, lit ? s.NeedleSweep * style.TachMaxRpm / 1000 ?? Math.Clamp(s.Rpm / 1000, 0, style.TachMaxRpm / 1000) : 0, snap);
             _needles.SetTarget(EcoChannel, lit ? ConsumptionReading(s) : 0, snap);
             _needles.SetTarget(FuelChannel, lit ? Math.Clamp(s.FuelLiters / style.FuelCapacityLiters, 0, 1) : 0, snap);
             _needles.SetTarget(CoolantChannel, lit ? Math.Clamp((s.CoolantC - 50) / 80, 0, 1) : 0, snap);

@@ -1,6 +1,7 @@
 using E46.Core.Coding;
 using E46.Core.Lighting;
 using E46.Core.Profiles;
+using E46.Core.Vehicles;
 using E46.Simulator;
 
 namespace E46.Tests;
@@ -168,6 +169,31 @@ public sealed class CodingFeatureTests
     }
 
     [Fact]
+    public void Zeigertest_laeuft_bei_Zuendung_ein_einmal_durch()
+    {
+        var (time, _, body) = Create();
+        Code(body, CodingCatalog.Ids.NeedleSweep, true);
+        Code(body, CodingCatalog.Ids.StartStopMemory, true);
+        Assert.True(body.IgnitionOff());
+        body.IgnitionOn();
+        var positions = new List<double>();
+        while (body.Snapshot().NeedleSweep is { } position)
+        {
+            positions.Add(position);
+            time.Advance(TimeSpan.FromSeconds(0.1));
+        }
+
+        Assert.InRange(positions.Max(), 0.95, 1);
+        Assert.InRange(positions[^1], 0, 0.15);
+        Assert.Equal(positions.Take(9), positions.Take(9).Order());
+        Assert.Contains(body.Events, e => e.Text.StartsWith("Start-Stopp-Automatik", StringComparison.Ordinal));
+        Code(body, CodingCatalog.Ids.NeedleSweep, false);
+        Assert.True(body.IgnitionOff());
+        body.IgnitionOn();
+        Assert.Null(body.Snapshot().NeedleSweep);
+    }
+
+    [Fact]
     public void Ihka_Memory_BeimZuendungEin()
     {
         var time = new ManualTime();
@@ -215,6 +241,13 @@ public sealed class CodingFeatureTests
         // Alle Leuchten kommen in den Vorlagen vor.
         var used = LightShowPresets.All.SelectMany(p => p.Steps).Aggregate(LightChannels.None, (a, s) => a | s);
         Assert.All(LightShow.Channels, c => Assert.True(used.HasFlag(c.Channel), c.Name));
+
+        // VAG: eigene Vorlagen und keine Standlichtringe.
+        var golf = VehicleCatalog.Golf6Gti;
+        Assert.Contains(LightShowPresets.For(golf), p => p.Name == "Coming Home");
+        Assert.DoesNotContain(LightShowPresets.For(golf), p => p.Name.Contains("Angel", StringComparison.Ordinal));
+        Assert.DoesNotContain(LightShow.ChannelsFor(golf), c => c.Name.Contains("Angel", StringComparison.Ordinal));
+        Assert.All(LightShowPresets.Vag, p => Assert.Same(p, p.Validated()));
     }
 
     [Fact]

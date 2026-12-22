@@ -17,7 +17,7 @@ public static class VehicleSettings
                 using var doc = JsonDocument.Parse(File.ReadAllText(FilePath));
                 if (doc.RootElement.TryGetProperty("id", out var id) && VehicleCatalog.Find(id.GetString()) is { } vehicle)
                 {
-                    return vehicle;
+                    return doc.RootElement.TryGetProperty("year", out var year) && year.TryGetInt32(out var value) ? vehicle.WithYear(value) : vehicle;
                 }
             }
         }
@@ -34,7 +34,7 @@ public static class VehicleSettings
         ArgumentNullException.ThrowIfNull(vehicle);
         try
         {
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(new { id = vehicle.Id, name = vehicle.Name }));
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(new { id = vehicle.Id, year = vehicle.Year, name = vehicle.Name }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

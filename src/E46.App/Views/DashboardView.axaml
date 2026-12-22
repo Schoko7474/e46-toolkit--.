@@ -147,7 +147,12 @@
                     <TextBlock TextWrapping="Wrap" FontSize="12" Text="{Binding EngineStatus}" />
                 </Border>
 
-                <Border Classes="card">
+                <Border Classes="notice info" IsVisible="{Binding HasNoMeasurements}">
+                    <TextBlock TextWrapping="Wrap" FontSize="12"
+                               Text="Das Motorsteuergerät beantwortet die genormten Live-Daten-Abfragen (OBD) nicht. Fahrgestellnummer und Fehlerspeicher lassen sich trotzdem lesen." />
+                </Border>
+
+                <Border Classes="card" IsVisible="{Binding ShowFullLoadHint}">
                     <StackPanel Spacing="6">
                         <TextBlock Text="So testest du Volllast" Classes="caption" />
                         <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"

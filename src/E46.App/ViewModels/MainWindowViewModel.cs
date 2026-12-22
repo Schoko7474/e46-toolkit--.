@@ -52,7 +52,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public MainWindowViewModel(AppState state)
     {
-        Vehicles = [.. VehicleCatalog.All];
+        Picker = new VehiclePickerViewModel(state.Vehicle, ApplyPickedVehicleAsync);
         BuildWorkspace(state);
         _statusTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => UpdateStatus());
         _statusTimer.Start();
@@ -75,29 +75,40 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public ServiceViewModel Service { get; private set; } = null!;
 
-    public DynoViewModel Dyno { get; private set; } = null!;
+    /// <summary>Prüfstand. Nur bei freigeschalteten Motorsport-/Testfahrzeugen vorhanden (<see cref="HasTuning"/>).</summary>
+    public DynoViewModel Dyno => _dyno ?? throw new InvalidOperationException(VehicleSpec.TuningLockedNote);
 
-    public PerformanceViewModel Performance { get; private set; } = null!;
+    public PerformanceViewModel Performance => _performance ?? throw new InvalidOperationException(VehicleSpec.TuningLockedNote);
+
+    private DynoViewModel? _dyno;
+    private PerformanceViewModel? _performance;
+
+    public bool HasTuning => _dyno is not null;
 
     public ObservableCollection<PageViewModel> Pages { get; } = [];
 
     /// <summary>Navigation in Gruppen.</summary>
     public ObservableCollection<NavGroupViewModel> NavGroups { get; } = [];
 
-    /// <summary>Fahrzeuge zur Auswahl (Kopfzeile, Verbindung, Prüfstand).</summary>
-    public IReadOnlyList<VehicleSpec> Vehicles { get; }
+    /// <summary>Fahrzeugauswahl Marke → Baureihe → Modell → Baujahr.</summary>
+    public VehiclePickerViewModel Picker { get; }
 
-    /// <summary>Gewähltes Fahrzeug. Ein Wechsel trennt die Verbindung und baut alle Seiten neu auf.</summary>
-    public VehicleSpec SelectedVehicle
+    /// <summary>Auswahl in der Kopfzeile ist aufgeklappt.</summary>
+    [ObservableProperty]
+    public partial bool IsPickerOpen { get; set; }
+
+    partial void OnIsPickerOpenChanged(bool value)
     {
-        get => State.Vehicle;
-        set
+        if (value)
         {
-            if (value is not null && !ReferenceEquals(value, State.Vehicle))
-            {
-                _ = SwitchVehicleAsync(value);
-            }
+            Picker.Reset(State.Vehicle);
         }
+    }
+
+    private Task ApplyPickedVehicleAsync(VehicleSpec vehicle)
+    {
+        IsPickerOpen = false;
+        return SwitchVehicleAsync(vehicle);
     }
 
     [ObservableProperty]
@@ -117,15 +128,42 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Wechselt das Fahrzeug: laufende Abfragen stoppen, Verbindung trennen, Seiten neu aufbauen
-    /// (Profil, Steuergeräte, Kennlinien, Test-Maps). Lief der Simulator, startet er mit dem neuen Fahrzeug neu.
+    /// Wechselt das Fahrzeug. Ist gerade ein echtes Fahrzeug verbunden und passt die Auswahl zu dessen
+    /// Diagnoseleitung, gilt sie als Korrektur der Erkennung: Die Verbindung bleibt und das Fahrzeug wird für
+    /// diese Fahrgestellnummer gemerkt.
     /// </summary>
-    public async Task SwitchVehicleAsync(VehicleSpec vehicle)
+    public Task SwitchVehicleAsync(VehicleSpec vehicle)
     {
         ArgumentNullException.ThrowIfNull(vehicle);
-        if (_switching || ReferenceEquals(vehicle, State.Vehicle))
+        if (vehicle.Id == State.Vehicle.Id && vehicle.Year == State.Vehicle.Year)
         {
-            OnPropertyChanged(nameof(SelectedVehicle));
+            return Task.CompletedTask;
+        }
+
+        var detection = State.IsLiveVehicle && State.Detection is { } live && vehicle.Generation.Links.Contains(live.Route.Link) ? live : null;
+        if (detection?.Vin is { } vin)
+        {
+            try
+            {
+                State.KnownVehicles.Remember(vin, vehicle);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AppLog.Error("Fahrzeug merken", ex);
+            }
+        }
+
+        return RebuildAsync(new WorkspaceRequest(vehicle, detection));
+    }
+
+    /// <summary>
+    /// Baut alle Seiten neu auf: laufende Abfragen stoppen, Verbindung trennen, Profil, Steuergeräte und Kennlinien
+    /// laden. Danach mit dem erkannten Fahrzeug verbinden oder den Simulator wieder starten, falls er lief.
+    /// </summary>
+    private async Task RebuildAsync(WorkspaceRequest request)
+    {
+        if (_switching)
+        {
             return;
         }
 
@@ -133,6 +171,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         try
         {
             var old = State;
+            var vehicle = request.Vehicle;
             var wasSimulation = old.IsSimulation;
             var wasLive = old.IsLiveVehicle;
             var pageType = SelectedPage?.GetType();
@@ -160,21 +199,28 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
             old.PropertyChanged -= OnStateChanged;
             old.NavigationRequested -= OnNavigationRequested;
-            old.VehicleChangeRequested -= OnVehicleChangeRequested;
-            var state = new AppState(simulatorOptions: old.SimulatorOptions with { Vehicle = vehicle }, vehicle: vehicle, carModels: old.CarModels);
-            BuildWorkspace(state, pageType);
+            old.WorkspaceRequested -= RebuildAsync;
+            BuildWorkspace(old.ForVehicle(vehicle, request.Detection), pageType);
             VehicleSettings.Save(vehicle);
             AppLog.Info($"Fahrzeug gewechselt: {vehicle.Name}");
-            if (wasSimulation)
+            Notice = null;
+            if (request.Detection is not null)
+            {
+                await Connection.ConnectDetectedAsync();
+            }
+            else if (request.Scenario is { } scenario)
+            {
+                Connection.SelectedScenario = Connection.Scenarios.FirstOrDefault(o => o.Scenario == scenario) ?? Connection.SelectedScenario;
+                await Connection.ConnectAsync();
+            }
+            else if (wasSimulation)
             {
                 await State.EnsureSimulatorAsync();
             }
-
-            Notice = wasLive && !vehicle.RealVehicleSupported
-                ? $"{vehicle.ShortName}: {vehicle.RealVehicleNote}"
-                : wasLive
-                    ? "Fahrzeug gewechselt – Verbindung zum Kabel wurde getrennt. Unter „Verbindung“ neu verbinden."
-                    : null;
+            else if (wasLive)
+            {
+                Notice = "Fahrzeug gewechselt, die Verbindung zum Kabel wurde getrennt. Unter „Verbindung“ neu verbinden.";
+            }
         }
         finally
         {
@@ -202,10 +248,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Faults = new FaultMemoryViewModel(state);
         Coding = new CodingViewModel(state);
         Service = new ServiceViewModel(state);
-        Dyno = new DynoViewModel(state);
-        Performance = new PerformanceViewModel(state);
+        _dyno = state.Vehicle.TuningUnlocked ? new DynoViewModel(state) : null;
+        _performance = state.Vehicle.TuningUnlocked ? new PerformanceViewModel(state) : null;
         Trace = new TraceViewModel(state);
-        var flasher = new PlaceholderViewModel(
+        PageViewModel flasher = new PlaceholderViewModel(
             "ECU-Flasher",
             "Icon.Chip",
             "Phase 4",
@@ -216,8 +262,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 "Preflight: Ladegerät, ≥ 13,0 V, Motor aus, Backup vorhanden",
                 "Zustandsautomat mit Journal und Recovery – zuerst gegen den Simulator",
             ]);
+        PageViewModel[] tuning = _dyno is not null && _performance is not null
+            ? [_dyno, _performance, flasher]
+            : [new TuningLockedViewModel(state.Vehicle, () => IsPickerOpen = true)];
         Pages.Clear();
-        foreach (var page in new PageViewModel[] { Connection, Dashboard, LiveData, Faults, Coding, Service, Dyno, Performance, flasher, Trace })
+        foreach (var page in (PageViewModel[])[Connection, Dashboard, LiveData, Faults, Coding, Service, .. tuning, Trace])
         {
             Pages.Add(page);
         }
@@ -225,12 +274,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         NavGroups.Clear();
         NavGroups.Add(new NavGroupViewModel(this, "Diagnose", [Connection, Dashboard, LiveData, Faults]));
         NavGroups.Add(new NavGroupViewModel(this, "Fahrzeug", [Coding, Service]));
-        NavGroups.Add(new NavGroupViewModel(this, "Tuning", [Dyno, Performance, flasher]));
+        NavGroups.Add(new NavGroupViewModel(this, "Tuning", tuning));
         NavGroups.Add(new NavGroupViewModel(this, "Protokoll", [Trace]));
 
         State.PropertyChanged += OnStateChanged;
         State.NavigationRequested += OnNavigationRequested;
-        State.VehicleChangeRequested += OnVehicleChangeRequested;
+        State.WorkspaceRequested += RebuildAsync;
+        Picker.Reset(state.Vehicle);
         OnPropertyChanged(nameof(State));
         OnPropertyChanged(nameof(Connection));
         OnPropertyChanged(nameof(Dashboard));
@@ -238,18 +288,19 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(Faults));
         OnPropertyChanged(nameof(Coding));
         OnPropertyChanged(nameof(Service));
-        OnPropertyChanged(nameof(Dyno));
-        OnPropertyChanged(nameof(Performance));
+        OnPropertyChanged(nameof(HasTuning));
         OnPropertyChanged(nameof(Trace));
-        OnPropertyChanged(nameof(SelectedVehicle));
         OnPropertyChanged(nameof(VehicleText));
+        OnPropertyChanged(nameof(VehicleEngine));
         OnPropertyChanged(nameof(VehicleDetail));
         OnPropertyChanged(nameof(VehicleAccess));
         OnPropertyChanged(nameof(ModeText));
         OnPropertyChanged(nameof(ModeBrush));
         OnPropertyChanged(nameof(ModeInk));
         RaiseSafeRead();
-        SelectedPage = (selectType is null ? null : Pages.FirstOrDefault(selectType.IsInstanceOfType)) ?? Connection;
+        // Prüfstand offen und das neue Fahrzeug hat keinen: die Hinweisseite an derselben Stelle zeigen.
+        var wasTuning = selectType is not null && (selectType == typeof(DynoViewModel) || selectType == typeof(PerformanceViewModel) || selectType == typeof(TuningLockedViewModel));
+        SelectedPage = (selectType is null ? null : Pages.FirstOrDefault(selectType.IsInstanceOfType)) ?? (wasTuning ? tuning[0] : Connection);
         SafeSetActive(SelectedPage, true);
         foreach (var group in NavGroups)
         {
@@ -264,8 +315,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             SelectedPage = page;
         }
     }
-
-    private void OnVehicleChangeRequested(VehicleSpec vehicle) => _ = SwitchVehicleAsync(vehicle);
 
     private static void SafeSetActive(PageViewModel? page, bool active)
     {
@@ -321,6 +370,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public string VehicleText => State.Vehicle.Name;
 
+    /// <summary>Motor in einer Zeile (Kopfzeile).</summary>
+    public string VehicleEngine => State.Vehicle.Engine.Summary;
+
     /// <summary>Motor und Antrieb in einer Zeile.</summary>
     public string VehicleDetail
     {
@@ -332,9 +384,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 
     /// <summary>Was am echten Fahrzeug geht.</summary>
-    public string VehicleAccess => State.Vehicle.RealVehicleSupported
-        ? "Echtes Fahrzeug: K-Line, nur lesen"
-        : $"Nur Simulator (echtes Fahrzeug: {State.Vehicle.Connection.LineName})";
+    public string VehicleAccess =>
+        $"Am Fahrzeug: {string.Join(" oder ", State.Vehicle.Generation.Links.Select(VehicleGenerations.Describe))}, nur lesen";
+
+    /// <summary>Programmversion, z. B. „Version 0.5.0“.</summary>
+    public string VersionText => $"Version {TraceExport.AppVersion}";
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -365,7 +419,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var bus = State.Bus;
         if (bus is null)
         {
-            StatusText = "Nicht verbunden · Simulator oder K+DCAN-Kabel unter „Verbindung“ wählen";
+            StatusText = "Nicht verbunden · unter „Verbindung“ Simulator oder echtes Fahrzeug wählen";
             return;
         }
 

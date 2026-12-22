@@ -227,8 +227,12 @@ public sealed partial class DynoViewModel : PageViewModel
         ApplySettings(_stockSettings);
         SelectMap(TestMapItems[1], announce: false);
         SetMessage("„Claude Stage 1“ ist geladen. „Volllast-Messung starten“ – oder links eine andere Test-Map wählen.", false);
+        Hardware = new HardwareSetupViewModel(state);
         _state.PropertyChanged += OnStateChanged;
     }
+
+    /// <summary>Hardware-Setup (nur Simulator).</summary>
+    public HardwareSetupViewModel Hardware { get; }
 
     /// <summary>Neues Messergebnis (für die Diagramme).</summary>
     public event Action? ResultChanged;
@@ -400,6 +404,15 @@ public sealed partial class DynoViewModel : PageViewModel
 
     [ObservableProperty]
     public partial string? ResultDelta { get; set; }
+
+    [ObservableProperty]
+    public partial string? TopSpeedText { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasHardwareNote))]
+    public partial string? HardwareNote { get; set; }
+
+    public bool HasHardwareNote => HardwareNote is not null;
 
     [ObservableProperty]
     public partial IReadOnlyList<DamageItem> DamageItems { get; set; } = [];
@@ -598,10 +611,13 @@ public sealed partial class DynoViewModel : PageViewModel
             var sha = Convert.ToHexString(SHA256.HashData(bytes));
             var fileName = UsesFile && FileName is not null ? FileName : SuggestedFileName;
             _stockRun ??= Task.Run(() => DynoRunner.Run(_stock, _limits, vehicle: _vehicle));
-            var run = Task.Run(() => DynoRunner.Run(tune, _limits, vehicle: _vehicle));
+            var hardware = _state.Hardware;
+            var run = Task.Run(() => DynoRunner.Run(tune, _limits, vehicle: _vehicle, hardware: hardware));
             var stock = await _stockRun;
             var result = await run;
-            var record = _state.Approvals.Record(sha, fileName, result);
+
+            // Freigaben gelten für das Serienfahrzeug: Mit umgebauter Hardware wird nichts eingetragen.
+            var record = result.Hardware.IsStock ? _state.Approvals.Record(sha, fileName, result) : _state.Approvals.Get(sha);
             StockResult = stock;
             if (AnimateRun && result.Points.Count > 1)
             {
@@ -611,6 +627,8 @@ public sealed partial class DynoViewModel : PageViewModel
                 Result = result;
                 ResultSummary = "Messung läuft …";
                 ResultDelta = null;
+                TopSpeedText = null;
+                HardwareNote = null;
                 DamageItems = [];
                 DtcText = null;
                 UpdateRevealScene();
@@ -904,6 +922,7 @@ public sealed partial class DynoViewModel : PageViewModel
 
     public override void Shutdown()
     {
+        Hardware.Dispose();
         _revealTimer?.Stop();
         _subscription?.Dispose();
         _subscription = null;
@@ -1034,6 +1053,11 @@ public sealed partial class DynoViewModel : PageViewModel
         DtcText = result.DtcCodes.Count == 0
             ? null
             : $"Fehlerspeicher des simulierten Motorsteuergeräts nach der Messung: {string.Join(", ", result.DtcCodes)}" + (result.LimpMode ? " · Notlauf aktiv" : string.Empty);
+        var top = TopSpeed.From(_vehicle, result);
+        TopSpeedText = string.Create(German, $"Höchstgeschwindigkeit (gerechnet): {top.Kmh:0} km/h im {top.Gear}. Gang{(top.Limited ? ", elektronisch begrenzt" : string.Empty)}");
+        HardwareNote = result.Hardware.IsStock
+            ? null
+            : $"Gemessen mit Hardware-Setup: {HardwareSetupViewModel.Describe(result.Hardware)}. Nur für den Simulator, zählt nicht für die Freigabe des Datenstands.";
     }
 
     private void ShowApproval(ApprovalRecord? record)
@@ -1124,7 +1148,7 @@ public sealed partial class DynoViewModel : PageViewModel
         if (_liveMonitor.HasDamage && !LiveHasDamage)
         {
             LiveHasDamage = true;
-            if (_liveSha is { } sha)
+            if (_liveSha is { } sha && _state.Hardware.IsStock)
             {
                 try
                 {

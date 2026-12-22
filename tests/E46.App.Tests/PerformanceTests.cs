@@ -26,6 +26,58 @@ public sealed class PerformanceTests
     }
 
     [AvaloniaFact]
+    public async Task Hardware_Setup_gilt_fuer_Pruefstand_und_Timer_und_zaehlt_nicht_fuer_die_Freigabe()
+    {
+        var (window, vm) = Ui.OpenMainWindow(new SimulatorOptions { SimulateWireTiming = false });
+        await vm.SwitchVehicleAsync(E46.Core.Vehicles.VehicleCatalog.Get("e91-318d"));
+        window.Navigate(vm.Dyno);
+        Ui.Pump();
+        var dyno = vm.Dyno;
+        dyno.AnimateRun = false;
+        Assert.True(dyno.Hardware is { HasDownpipe: true, HasEgr: true, HasSwirlFlaps: true, HasSpeedLimiter: false, IsModified: false });
+        dyno.Hardware.Downpipe = true;
+        dyno.Hardware.EgrClosed = true;
+        await dyno.RunCommand.ExecuteAsync(null);
+        Assert.True(dyno.Result!.PeakPower.PowerPs > 0);
+        Assert.False(dyno.IsPassed);
+        Assert.False(dyno.IsBlocked);
+        Assert.Null(vm.State.Approvals.Get(dyno.CurrentSha));
+        Assert.Contains("Downpipe, AGR verschlossen", dyno.HardwareNote, StringComparison.Ordinal);
+        Assert.Contains("km/h", dyno.TopSpeedText, StringComparison.Ordinal);
+        window.Height = 1500;
+        Ui.Pump();
+        Ui.Screenshot(window, "25_hardware_setup.png");
+
+        // Dasselbe Setup im Performance-Timer, mit der unveränderten Serie als Bezug.
+        window.Navigate(vm.Performance);
+        Ui.Pump();
+        var performance = vm.Performance;
+        await performance.ComparisonReady;
+        Assert.True(performance.Hardware.Downpipe);
+        Assert.Equal("Serie ohne Umbau", performance.Comparison[0].Name);
+        Assert.Contains("Downpipe", performance.ComparisonNote, StringComparison.Ordinal);
+        Assert.NotEqual(performance.Comparison[0].ZeroTo100, performance.Comparison[1].ZeroTo100);
+        Ui.Pump();
+        Ui.Screenshot(window, "26_timer_hardware.png");
+
+        // Der laufende Simulator übernimmt das Setup, „Zurück auf Serie“ hebt es überall auf.
+        Assert.True(await vm.State.EnsureSimulatorAsync(TestContext.Current.CancellationToken));
+        Assert.True(vm.State.Simulator!.Engine.Hardware.Downpipe);
+        performance.Hardware.ResetCommand.Execute(null);
+        Assert.True(vm.State.Simulator.Engine.Hardware.IsStock);
+        await performance.ComparisonReady;
+        Assert.Equal(performance.MapItems.Count, performance.Comparison.Count);
+
+        // Ohne Umbauten zählt die Messung wieder für die Freigabe.
+        window.Navigate(vm.Dyno);
+        Ui.Pump();
+        await dyno.RunCommand.ExecuteAsync(null);
+        Assert.True(dyno.IsPassed);
+        Assert.False(dyno.HasHardwareNote);
+        await vm.Connection.DisconnectCommand.ExecuteAsync(null);
+    }
+
+    [AvaloniaFact]
     public async Task Lauf_misst_die_Zeiten_und_stellt_den_Datenstand_wieder_her()
     {
         var (window, vm) = Ui.OpenMainWindow(Fast);

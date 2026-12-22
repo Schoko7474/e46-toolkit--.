@@ -75,7 +75,7 @@ public sealed class VehicleServiceClient(DiagnosticBus bus, VehicleSpec vehicle)
 
             if (ecu.Odometer is not { } record)
             {
-                values.Add(new StoredValue(ecu.Label, ecu.Name, null, null, "speichert keinen Kilometerstand"));
+                values.Add(new StoredValue(ecu.Label, ecu.Name, null, null, bus.Profile.Link is null ? "speichert keinen Kilometerstand" : "Abfrage für dieses Fahrzeug nicht hinterlegt"));
                 continue;
             }
 
@@ -120,6 +120,12 @@ public sealed class VehicleServiceClient(DiagnosticBus bus, VehicleSpec vehicle)
                 }
 
                 var vin = Encoding.ASCII.GetString(payload, record.Offset, record.Length).Trim('\0', ' ');
+                if (vin.Length < 7)
+                {
+                    values.Add(new StoredValue(ecu.Label, ecu.Name, null, null, "speichert keine Fahrgestellnummer"));
+                    continue;
+                }
+
                 values.Add(new StoredValue(ecu.Label, ecu.Name, null, vin, record.Verified ? null : "Telegramm am Fahrzeug unbestätigt"));
             }
             catch (DiagnosticException ex) when (ex is not RequestBlockedException)
@@ -228,10 +234,23 @@ public sealed class VehicleServiceClient(DiagnosticBus bus, VehicleSpec vehicle)
         return new CrossCheck(CheckVerdict.Alarm, values, findings, "Alarm: Fahrgestellnummern unterschiedlich");
     }
 
+    /// <summary>
+    /// Wartung und Batterie liest der Simulator mit eigenen Telegrammen. An einem echten Fahrzeug mit Live-Profil
+    /// gibt es dafür keine bestätigten Abfragen: nichts senden, statt zu raten.
+    /// </summary>
+    private void RequireKnownTelegram(string what)
+    {
+        if (bus.Profile.Link is not null)
+        {
+            throw new RequestBlockedException($"{what}: Für dieses Fahrzeug ist keine bestätigte Abfrage hinterlegt. Es wurde nichts gesendet. Im Simulator funktioniert der Bereich vollständig.");
+        }
+    }
+
     // ---------------- Wartungsanzeige (CBS / SIA) ----------------
 
     public async Task<IReadOnlyList<ServiceItemStatus>> ReadServiceAsync(CancellationToken cancellationToken)
     {
+        RequireKnownTelegram("Wartungsanzeige");
         var kombi = bus.Profile.GetEcu("KOMBI");
         var reply = await bus.RequestAsync(kombi, ServiceTelegrams.ReadServiceRequest(), cancellationToken).ConfigureAwait(false);
         try
@@ -259,6 +278,7 @@ public sealed class VehicleServiceClient(DiagnosticBus bus, VehicleSpec vehicle)
 
     public async Task<BatteryRegistration> ReadBatteryAsync(CancellationToken cancellationToken)
     {
+        RequireKnownTelegram("Batteriedaten");
         var dde = bus.Profile.GetEcu("DDE");
         var reply = await bus.RequestAsync(dde, ServiceTelegrams.ReadBatteryRequest(), cancellationToken).ConfigureAwait(false);
         try

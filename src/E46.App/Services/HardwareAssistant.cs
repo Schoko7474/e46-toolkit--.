@@ -29,6 +29,59 @@ public static class HardwareAssistant
     /// <summary>Empfohlene Einstellung für K-Line.</summary>
     public const int RecommendedLatencyMs = 1;
 
+    /// <summary>Welcher Adapter gemeint ist, wenn „Automatisch“ eingestellt ist.</summary>
+    public static AdapterKind AdapterInUse(AdapterKind chosen, VehicleSpec vehicle, SerialPortInfo? port) => chosen != AdapterKind.Auto
+        ? chosen
+        : ConnectionRoutes.NeedsEnet(vehicle)
+            ? AdapterKind.Enet
+            : ConnectionRoutes.NeedsCanAdapter(vehicle)
+                ? AdapterKind.CanAdapter
+                : AdapterKind.KdcanCable;
+
+    /// <summary>Latenz und Kippschalter gibt es nur am K+DCAN-Kabel.</summary>
+    public static SetupCheck NotNeeded(AdapterKind adapter) => new(
+        SetupState.Ok,
+        adapter == AdapterKind.Enet ? "Entfällt beim ENET-Kabel." : "Entfällt beim CAN-Adapter.",
+        []);
+
+    /// <summary>Schritt 1 für den Adapter, den das Fahrzeug braucht (<paramref name="chosen"/>: vom Benutzer fest eingestellt).</summary>
+    public static SetupCheck CheckAdapter(AdapterKind adapter, bool chosen, IReadOnlyList<SerialPortInfo> ports, SerialPortInfo? selected, bool connected)
+    {
+        switch (adapter)
+        {
+            case AdapterKind.Enet:
+                return new SetupCheck(
+                    connected ? SetupState.Ok : SetupState.Open,
+                    connected ? "Fahrzeug antwortet am Netzwerkanschluss." : "ENET-Kabel in Netzwerkanschluss und OBD-Buchse stecken.",
+                    connected ? [] :
+                    [
+                        "Der Netzwerkanschluss muss seine Adresse automatisch beziehen (DHCP). WLAN am besten ausschalten.",
+                        "Nach „Zündung an“ etwa 30 Sekunden warten, bis Windows eine Adresse 169.254.x.x vergeben hat.",
+                        "Fragt die Windows-Firewall nach, Fluxbolt im privaten Netzwerk erlauben.",
+                    ]);
+            case AdapterKind.CanAdapter when selected is null:
+                return new SetupCheck(
+                    SetupState.Open,
+                    "Kein Adapter gefunden.",
+                    [
+                        "CAN-Adapter mit SLCAN-Firmware einstecken (z. B. CANable, USBtin). Er meldet sich als COM-Port.",
+                        "CAN-High auf Pin 6, CAN-Low auf Pin 14, Masse auf Pin 4 oder 5 der OBD-Buchse.",
+                    ]);
+            case AdapterKind.CanAdapter when selected.IsFtdi && !chosen:
+                return new SetupCheck(
+                    SetupState.Warning,
+                    $"An {selected.PortName} steckt ein FTDI-Kabel.",
+                    [
+                        "Ein K+DCAN-Kabel übersetzt nur BMW-Telegramme auf CAN. Dieses Fahrzeug braucht einen CAN-Adapter mit SLCAN-Firmware (z. B. CANable, USBtin).",
+                        "Hat der CAN-Adapter selbst einen FTDI-Chip (CANUSB), links „CAN-Adapter (SLCAN)“ wählen.",
+                    ]);
+            case AdapterKind.CanAdapter:
+                return new SetupCheck(SetupState.Ok, $"Adapter an {selected.PortName}.", []);
+            default:
+                return CheckCable(ports, selected);
+        }
+    }
+
     public static SetupCheck CheckCable(IReadOnlyList<SerialPortInfo> ports, SerialPortInfo? selected)
     {
         ArgumentNullException.ThrowIfNull(ports);

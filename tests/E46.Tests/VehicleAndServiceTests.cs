@@ -15,14 +15,14 @@ public sealed class VehicleAndServiceTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static TheoryData<string> VehicleIds => [.. VehicleCatalog.All.Select(v => v.Id)];
+    public static TheoryData<string> VehicleIds => [.. VehicleCatalog.Unlocked.Select(v => v.Id)];
 
     [Fact]
     public void Katalog_enthaelt_alle_Fahrzeuge()
     {
         Assert.Equal(
-            ["e46-320cd", "e46-330d", "e91-318d", "e90-335i", "f06-640d", "golf4-19tdi-arl", "golf5-20tdi-bkd", "golf6-gti-cczb"],
-            VehicleCatalog.All.Select(v => v.Id));
+            ["e46-320cd", "e46-330d", "e91-318d", "e90-335i", "e92-335i", "f06-640d", "golf4-19tdi-arl", "golf5-20tdi-bkd", "golf6-gti-cczb"],
+            VehicleCatalog.Unlocked.Select(v => v.Id));
         var e46 = VehicleCatalog.Get("e46-320cd");
         Assert.Equal(("M47TU", 150, 330, 2004), (e46.Engine.Code, e46.Engine.PowerPs, e46.Engine.TorqueNm, e46.Year));
         var e91 = VehicleCatalog.Get("e91-318d");
@@ -40,14 +40,12 @@ public sealed class VehicleAndServiceTests
         Assert.True(f06.Drivetrain.Automatic);
         Assert.Equal(8, f06.Drivetrain.GearRatios.Count);
 
-        // Echtes Fahrzeug: nur die E46 über K-Line (lesend); alle anderen brauchen CAN, ENET oder KWP1281.
+        // Das Simulator-Profil gilt nur bei den E46-Dieseln auch am Kabel; alle anderen bekommen ein Live-Profil.
         Assert.Equal(["e46-320cd", "e46-330d"], VehicleCatalog.All.Where(v => v.RealVehicleSupported).Select(v => v.Id));
-        Assert.All(VehicleCatalog.All.Where(v => !v.RealVehicleSupported), v => Assert.False(string.IsNullOrWhiteSpace(v.RealVehicleNote)));
 
-        // Kennungen, Fahrgestellnummern und Profile sind eindeutig.
-        Assert.Equal(VehicleCatalog.All.Count, VehicleCatalog.All.Select(v => v.SimSoftwareIdent).Distinct().Count());
+        // Kennungen und Fahrgestellnummern sind eindeutig.
+        Assert.Equal(VehicleCatalog.All.Count, VehicleCatalog.All.Select(v => v.Id).Distinct().Count());
         Assert.Equal(VehicleCatalog.All.Count, VehicleCatalog.All.Select(v => v.SimulatorVin).Distinct().Count());
-        Assert.Equal(VehicleCatalog.All.Count, VehicleCatalog.All.Select(v => v.ProfileResource).Distinct().Count());
         Assert.All(VehicleCatalog.All, v => Assert.Equal(17, v.SimulatorVin.Length));
     }
 

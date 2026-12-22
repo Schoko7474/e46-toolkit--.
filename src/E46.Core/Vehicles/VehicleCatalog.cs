@@ -21,6 +21,12 @@ public static class VehicleCatalog
     public static VehicleSpec E46Coupe320cd { get; } = new()
     {
         Id = "e46-320cd",
+        GenerationId = "e46",
+        ModelName = "320cd Coupé",
+        YearFrom = 2003,
+        YearTo = 2006,
+        IsTuningModel = true,
+        TuningYear = 2004,
         Name = "BMW E46 320cd (2004)",
         ShortName = "E46 320cd",
         Year = 2004,
@@ -74,6 +80,11 @@ public static class VehicleCatalog
     public static VehicleSpec E91Touring318d { get; } = new()
     {
         Id = "e91-318d",
+        GenerationId = "e91",
+        ModelName = "318d",
+        YearFrom = 2007,
+        YearTo = 2012,
+        IsTuningModel = true,
         Name = "BMW E91 318d (2007)",
         ShortName = "E91 318d",
         Year = 2007,
@@ -122,14 +133,17 @@ public static class VehicleCatalog
         SimulatorVin = "WBAUT71070A918318",
         SimulatorOdometerKm = 214_380,
         FuelTankLiters = 51,
-        RealVehicleSupported = false,
-        RealVehicleNote = "Der E91 ab 03/2007 wird über D-CAN (UDS/KWP2000 auf CAN) diagnostiziert. Diese Version spricht am echten Fahrzeug nur K-Line (E46) – E91 läuft im Simulator.",
     };
 
     /// <summary>BMW F06 640d Gran Coupé, Baujahr 2013, N57D30 TOP (Biturbo) 313 PS / 630 Nm, 8-Gang-Automatik, DPF.</summary>
     public static VehicleSpec F06GranCoupe640d { get; } = new()
     {
         Id = "f06-640d",
+        GenerationId = "f06",
+        ModelName = "640d",
+        YearFrom = 2012,
+        YearTo = 2018,
+        IsTuningModel = true,
         Name = "BMW F06 640d Gran Coupé (2013)",
         ShortName = "F06 640d",
         Year = 2013,
@@ -162,7 +176,10 @@ public static class VehicleCatalog
             MassKg: 1940,
             DragArea: 0.67,
             DynoGear: 6,
-            ClutchTorqueNm: 720),
+            ClutchTorqueNm: 720)
+        {
+            SpeedLimiterKmh = 250,
+        },
         Battery = new BatterySpec(90, BatteryType.Agm, HasIbs: true, AllowedCapacities: [80, 90, 105]),
         ProfileResource = "E46.Core.Profiles.f06_n57.json",
         StockTune = new TuneMap(
@@ -183,14 +200,17 @@ public static class VehicleCatalog
         SimulatorVin = "WBA6B21020D640313",
         SimulatorOdometerKm = 126_905,
         FuelTankLiters = 70,
-        RealVehicleSupported = false,
-        RealVehicleNote = "Der F06 wird über D-CAN bzw. Ethernet (ENET, UDS) diagnostiziert. Diese Version spricht am echten Fahrzeug nur K-Line (E46) – F06 läuft im Simulator.",
     };
 
     /// <summary>BMW E46 330d, Baujahr 2004, M57TÜ (M57D30TÜ) 204 PS / 410 Nm, 6-Gang.</summary>
     public static VehicleSpec E46Sedan330d { get; } = new()
     {
         Id = "e46-330d",
+        GenerationId = "e46",
+        ModelName = "330d",
+        YearFrom = 2003,
+        YearTo = 2006,
+        IsTuningModel = true,
         Name = "BMW E46 330d (2004)",
         ShortName = "E46 330d",
         Year = 2004,
@@ -251,6 +271,11 @@ public static class VehicleCatalog
     public static VehicleSpec E90Sedan335i { get; } = new()
     {
         Id = "e90-335i",
+        GenerationId = "e90",
+        ModelName = "335i",
+        YearFrom = 2006,
+        YearTo = 2010,
+        IsTuningModel = true,
         Name = "BMW E90 335i (2007)",
         ShortName = "E90 335i",
         Year = 2007,
@@ -289,7 +314,10 @@ public static class VehicleCatalog
             MassKg: 1615,
             DragArea: 0.65,
             DynoGear: 5,
-            ClutchTorqueNm: 550),
+            ClutchTorqueNm: 550)
+        {
+            SpeedLimiterKmh = 250,
+        },
         Battery = new BatterySpec(90, BatteryType.Agm, HasIbs: true, AllowedCapacities: [70, 80, 90, 105]),
         ProfileResource = "E46.Core.Profiles.e90_n54.json",
         StockTune = new TuneMap(
@@ -305,14 +333,17 @@ public static class VehicleCatalog
         SimulatorVin = "WBAVB71060VN33530",
         SimulatorOdometerKm = 138_260,
         FuelTankLiters = 61,
-        RealVehicleSupported = false,
-        RealVehicleNote = "Der E90/E92 ab 03/2007 wird über D-CAN diagnostiziert. Diese Version spricht am echten Fahrzeug nur K-Line (E46) – der 335i läuft im Simulator.",
     };
 
     /// <summary>VW Golf 4 / Bora / Seat Leon 1.9 TDI, Baujahr 2003, ARL (Pumpe-Düse) 150 PS / 320 Nm, 6-Gang.</summary>
     public static VehicleSpec Golf4TdiArl { get; } = new()
     {
         Id = "golf4-19tdi-arl",
+        GenerationId = "golf4",
+        ModelName = "1.9 TDI (150 PS)",
+        YearFrom = 2000,
+        YearTo = 2003,
+        IsTuningModel = true,
         Name = "VW Golf 4 1.9 TDI ARL (2003)",
         ShortName = "Golf 4 1.9 TDI",
         Year = 2003,
@@ -373,14 +404,17 @@ public static class VehicleCatalog
         SimulatorVin = "WVWZZZ1JZ3W319150",
         SimulatorOdometerKm = 268_940,
         FuelTankLiters = 55,
-        RealVehicleSupported = false,
-        RealVehicleNote = "Der Golf 4 spricht KWP1281 mit 5-Baud-Reizung. Dieses Protokoll beherrscht diese Version am echten Kabel noch nicht – der Golf 4 läuft im Simulator.",
     };
 
     /// <summary>VW Golf 5 / Audi A3 2.0 TDI, Baujahr 2006, BKD (Pumpe-Düse, 16V) 140 PS / 320 Nm, 6-Gang.</summary>
     public static VehicleSpec Golf5TdiBkd { get; } = new()
     {
         Id = "golf5-20tdi-bkd",
+        GenerationId = "golf5",
+        ModelName = "2.0 TDI",
+        YearFrom = 2003,
+        YearTo = 2009,
+        IsTuningModel = true,
         Name = "VW Golf 5 2.0 TDI BKD (2006)",
         ShortName = "Golf 5 2.0 TDI",
         Year = 2006,
@@ -441,14 +475,17 @@ public static class VehicleCatalog
         SimulatorVin = "WVWZZZ1KZ6W520140",
         SimulatorOdometerKm = 221_675,
         FuelTankLiters = 55,
-        RealVehicleSupported = false,
-        RealVehicleNote = "Der Golf 5 wird über CAN (TP2.0) diagnostiziert. Diese Version spricht am echten Fahrzeug nur K-Line (E46) – der Golf 5 läuft im Simulator.",
     };
 
     /// <summary>VW Golf 6 GTI / Audi A3 2.0 TFSI, Baujahr 2010, CCZB 211 PS / 280 Nm, 6-Gang.</summary>
     public static VehicleSpec Golf6Gti { get; } = new()
     {
         Id = "golf6-gti-cczb",
+        GenerationId = "golf6",
+        ModelName = "2.0 TFSI GTI",
+        YearFrom = 2009,
+        YearTo = 2013,
+        IsTuningModel = true,
         Name = "VW Golf 6 GTI 2.0 TFSI CCZB (2010)",
         ShortName = "Golf 6 GTI",
         Year = 2010,
@@ -511,18 +548,33 @@ public static class VehicleCatalog
         SimulatorVin = "WVWZZZ1KZAW621100",
         SimulatorOdometerKm = 104_530,
         FuelTankLiters = 55,
-        RealVehicleSupported = false,
-        RealVehicleNote = "Der Golf 6 wird über CAN (UDS) diagnostiziert. Diese Version spricht am echten Fahrzeug nur K-Line (E46) – der Golf 6 GTI läuft im Simulator.",
     };
 
     /// <summary>Standardfahrzeug (das Fahrzeug, für das die App ursprünglich gebaut ist).</summary>
     public static VehicleSpec Default => E46Coupe320cd;
 
-    public static IReadOnlyList<VehicleSpec> All { get; } = 
+    /// <summary>BMW E92 335i Coupé: Technik des E90 335i in der Coupé-Karosserie.</summary>
+    public static VehicleSpec E92Coupe335i { get; } = E90Sedan335i with
+    {
+        Id = "e92-335i",
+        GenerationId = "e92",
+        Name = "BMW E92 335i (2007)",
+        ShortName = "E92 335i",
+        Body = "Coupé",
+        SimulatorVin = "WBAWB71000PV92335",
+        EngineBaseId = E90Sedan335i.Id,
+        BodyBaseId = E90Sedan335i.Id,
+    };
+
+    /// <summary>Freigeschaltete Motorsport-/Testfahrzeuge mit Prüfstand, Test-Maps und Performance-Timer.</summary>
+    public static IReadOnlyList<VehicleSpec> Unlocked { get; } =
     [
-        E46Coupe320cd, E46Sedan330d, E91Touring318d, E90Sedan335i, F06GranCoupe640d,
+        E46Coupe320cd, E46Sedan330d, E91Touring318d, E90Sedan335i, E92Coupe335i, F06GranCoupe640d,
         Golf4TdiArl, Golf5TdiBkd, Golf6Gti,
     ];
+
+    /// <summary>Alle Fahrzeuge: die freigeschalteten und die reinen Diagnose-, Codier- und Servicefahrzeuge.</summary>
+    public static IReadOnlyList<VehicleSpec> All { get; } = [.. Unlocked, .. DiagnosticVehicles.Build()];
 
     public static VehicleSpec? Find(string? id) =>
         All.FirstOrDefault(v => string.Equals(v.Id, id, StringComparison.OrdinalIgnoreCase));

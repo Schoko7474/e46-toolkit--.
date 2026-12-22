@@ -1,0 +1,50 @@
+# id|marke|baureihe|name|von|bis|familie|leitungen|lichtmodul|zugang|fin-code (VAG Stelle 7-8)|masse|besonderheit am kabel|kurzname
+e36|BMW|3er Reihe|E36|1990|2000|E46|DS2|LKM|EWS||1350|Bis etwa 2000 sitzt der Diagnoseanschluss als runder 20-Pin-Stecker im Motorraum: Für das K+DCAN-Kabel ist ein Adapter 20-Pin auf OBD nötig.|E36
+e46|BMW|3er Reihe|E46|1998|2006|E46|DS2|LSZ|EWS||1480|Pin 7 und 8 müssen gebrückt sein, sonst antwortet nur ein Teil der Steuergeräte.|E46
+e90|BMW|3er Reihe|E90 Limousine|2005|2011|E9x|DCAN|FRM2|CAS||1550|Ab 03/2007 D-CAN. Frühere Fahrzeuge sprechen dasselbe Telegrammformat auf der K-Line.|E90
+e91|BMW|3er Reihe|E91 Touring|2005|2012|E9x|DCAN|FRM2|CAS||1610|Ab 03/2007 D-CAN. Frühere Fahrzeuge sprechen dasselbe Telegrammformat auf der K-Line.|E91
+e92|BMW|3er Reihe|E92 Coupé|2006|2013|E9x|DCAN|FRM2|CAS||1570|Ab 03/2007 D-CAN. Frühere Fahrzeuge sprechen dasselbe Telegrammformat auf der K-Line.|E92
+f30|BMW|3er Reihe|F30 Limousine|2011|2019|F0x|DCAN,ENET|FEM|FEM||1520||F30
+f31|BMW|3er Reihe|F31 Touring|2012|2019|F0x|DCAN,ENET|FEM|FEM||1590||F31
+g20|BMW|3er Reihe|G20 Limousine|2018|2026|F0x|ENET|BDC|BDC||1560|G-Baureihen brauchen das ENET-Kabel. Neuere Software verlangt für einzelne Dienste eine Anmeldung beim Hersteller; Lesen von FIN und Fehlerspeicher ist meist frei.|G20
+g21|BMW|3er Reihe|G21 Touring|2019|2026|F0x|ENET|BDC|BDC||1650|G-Baureihen brauchen das ENET-Kabel. Neuere Software verlangt für einzelne Dienste eine Anmeldung beim Hersteller; Lesen von FIN und Fehlerspeicher ist meist frei.|G21
+f32|BMW|4er Reihe|F32 Coupé|2013|2020|F0x|DCAN,ENET|FEM|FEM||1540||F32
+f33|BMW|4er Reihe|F33 Cabrio|2014|2020|F0x|DCAN,ENET|FEM|FEM||1755||F33
+f36|BMW|4er Reihe|F36 Gran Coupé|2014|2021|F0x|DCAN,ENET|FEM|FEM||1590||F36
+g22|BMW|4er Reihe|G22 Coupé|2020|2026|F0x|ENET|BDC|BDC||1600|G-Baureihen brauchen das ENET-Kabel. Neuere Software verlangt für einzelne Dienste eine Anmeldung beim Hersteller; Lesen von FIN und Fehlerspeicher ist meist frei.|G22
+e39|BMW|5er / 6er Reihe|E39|1995|2004|E46|DS2|LCM|EWS||1570|Bis etwa 2000 sitzt der Diagnoseanschluss als runder 20-Pin-Stecker im Motorraum: Dann ist ein Adapter 20-Pin auf OBD nötig.|E39
+e60|BMW|5er / 6er Reihe|E60 Limousine|2003|2010|E9x|DCAN|LM|CAS||1650|Ab 03/2007 D-CAN. Frühere Fahrzeuge sprechen dasselbe Telegrammformat auf der K-Line.|E60
+e61|BMW|5er / 6er Reihe|E61 Touring|2004|2010|E9x|DCAN|LM|CAS||1750|Ab 03/2007 D-CAN. Frühere Fahrzeuge sprechen dasselbe Telegrammformat auf der K-Line.|E61
+f10|BMW|5er / 6er Reihe|F10 Limousine|2010|2017|F0x|DCAN,ENET|FRM3|CAS||1730||F10
+f11|BMW|5er / 6er Reihe|F11 Touring|2010|2017|F0x|DCAN,ENET|FRM3|CAS||1840||F11
+f06|BMW|5er / 6er Reihe|F06 Gran Coupé|2012|2018|F0x|DCAN,ENET|FRM3|CAS||1865||F06
+g30|BMW|5er / 6er Reihe|G30 Limousine|2017|2023|F0x|ENET|BDC|BDC||1670|G-Baureihen brauchen das ENET-Kabel. Neuere Software verlangt für einzelne Dienste eine Anmeldung beim Hersteller; Lesen von FIN und Fehlerspeicher ist meist frei.|G30
+golf4|VW|Golf / Bora|Golf 4|1997|2006|Pq34|KWP1281|ZKE|WFS|1J|1300||Golf 4
+bora|VW|Golf / Bora|Bora|1998|2005|Pq34|KWP1281|ZKE|WFS|1J|1340||Bora
+golf5|VW|Golf / Bora|Golf 5|2003|2009|Pq35|TP20|BNS|WFS|1K|1400||Golf 5
+golf6|VW|Golf / Bora|Golf 6|2008|2013|Pq35|TP20,UDS|BNS|WFS|1K,5K,AJ|1400||Golf 6
+golf7|VW|Golf / Bora|Golf 7 / 7.5|2012|2020|Pq35|UDS|BCM|WFS|AU|1350|Ab Modelljahr 2020 kann das Gateway schreibende Zugriffe sperren (SFD). Lesen ist davon nicht betroffen.|Golf 7
+scirocco3|VW|Coupé / Sport|Scirocco III (Coupé)|2008|2017|Pq35|TP20,UDS|BNS|WFS|13|1370||Scirocco III
+cc|VW|Coupé / Sport|VW CC / Passat CC (Coupé)|2008|2016|Pq35|TP20,UDS|BNS|WFS|3C|1530||CC
+corrado|VW|Coupé / Sport|Corrado|1988|1995|Pq34|KWP1281|ZE|–|50,53,60|1170|Vor etwa 1994 gibt es statt der OBD-Buchse zwei Flachstecker (2x2): Dafür ist ein Adapter nötig. Frühe Motorsteuergeräte können nur Blinkcodes.|Corrado
+passatb6|VW|Passat / Polo|Passat B6|2005|2010|Pq35|TP20|BNS|WFS|3C|1500||Passat B6
+passatb7|VW|Passat / Polo|Passat B7|2010|2015|Pq35|TP20,UDS|BNS|WFS|3C,36|1520||Passat B7
+passatb8|VW|Passat / Polo|Passat B8|2014|2023|Pq35|UDS|BCM|WFS|3G|1500|Ab Modelljahr 2020 kann das Gateway schreibende Zugriffe sperren (SFD). Lesen ist davon nicht betroffen.|Passat B8
+polo6r|VW|Passat / Polo|Polo 6R|2009|2014|Pq35|TP20,UDS|BNS|WFS|6R|1150||Polo 6R
+polo6c|VW|Passat / Polo|Polo 6C|2014|2017|Pq35|TP20,UDS|BCM|WFS|6R,6C|1160||Polo 6C
+a38l|Audi|A3 / S3|A3 / S3 8L|1996|2003|Pq34|KWP1281|ZKE|WFS|8L|1300||A3 8L
+a38p|Audi|A3 / S3|A3 / S3 8P|2003|2013|Pq35|TP20,UDS|BNS|WFS|8P|1400||A3 8P
+a38v|Audi|A3 / S3|A3 / S3 8V|2012|2020|Pq35|UDS|BCM|WFS|8V|1360||A3 8V
+a4b6|Audi|A4 / A5 / A6|A4 B6 (8E)|2000|2004|Pq34|KWP1281|BNS|WFS|8E,8H|1450||A4 B6
+a4b7|Audi|A4 / A5 / A6|A4 B7 (8E)|2004|2008|Pq34|KWP1281,TP20|BNS|WFS|8E,8H|1510|Je nach Motor und Baujahr antwortet das Motorsteuergerät über K-Line oder über CAN. Die Erkennung probiert beides, soweit das Kabel es kann.|A4 B7
+a4b8|Audi|A4 / A5 / A6|A4 B8 (8K)|2007|2015|Pq35|UDS|BCM|WFS|8K|1520||A4 B8
+a4b9|Audi|A4 / A5 / A6|A4 B9 (8W)|2015|2023|Pq35|UDS|BCM|WFS|8W,F4|1480||A4 B9
+a58t|Audi|A4 / A5 / A6|A5 8T Coupé / Sportback|2007|2016|Pq35|UDS|BCM|WFS|8T,8F|1540||A5 8T
+a5f5|Audi|A4 / A5 / A6|A5 F5 Coupé / Sportback|2016|2024|Pq35|UDS|BCM|WFS|F5|1500||A5 F5
+a6c6|Audi|A4 / A5 / A6|A6 C6 (4F)|2004|2011|Pq35|TP20,UDS|BNS|WFS|4F|1660||A6 C6
+a6c7|Audi|A4 / A5 / A6|A6 C7 (4G)|2011|2018|Pq35|UDS|BCM|WFS|4G|1650||A6 C7
+leon1m|Seat|Leon|Leon 1M|1999|2006|Pq34|KWP1281|ZKE|WFS|1M|1300||Leon 1M
+leon1p|Seat|Leon|Leon 1P|2005|2012|Pq35|TP20,UDS|BNS|WFS|1P|1380||Leon 1P
+leon5f|Seat|Leon|Leon 5F|2012|2020|Pq35|UDS|BCM|WFS|5F|1330||Leon 5F
+octavia1z|Škoda|Octavia|Octavia 1Z|2004|2013|Pq35|TP20,UDS|BNS|WFS|1Z|1400||Octavia 1Z
+octavia5e|Škoda|Octavia|Octavia 5E|2012|2020|Pq35|UDS|BCM|WFS|5E|1350||Octavia 5E

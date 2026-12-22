@@ -170,7 +170,7 @@ public sealed partial class CodingViewModel : PageViewModel
             new OptionItem<LightSwitchPosition>(LightSwitchPosition.LowBeam, "Abblendlicht"),
         ];
         SelectedLight = LightPositions[0];
-        LightShow = new LightShowViewModel(() => PreviewCluster = false);
+        LightShow = new LightShowViewModel(state.Vehicle, () => PreviewCluster = false);
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Render, (_, _) => Tick());
         state.PropertyChanged += OnStateChanged;
         UpdateMode();

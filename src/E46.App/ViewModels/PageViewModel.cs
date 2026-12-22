@@ -1,4 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using E46.Core.Vehicles;
 
 namespace E46.App.ViewModels;
 
@@ -68,4 +70,22 @@ public sealed class PlaceholderViewModel(string title, string iconKey, string ph
     public string Summary { get; } = summary;
 
     public IReadOnlyList<string> Points { get; } = points;
+}
+
+/// <summary>
+/// Ersetzt Prüfstand und Performance-Timer bei Fahrzeugen, die nicht als Motorsport-/Testfahrzeug hinterlegt sind.
+/// </summary>
+public sealed partial class TuningLockedViewModel(VehicleSpec vehicle, Action openPicker)
+    : PageViewModel("Prüfstand & Stage 1/2", "Icon.Dyno", "Gesperrt", isAvailable: false)
+{
+    public string VehicleName { get; } = vehicle.Name;
+
+    public string Note => VehicleSpec.TuningLockedNote;
+
+    /// <summary>Freigeschaltete Fahrzeuge zum Nachlesen.</summary>
+    public IReadOnlyList<string> Unlocked { get; } =
+        [.. VehicleCatalog.Unlocked.Select(v => v.TuningYear is null ? $"{v.Generation.Brand} {v.Generation.ShortName} {v.ModelName}" : $"{v.Generation.Brand} {v.Generation.ShortName} {v.ModelName}, Baujahr {v.TuningYear}")];
+
+    [RelayCommand]
+    private void ChooseVehicle() => openPicker();
 }

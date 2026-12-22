@@ -86,6 +86,10 @@ public static class CodingCatalog
         public const string TrunkRemote = "HECKKLAPPE_FB";
         public const string InteriorLightDelay = "INNENLICHT_NACHLAUF";
         public const string PanicAlarm = "PANIKALARM_FB";
+        public const string RainClosing = "REGENSCHLIESSEN";
+        public const string TearWipe = "TRAENENWISCHEN";
+        public const string StartStopMemory = "START_STOPP_MEMORY";
+        public const string MirrorDip = "SPIEGEL_ABSENKEN";
 
         // LSZ / FRM
         public const string UsDaytimeLights = "US_TAGFAHRLICHT";
@@ -108,6 +112,8 @@ public static class CodingCatalog
         public const string SeatbeltGong = "GURTWARNUNG";
         public const string SpeedWarning = "GESCHWINDIGKEITSWARNUNG";
         public const string ServiceOnStart = "SERVICEANZEIGE_START";
+        public const string NeedleSweep = "ZEIGERTEST";
+        public const string LapTimer = "LAP_TIMER";
 
         // IHKA
         public const string SeatHeatingMemory = "SITZHEIZUNG_MEMORY";
@@ -169,6 +175,18 @@ public static class CodingCatalog
         new(Ids.PanicAlarm, "GM5", "Panikalarm über Funkschlüssel",
             "Taste 'Verriegeln' lange gedrückt löst den Alarm aus (nur mit DWA).",
             0x05, 0x02, false, OnlyBit, GroupComfort, Simulated: false),
+        new(Ids.RainClosing, "GM5", "Regenschließen",
+            "Meldet der Regensensor bei verriegeltem Fahrzeug Regen, schließen Fenster und Schiebedach (Regensensor vorausgesetzt).",
+            0x05, 0x04, false, OnlyBit, GroupComfort, Simulated: false),
+        new(Ids.TearWipe, "GM5", "Tränenwischen",
+            "Nach dem Scheibenwaschen wischt der Scheibenwischer nach einigen Sekunden noch einmal nach.",
+            0x05, 0x08, false, OnlyBit, GroupComfort, Simulated: false),
+        new(Ids.StartStopMemory, "GM5", "Start-Stopp-Automatik: letzte Einstellung merken",
+            "Die Start-Stopp-Automatik bleibt nach dem Neustart so, wie sie zuletzt eingestellt war.",
+            0x05, 0x10, false, "'Zündung aus', dann 'Zündung ein' – das Ereignis meldet die gemerkte Einstellung.", GroupComfort),
+        new(Ids.MirrorDip, "GM5", "Beifahrerspiegel beim Rückwärtsfahren absenken",
+            "Der Beifahrerspiegel zeigt beim Einlegen des Rückwärtsgangs den Bordstein (Spiegel-Memory vorausgesetzt).",
+            0x05, 0x20, false, OnlyBit, GroupComfort, Simulated: false),
 
         // ---------------- LSZ / FRM: Licht ----------------
         new(Ids.UsDaytimeLights, "LSZ", "Tagfahrlicht über Abblendlicht",
@@ -227,6 +245,12 @@ public static class CodingCatalog
         new(Ids.ServiceOnStart, "KOMBI", "Serviceanzeige beim Start",
             "Restweg bis zum nächsten Service beim Einschalten der Zündung anzeigen. Ab Werk aktiv.",
             0x0A, 0x08, true, OnlyBit, GroupDisplay, Simulated: false),
+        new(Ids.NeedleSweep, "KOMBI", "Zeigertest (Staging) bei Zündung ein",
+            "Beim Einschalten der Zündung laufen Tacho- und Drehzahlnadel einmal bis zum Anschlag und zurück.",
+            0x0A, 0x10, false, "'Zündung aus', dann 'Zündung ein' und auf das Kombiinstrument schauen – die Zeiger laufen einmal durch.", GroupDisplay),
+        new(Ids.LapTimer, "KOMBI", "Rundenzeit-Anzeige (Laptimer)",
+            "Schaltet den Menüpunkt für Rundenzeiten in der Multifunktionsanzeige frei.",
+            0x0A, 0x20, false, OnlyBit, GroupDisplay, Simulated: false),
 
         // ---------------- IHKA: Klima ----------------
         new(Ids.SeatHeatingMemory, "IHKA", "Sitzheizungs-Memory",
@@ -269,8 +293,43 @@ public static class CodingCatalog
     public static IEnumerable<CodingParameter> ForEcu(string ecuId, VehicleSpec vehicle)
     {
         ArgumentNullException.ThrowIfNull(vehicle);
-        return vehicle.IsVag ? ForEcu(ecuId).Select(VagWording) : ForEcu(ecuId);
+        var parameters = ForEcu(ecuId).Where(p => IsAvailable(p.Id, vehicle));
+        return vehicle.IsVag ? parameters.Select(VagWording) : parameters;
     }
+
+    /// <summary>
+    /// Gibt es die Funktion in dieser Baureihe? Richtet sich nach Elektronikgeneration und Bauzeit; die
+    /// Ausstattung des einzelnen Fahrzeugs (Regensensor, PDC vorne, Klappspiegel …) kommt noch dazu.
+    /// </summary>
+    public static bool IsAvailable(string id, VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        var generation = vehicle.Generation;
+        var early = generation.Id is "e36" or "corrado" or "golf4" or "bora" or "a38l" or "leon1m";
+        var bmwModern = generation.Family == VehicleFamily.F0x;
+        var vagModern = generation.LightModule == "BCM" || generation.Id is "golf6" or "scirocco3" or "cc" or "passatb7";
+        return id switch
+        {
+            Ids.NeedleSweep => vehicle.IsVag && generation.Id != "corrado" && generation.Family == VehicleFamily.Pq35,
+            Ids.LapTimer => vehicle.IsVag && generation.LightModule == "BCM",
+            Ids.TearWipe or Ids.RainClosing => vehicle.IsVag && !early,
+            Ids.StartStopMemory => bmwModern || vagModern,
+            Ids.MirrorDip => bmwModern || (vehicle.IsVag && !early),
+
+            // Frühe Elektronik ohne Displayfunktionen, Lampenüberwachung für LED und Lichtinszenierung.
+            Ids.DigitalSpeed or Ids.ConsumptionDisplay or Ids.WelcomeText or Ids.OilTemperatureDisplay or Ids.SpeedWarning
+                => !early || (generation.Id != "e36" && generation.Id != "corrado" && id == Ids.ConsumptionDisplay),
+            Ids.WelcomeLights or Ids.HomeLights or Ids.LedTailMonitoring or Ids.EmergencyBrakeFlash or Ids.ComfortIndicatorFive
+                or Ids.ParkingDaytimeLights or Ids.TailWithDaytimeLights => !early,
+            Ids.PdcFront or Ids.PdcAudioMute or Ids.PdcTrailer => !early,
+            Ids.AucDefault or Ids.ResidualHeat => generation.Id != "corrado",
+            _ => true,
+        };
+    }
+
+    /// <summary>Alle Codierfunktionen eines Fahrzeugs.</summary>
+    public static IEnumerable<CodingParameter> For(VehicleSpec vehicle) =>
+        All.Select(p => p.EcuId).Distinct().SelectMany(ecu => ForEcu(ecu, vehicle));
 
     private static readonly (string Bmw, string Vag)[] VagTerms =
     [

@@ -17,7 +17,7 @@ public sealed partial class SetupStepViewModel(int number, string title, string?
     /// <summary>Beschriftung des Häkchens, wenn der Benutzer den Schritt selbst bestätigen muss.</summary>
     public string? ConfirmText { get; } = confirmText;
 
-    public bool NeedsConfirmation => ConfirmText is not null;
+    public bool NeedsConfirmation => ConfirmText is not null && (!ConfirmOnlyWithSwitch || IsSwitchStep);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOk), nameof(IsWarning), nameof(StateText))]
@@ -34,7 +34,12 @@ public sealed partial class SetupStepViewModel(int number, string title, string?
     public partial bool IsConfirmed { get; set; }
 
     /// <summary>Schritt mit der Zeichnung des Kippschalters.</summary>
-    public bool IsSwitchStep { get; init; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsConfirmation))]
+    public partial bool IsSwitchStep { get; set; }
+
+    /// <summary>Schritt 3 braucht nur beim K+DCAN-Kabel ein Häkchen.</summary>
+    public bool ConfirmOnlyWithSwitch { get; init; }
 
     /// <summary>Richtige Stellung: true = K-Line (Pin 7+8 gebrückt), false = D-CAN.</summary>
     public bool SwitchToKLine { get; init; }
@@ -97,17 +102,10 @@ public sealed partial class ConnectionViewModel
     [ObservableProperty]
     public partial bool SetupComplete { get; set; }
 
-    public string CableDescription => $"FTDI-Kabel am OBD-Stecker, Schalter auf {_state.Vehicle.Connection.SwitchPosition}.";
+    public string CableDescription => "Findet Leitung, Fahrgestellnummer und Fahrzeug selbst. Es wird nur gelesen.";
 
     public string IdentDescription =>
         $"Protokolle am Fahrzeug: {_state.Vehicle.Connection.Protocols}. Bei der Suche werden nur Lesebefehle gesendet.";
-
-    /// <summary>Kann diese Version das gewählte Fahrzeug über das Kabel ansprechen?</summary>
-    public bool CableSupported => _state.Vehicle.RealVehicleSupported;
-
-    public bool ShowCableUnsupported => !UseSimulator && !CableSupported;
-
-    public string CableUnsupportedText => _state.Vehicle.RealVehicleNote ?? string.Empty;
 
     // ---- Nur-Lesen-Schutz ----
 
@@ -204,15 +202,17 @@ public sealed partial class ConnectionViewModel
     public override void Shutdown()
     {
         _portTimer?.Stop();
+        _detection?.Cancel();
         _state.PropertyChanged -= OnStateChanged;
     }
 
     private void InitializeHardware()
     {
-        _cableStep = new SetupStepViewModel(1, "FTDI-Kabel erkennen");
+        _cableStep = new SetupStepViewModel(1, "Adapter erkennen");
         _latencyStep = new SetupStepViewModel(2, "Latenz-Timer auf 1 ms");
         _switchStep = new SetupStepViewModel(3, "Schalter am Kabel stellen", "Schalter steht richtig")
         {
+            ConfirmOnlyWithSwitch = true,
             IsSwitchStep = true,
             SwitchToKLine = _state.Vehicle.Connection.BridgePins7And8,
         };
@@ -238,21 +238,21 @@ public sealed partial class ConnectionViewModel
             return;
         }
 
-        _cableStep.Apply(HardwareAssistant.CheckCable([.. Ports], SelectedPort));
-        _latencyStep.Apply(HardwareAssistant.CheckLatency(SelectedPort));
+        var adapter = HardwareAssistant.AdapterInUse(SelectedAdapter?.Kind ?? AdapterKind.Auto, _state.Vehicle, SelectedPort);
+        _cableStep.Apply(HardwareAssistant.CheckAdapter(adapter, SelectedAdapter?.Kind == adapter, [.. Ports], SelectedPort, _state.IsLiveVehicle));
+        _latencyStep.Apply(adapter == AdapterKind.KdcanCable ? HardwareAssistant.CheckLatency(SelectedPort) : HardwareAssistant.NotNeeded(adapter));
         _latencyStep.ShowDeviceManager = _latencyStep.IsWarning && SystemTools.IsAvailable;
-        _switchStep.Apply(HardwareAssistant.CheckSwitch(_state.Vehicle, _switchStep.IsConfirmed));
+        _switchStep.Apply(adapter == AdapterKind.KdcanCable ? HardwareAssistant.CheckSwitch(_state.Vehicle, _switchStep.IsConfirmed) : HardwareAssistant.NotNeeded(adapter));
+        _switchStep.IsSwitchStep = adapter == AdapterKind.KdcanCable;
         _vehicleStep.Apply(HardwareAssistant.CheckVehicle(_state.Vehicle, _vehicleStep.IsConfirmed));
         _safeReadStep.Apply(HardwareAssistant.CheckSafeRead(_state.SafeRead));
         var done = SetupSteps.Count(s => s.IsOk);
-        SetupComplete = CableSupported && done == SetupSteps.Count;
-        SetupSummary = !CableSupported
-            ? $"Diese Version kann den {_state.Vehicle.ShortName} noch nicht über das Kabel ansprechen. Die Schritte zeigen, wie das Kabel stehen muss."
-            : !SetupComplete
-                ? string.Create(CultureInfo.InvariantCulture, $"{done} von {SetupSteps.Count} Schritten erledigt")
-                : _state.IsLiveVehicle
-                    ? "Verbunden, alles richtig eingestellt."
-                    : "Alles bereit. Jetzt links „Verbinden“ und danach „Steuergeräte suchen“.";
+        SetupComplete = done == SetupSteps.Count;
+        SetupSummary = !SetupComplete
+            ? string.Create(CultureInfo.InvariantCulture, $"{done} von {SetupSteps.Count} Schritten erledigt")
+            : _state.IsLiveVehicle
+                ? "Verbunden, alles richtig eingestellt."
+                : "Alles bereit. Jetzt links „Verbinden“.";
     }
 
     /// <summary>Antworten vom echten Fahrzeug belegen Zündung und Schalterstellung, dann muss niemand mehr Häkchen setzen.</summary>

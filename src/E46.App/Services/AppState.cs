@@ -4,7 +4,9 @@ using E46.Core.Profiles;
 using E46.Core.Tracing;
 using E46.Core.Transport;
 using E46.Core.Vehicles;
+using E46.Diagnostics.Detection;
 using E46.Protocols.Bus;
+using E46.Protocols.Gateway;
 using E46.Protocols.Link;
 using E46.Simulator;
 using E46.Transport;
@@ -22,21 +24,63 @@ public enum ConnectionMode
 /// <summary>Letzte Verbindung (bleibt nach dem Trennen für den Trace-Export erhalten).</summary>
 public sealed record DiagnosticSession(DateTimeOffset Start, string TransportName, bool IsSimulated, EchoMode EchoMode);
 
+/// <summary>Bitte, alle Seiten für ein Fahrzeug neu aufzubauen.</summary>
+/// <param name="Vehicle">Fahrzeug mit Baujahr.</param>
+/// <param name="Detection">Erkanntes echtes Fahrzeug, mit dem danach verbunden wird (null = kein Kabel).</param>
+/// <param name="Scenario">Simulator danach mit diesem Szenario starten.</param>
+public sealed record WorkspaceRequest(VehicleSpec Vehicle, DetectionResult? Detection = null, EngineScenario? Scenario = null);
+
 /// <summary>
 /// Gemeinsamer Zustand der App: Fahrzeugprofil, Telegramm-Mitschnitt und die aktuelle
 /// Verbindung (Simulator oder echtes Kabel). Alle Seiten arbeiten mit derselben Instanz.
 /// </summary>
 public sealed partial class AppState : ObservableObject
 {
-    public AppState(VehicleProfile? profile = null, SimulatorOptions? simulatorOptions = null, VehicleSpec? vehicle = null, CarModelLibrary? carModels = null)
+    public AppState(VehicleProfile? profile = null, SimulatorOptions? simulatorOptions = null, VehicleSpec? vehicle = null, CarModelLibrary? carModels = null, DetectionResult? detection = null)
     {
         Vehicle = vehicle ?? simulatorOptions?.Vehicle ?? VehicleCatalog.Default;
-        Profile = profile ?? ProfileLoader.Load(Vehicle);
+        Detection = detection;
+        Profile = profile ?? detection?.ProfileFor(Vehicle) ?? ProfileLoader.Load(Vehicle);
         SimulatorOptions = (simulatorOptions ?? new SimulatorOptions()) with { Vehicle = Vehicle };
-        Knowledge = DtcKnowledgeBase.LoadFor(Vehicle, Profile.Measurements.Select(m => m.Id).ToHashSet(StringComparer.Ordinal));
+
+        // Am echten Fahrzeug gibt es weniger Messwerte: Die Prüfschritte bleiben, nur ohne Live-Anzeige.
+        Knowledge = DtcKnowledgeBase.LoadFor(Vehicle, Profile.Link is null ? Profile.Measurements.Select(m => m.Id).ToHashSet(StringComparer.Ordinal) : null);
         Hub = new LiveDataHub(this);
         CarModels = carModels ?? new CarModelLibrary();
     }
+
+    /// <summary>
+    /// Neuer Zustand für ein anderes Fahrzeug. Mitschnitt, letzte Sitzung, Kabeleinstellungen, 3D-Modell und
+    /// gemerkte Fahrzeuge gehen mit.
+    /// </summary>
+    public AppState ForVehicle(VehicleSpec vehicle, DetectionResult? detection)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        return new AppState(simulatorOptions: SimulatorOptions with { Vehicle = vehicle }, vehicle: vehicle, carModels: CarModels, detection: detection)
+        {
+            Trace = Trace,
+            LastSession = LastSession,
+            Cable = Cable,
+            KnownVehicles = KnownVehicles,
+            TransportFactory = TransportFactory,
+            EnetDiscovery = EnetDiscovery,
+        };
+    }
+
+    /// <summary>Erkanntes echtes Fahrzeug, dessen Steuergeräte und Messwerte die Seiten zeigen (null = Simulator-Profil).</summary>
+    public DetectionResult? Detection { get; }
+
+    /// <summary>Bestätigte Fahrgestellnummern (nur auf diesem Rechner).</summary>
+    public KnownVehicles KnownVehicles
+    {
+        get => _knownVehicles ??= new KnownVehicles(Path.Combine(AppFolders.Get(AppFolders.Settings), "fahrgestellnummern.json"));
+        private init => _knownVehicles = value;
+    }
+
+    private KnownVehicles? _knownVehicles;
+
+    /// <summary>Einstellungen für das Kabel.</summary>
+    public CableSettings Cable { get; set; } = new();
 
     /// <summary>Ausgewähltes Fahrzeug (Motor, Antrieb, Steuergeräte, Kennlinien).</summary>
     public VehicleSpec Vehicle { get; }
@@ -60,7 +104,7 @@ public sealed partial class AppState : ObservableObject
     public SimulatorOptions SimulatorOptions { get; }
 
     /// <summary>Telegramm-Mitschnitt der laufenden Sitzung.</summary>
-    public TraceBuffer Trace { get; } = new(20_000);
+    public TraceBuffer Trace { get; private init; } = new(20_000);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsConnected), nameof(IsSimulation), nameof(IsLiveVehicle))]
@@ -84,12 +128,28 @@ public sealed partial class AppState : ObservableObject
     [ObservableProperty]
     public partial bool SafeRead { get; set; } = true;
 
+    /// <summary>Hardware-Setup des virtuellen Prüfstands (wirkt nur im Simulator, nach jedem Fahrzeugwechsel Serie).</summary>
+    [ObservableProperty]
+    public partial RaceHardware Hardware { get; set; } = RaceHardware.Stock;
+
+    partial void OnHardwareChanged(RaceHardware value)
+    {
+        if (Simulator is { } simulator)
+        {
+            simulator.Engine.Hardware = value;
+        }
+    }
+
     /// <summary>Daten der laufenden oder letzten Verbindung.</summary>
     public DiagnosticSession? LastSession { get; private set; }
 
     /// <summary>Für Tests: ersetzt das serielle Kabel.</summary>
     internal Func<string, SerialOptions, IKLineTransport> TransportFactory { get; set; } =
         (port, options) => new SerialKLineTransport(port, options);
+
+    /// <summary>Für Tests: ersetzt die Suche nach BMW am Netzwerkanschluss.</summary>
+    internal Func<CancellationToken, Task<IReadOnlyList<EnetVehicle>>> EnetDiscovery { get; set; } =
+        token => EnetTransport.DiscoverAsync(TimeSpan.FromMilliseconds(800), token);
 
     partial void OnSafeReadChanged(bool value)
     {
@@ -113,10 +173,10 @@ public sealed partial class AppState : ObservableObject
 
     public void RequestNavigation<TPage>() => NavigationRequested?.Invoke(typeof(TPage));
 
-    /// <summary>Eine Seite möchte das Fahrzeug wechseln (Auswahl im Simulator oder Prüfstand).</summary>
-    public event Action<VehicleSpec>? VehicleChangeRequested;
+    /// <summary>Eine Seite möchte Fahrzeug oder Profil wechseln (Hauptfenster baut alle Seiten neu auf).</summary>
+    public event Func<WorkspaceRequest, Task>? WorkspaceRequested;
 
-    public void RequestVehicle(VehicleSpec vehicle) => VehicleChangeRequested?.Invoke(vehicle);
+    public Task RequestWorkspaceAsync(WorkspaceRequest request) => WorkspaceRequested?.Invoke(request) ?? Task.CompletedTask;
 
     /// <summary>
     /// Startet den Simulator, wenn gerade nichts verbunden ist (das virtuelle Fahrzeug ist dann sofort
@@ -132,6 +192,14 @@ public sealed partial class AppState : ObservableObject
 
         if (IsLiveVehicle || _connecting)
         {
+            return false;
+        }
+
+        if (Detection is not null)
+        {
+            // Nach der Sitzung am Fahrzeug zeigen die Seiten noch dessen Messwerte: erst zurück zum Simulator-Profil.
+            // Die neu aufgebaute Seite startet den Simulator dann selbst.
+            await RequestWorkspaceAsync(new WorkspaceRequest(Vehicle));
             return false;
         }
 
@@ -152,22 +220,51 @@ public sealed partial class AppState : ObservableObject
     public async Task ConnectSimulatorAsync(EngineScenario scenario, CancellationToken cancellationToken)
     {
         await DisconnectAsync();
-        var simulator = SimulatedVehicle.Create(Profile, SimulatorOptions with { InitialScenario = scenario });
-        await ConnectAsync(simulator, EchoMode.Auto, cancellationToken);
+        var profile = Detection is null ? Profile : ProfileLoader.Load(Vehicle);
+        var simulator = SimulatedVehicle.Create(profile, SimulatorOptions with { InitialScenario = scenario });
+        await ConnectAsync(simulator, profile, EchoMode.Auto, cancellationToken);
+        simulator.Engine.Hardware = Hardware;
         Simulator = simulator;
         Mode = ConnectionMode.Simulation;
     }
 
-    public async Task ConnectSerialAsync(string portName, SerialOptions serialOptions, EchoMode echoMode, CancellationToken cancellationToken)
+    /// <summary>Sucht das Fahrzeug an allen passenden Leitungen (nur Lesebefehle). null = nichts antwortet.</summary>
+    public async Task<DetectionResult?> DetectVehicleAsync(SerialPortInfo? port, IProgress<string> progress, CancellationToken cancellationToken)
     {
-        if (!Vehicle.RealVehicleSupported)
+        ArgumentNullException.ThrowIfNull(progress);
+        await DisconnectAsync();
+        LastSession = new DiagnosticSession(DateTimeOffset.Now, port?.PortName ?? "ENET", false, Cable.Echo);
+        Trace.Info("ERKENNUNG", "Fahrzeugerkennung gestartet (nur Lesebefehle).");
+        IReadOnlyList<EnetVehicle> enet = [];
+        if (Cable.Adapter is AdapterKind.Auto or AdapterKind.Enet)
         {
-            throw new InvalidOperationException(Vehicle.RealVehicleNote);
+            progress.Report("Netzwerkanschluss wird nach einem ENET-Kabel abgesucht …");
+            enet = await EnetDiscovery(cancellationToken);
         }
 
+        var routes = ConnectionRoutes.Build(Cable, port, enet, Vehicle, TransportFactory);
+        if (routes.Count == 0)
+        {
+            throw new InvalidOperationException(Cable.Adapter == AdapterKind.Enet
+                ? "Am Netzwerkanschluss antwortet kein BMW. ENET-Kabel einstecken, Zündung einschalten, etwa 30 Sekunden warten."
+                : "Kein Adapter gefunden. Kabel einstecken und „Aktualisieren“ drücken.");
+        }
+
+        var detector = new VehicleDetector(KnownVehicles, Trace);
+        var vehicle = Vehicle;
+        return await Task.Run(() => detector.DetectAsync(routes, vehicle, progress, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Verbindet mit dem erkannten Fahrzeug (<see cref="Detection"/>).</summary>
+    public async Task ConnectDetectedAsync(CancellationToken cancellationToken)
+    {
+        var route = Detection?.Route ?? throw new InvalidOperationException("Es wurde noch kein Fahrzeug erkannt.");
         await DisconnectAsync();
-        var transport = TransportFactory(portName, serialOptions);
-        await ConnectAsync(transport, echoMode, cancellationToken);
+
+        // Die Sitzung beginnt mit der Erkennung, damit der Raw-Trace sie enthält.
+        var start = LastSession is { IsSimulated: false } session ? session.Start : DateTimeOffset.Now;
+        await ConnectAsync(route.Open(), Profile, route.Echo, cancellationToken);
+        LastSession = LastSession! with { Start = start };
         Mode = ConnectionMode.LiveVehicle;
     }
 
@@ -200,12 +297,12 @@ public sealed partial class AppState : ObservableObject
         }
     }
 
-    private async Task ConnectAsync(IKLineTransport transport, EchoMode echoMode, CancellationToken cancellationToken)
+    private async Task ConnectAsync(IKLineTransport transport, VehicleProfile profile, EchoMode echoMode, CancellationToken cancellationToken)
     {
         LastSession = new DiagnosticSession(DateTimeOffset.Now, transport.Name, transport.IsSimulated, echoMode);
         var bus = new DiagnosticBus(
             transport,
-            Profile,
+            profile,
             Trace,
             new BusOptions { EchoMode = echoMode, Policy = RequestPolicy.ReadOnly, KeepAlive = true, SafeRead = SafeRead });
         try

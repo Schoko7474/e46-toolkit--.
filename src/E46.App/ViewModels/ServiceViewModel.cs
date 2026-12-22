@@ -102,9 +102,7 @@ public sealed partial class ServiceViewModel : PageViewModel
     /// <summary>Hinweis oben: Simulator / echtes Fahrzeug.</summary>
     public string ModeNote => _state.IsLiveVehicle
         ? "Echtes Fahrzeug: Kilometerstände, FIN und Wartungsanzeige werden nur gelesen (Telegramme unbestätigt). Zurücksetzen, Registrieren und Regenerieren sind am echten Fahrzeug gesperrt."
-        : Vehicle.RealVehicleSupported
-            ? "Im Simulator voll testbar. Am echten E46 wird später nur gelesen – Schreiben bleibt dort gesperrt, bis die Telegramme bestätigt sind."
-            : $"Im Simulator voll testbar. {Vehicle.RealVehicleNote}";
+        : "Im Simulator voll testbar. Am echten Fahrzeug wird nur gelesen, Zurücksetzen und Registrieren bleiben dort gesperrt.";
 
     // ---------------- Bestätigung und Meldungen ----------------
 
@@ -617,7 +615,7 @@ public sealed partial class ServiceViewModel : PageViewModel
     protected override void OnActivated()
     {
         Resubscribe();
-        if (_state.IsConnected && ServiceItems.Count == 0)
+        if (_state.IsConnected && ServiceItems.Count == 0 && _state.Profile.Link is null)
         {
             // Beim Öffnen gleich den Stand zeigen (nur lesende Anfragen).
             _ = RunAsync(async () =>

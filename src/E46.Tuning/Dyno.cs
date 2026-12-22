@@ -108,6 +108,11 @@ public sealed record DamageLimits
             "M57TU" => limits with { BoostRelBar = 1.80 },
             "N54" => limits with { BoostRelBar = 1.30, ChargerText = "Die beiden kleinen Turbolader" },
             "CCZB" => limits with { BoostRelBar = 1.45, ChargerText = "Der K03-Lader" },
+            _ when !vehicle.IsTuningModel => limits with
+            {
+                BoostRelBar = Math.Max(0.4, ((vehicle.StockTune.BoostTarget.Max - 1013) / 1000 * 1.2) + 0.05),
+                ChargerText = "Der Turbolader",
+            },
             _ => limits,
         };
     }
@@ -246,7 +251,8 @@ public sealed record DynoPoint(
     double EgtC,
     double SootK,
     double Lambda,
-    double KnockDegrees = 0);
+    double KnockDegrees = 0,
+    double BackpressureHpa = 0);
 
 /// <summary>Ergebnis einer Prüfstandsmessung.</summary>
 public sealed record DynoResult(
@@ -256,6 +262,9 @@ public sealed record DynoResult(
     IReadOnlyList<string> DtcCodes,
     bool LimpMode)
 {
+    /// <summary>Hardware-Setup der Messung (Serie, wenn nichts umgebaut ist).</summary>
+    public RaceHardware Hardware { get; init; } = RaceHardware.Stock;
+
     public DynoPoint PeakPower => Points.MaxBy(p => p.PowerPs)!;
 
     public DynoPoint PeakTorque => Points.MaxBy(p => p.TorqueNm)!;
@@ -289,7 +298,8 @@ public static class DynoRunner
         DamageLimits? limits = null,
         IEnumerable<SimFault>? faults = null,
         double holdSeconds = 3.0,
-        VehicleSpec? vehicle = null)
+        VehicleSpec? vehicle = null,
+        RaceHardware? hardware = null)
     {
         ArgumentNullException.ThrowIfNull(tune);
         vehicle ??= VehicleCatalog.Default;
@@ -298,6 +308,7 @@ public static class DynoRunner
             new FrozenClock())
         {
             Tune = tune,
+            Hardware = hardware ?? RaceHardware.Stock,
             Load = LoadMode.Dyno,
             BrakeMode = DynoBrakeMode.Hold,
             BrakeRpm = StartRpm,
@@ -340,7 +351,7 @@ public static class DynoRunner
         engine.ManualPedal = 0;
         engine.Advance(TimeSpan.FromSeconds(1));
         var codes = engine.Dtc.Entries.Select(e => DtcCodec.ToSae(e.Code)).ToList();
-        return new DynoResult(tune, points, monitor.Events, codes, engine.LimpMode);
+        return new DynoResult(tune, points, monitor.Events, codes, engine.LimpMode) { Hardware = engine.Hardware };
     }
 
     private static DynoPoint Average(List<IReadOnlyDictionary<string, double>> samples)
@@ -355,7 +366,8 @@ public static class DynoRunner
             Avg(EngineModel.ExhaustTemperature),
             Avg(EngineModel.Soot),
             Avg(EngineModel.Lambda),
-            Avg(EngineModel.KnockRetard));
+            Avg(EngineModel.KnockRetard),
+            Avg(EngineModel.Backpressure));
     }
 
     private sealed class FrozenClock : TimeProvider

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:E46.App.ViewModels"
              xmlns:controls="using:E46.App.Controls"
+             xmlns:views="using:E46.App.Views"
              x:Class="E46.App.Views.PerformanceView"
              x:DataType="vm:PerformanceViewModel">
 
@@ -81,6 +82,8 @@
                         </ItemsControl>
                     </StackPanel>
                 </Border>
+
+                <views:HardwareSetupView DataContext="{Binding Hardware}" IsEnabled="{Binding $parent[ScrollViewer].((vm:PerformanceViewModel)DataContext).CanChoose}" />
 
                 <Border Classes="card">
                     <StackPanel Spacing="10">
@@ -185,6 +188,8 @@
                             <TextBlock Grid.Column="3" Classes="head" VerticalAlignment="Bottom" Text="100–200 [s]" />
                             <TextBlock Grid.Column="4" Classes="head" VerticalAlignment="Bottom" Text="402 m [s @ km/h]" />
                         </Grid>
+                        <TextBlock x:Name="ComparisonNote" Text="{Binding ComparisonNote}" Classes="muted" FontSize="12" Margin="0,0,0,6"
+                                   IsVisible="{Binding ComparisonNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         <ItemsControl x:Name="ComparisonTable" ItemsSource="{Binding Comparison}" ItemTemplate="{StaticResource PerformanceRowTemplate}" />
                         <StackPanel IsVisible="{Binding HasRuns}" Margin="0,18,0,0">
                             <TextBlock Text="Gefahrene Läufe" Classes="caption" Margin="0,0,0,6" />

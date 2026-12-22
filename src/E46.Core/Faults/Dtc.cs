@@ -90,6 +90,26 @@ public static class DtcCodec
         return (state, (status & WarningLampBit) != 0);
     }
 
+    /// <summary>UDS-Statusbyte (ISO 14229): Bit 0 = steht an, Bit 2 = wird geprüft, Bit 3 = bestätigt, Bit 7 = Warnlampe.</summary>
+    public static (DtcState State, bool WarningLamp) DecodeUdsStatus(byte status) => (
+        (status & 0x01) != 0 ? DtcState.Present : (status & 0x0C) == 0x04 ? DtcState.Maturing : DtcState.Stored,
+        (status & WarningLampBit) != 0);
+
+    /// <summary>
+    /// VAG-Fehlernummer von Motor und Getriebe: ab 16384 stehen P-Codes in 1024er-Blöcken (17964 = P1556),
+    /// darunter liefern neuere Steuergeräte den SAE-Code direkt (665 = P0299).
+    /// </summary>
+    public static string VagEngineCode(int number)
+    {
+        if (number is < 0x4000 or >= 0x5000)
+        {
+            return ToSae((ushort)number);
+        }
+
+        var offset = number - 0x4000;
+        return string.Create(CultureInfo.InvariantCulture, $"P{(offset / 1024 * 1000) + (offset % 1024):0000}");
+    }
+
     public static string Describe(DtcState state) => state switch
     {
         DtcState.Present => "aktuell vorhanden",

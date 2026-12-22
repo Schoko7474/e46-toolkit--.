@@ -103,12 +103,21 @@ public sealed class DtcKnowledgeBase
             return LoadDefault(knownMeasurements);
         }
 
-        var own = LoadResource(engine.IsPetrol ? PetrolResource : UnitInjectorResource, knownMeasurements);
+        // Die Messwerte prüft erst die fertige Liste: Einträge, die es am Fahrzeug nicht gibt, fallen vorher weg.
+        var own = LoadResource(engine.IsPetrol ? PetrolResource : UnitInjectorResource, null);
         string[] dropped = engine.IsPetrol ? ["P0402", "P0269", "P0672", "P0670", "P2008"] : ["P0087", "P0088", "P2008"];
         var shared = LoadResource(DefaultResource, null).Entries
             .Where(e => !dropped.Contains(e.Code) && own.Find(e.EcuId, e.Code) is null)
             .Select(e => engine.EcuKind == "DDE" ? e : e.WithEngineEcuWording());
-        var all = new DtcKnowledgeBase([.. own.Entries, .. shared]);
+        // Saugrohreinspritzung hat kein Hochdrucksystem, Saugmotoren haben keinen Ladedruck.
+        string[] absent =
+        [
+            .. engine.Injection == InjectionSystem.PortInjection ? ["P0087", "P0088"] : Array.Empty<string>(),
+            .. engine.Turbocharged ? Array.Empty<string>() : ["P0234", "P0299"],
+        ];
+        var all = new DtcKnowledgeBase([.. own.Entries.Concat(shared)
+            .Where(e => !absent.Contains(e.Code))
+            .Where(e => vehicle.IsTuningModel || knownMeasurements is null || e.AllLiveData.All(knownMeasurements.Contains))]);
         if (knownMeasurements is not null && all.Entries.SelectMany(e => e.AllLiveData).FirstOrDefault(id => !knownMeasurements.Contains(id)) is { } unknown)
         {
             throw new FormatException($"Wissensbasis: unbekannter Messwert '{unknown}' für {vehicle.ShortName}.");

@@ -7,6 +7,7 @@ using E46.App.Views;
 using E46.Core.Profiles;
 using E46.Core.Transport;
 using E46.Core.Vehicles;
+using E46.Protocols.Gateway;
 using E46.Simulator;
 using E46.Transport;
 
@@ -49,12 +50,12 @@ public sealed class HardwareTests
     [Fact]
     public void Schalterstellung_folgt_dem_Fahrzeug()
     {
-        // Auftrag: K-Line mit Brücke für E46 und Golf 4, sonst D-CAN ohne Brücke.
-        string[] bridged = ["e46-320cd", "e46-330d", "golf4-19tdi-arl"];
+        // K-Line mit Brücke für E36, E39, E46 und die VW-Modelle mit K-Line-Diagnose, sonst D-CAN ohne Brücke.
         foreach (var vehicle in VehicleCatalog.All)
         {
             var status = HardwareAssistant.CheckSwitch(vehicle, false).Status;
-            Assert.Contains(bridged.Contains(vehicle.Id) ? "K-Line (Pin 7+8 gebrückt)" : "D-CAN (Pin 7+8 nicht gebrückt)", status, StringComparison.Ordinal);
+            var bridged = vehicle.GenerationId is "e36" or "e39" or "e46" || vehicle.Generation.Links.Contains(LiveLink.VagKwp1281);
+            Assert.Contains(bridged ? "K-Line (Pin 7+8 gebrückt)" : "D-CAN (Pin 7+8 nicht gebrückt)", status, StringComparison.Ordinal);
         }
     }
 
@@ -70,7 +71,12 @@ public sealed class HardwareTests
         Ui.Pump();
         Assert.True(connection.ShowAssistant);
         Assert.Equal(SetupState.Open, connection.SetupSteps[0].State);
+
+        // „Automatisch“ sucht auch ohne COM-Port (ENET-Kabel); mit fest gewähltem K+DCAN-Kabel braucht es einen.
+        Assert.True(connection.ConnectCommand.CanExecute(null));
+        connection.SelectedAdapter = connection.Adapters.Single(a => a.Kind == AdapterKind.KdcanCable);
         Assert.False(connection.ConnectCommand.CanExecute(null));
+        connection.SelectedAdapter = connection.Adapters[0];
 
         // Erst nur ein fremder Anschluss, dann wird das Kabel eingesteckt: Es hat Vorrang.
         ports = [Onboard];
@@ -99,7 +105,7 @@ public sealed class HardwareTests
     }
 
     [AvaloniaFact]
-    public async Task Fahrzeug_ohne_Kabelunterstuetzung_zeigt_Schalter_und_sperrt_Verbinden()
+    public async Task Fahrzeug_mit_VAG_CAN_warnt_am_KDcan_Kabel_und_nennt_den_passenden_Adapter()
     {
         var (window, vm) = Ui.OpenMainWindow(Fast);
         await vm.SwitchVehicleAsync(VehicleCatalog.Get("golf6-gti-cczb"));
@@ -108,17 +114,22 @@ public sealed class HardwareTests
         connection.UseSimulator = false;
         connection.RefreshPorts();
         Ui.Pump();
-        Assert.True(connection.ShowCableUnsupported);
-        Assert.False(connection.ConnectCommand.CanExecute(null));
-        Assert.Contains("D-CAN", connection.SetupSteps[2].Status, StringComparison.Ordinal);
-        Assert.False(connection.SetupSteps[2].SwitchToKLine);
+        Assert.True(connection.ShowAdapterMismatch);
+        Assert.Contains("CAN-Adapter", connection.AdapterHint, StringComparison.Ordinal);
+        Assert.Equal(SetupState.Warning, connection.SetupSteps[0].State);
+        Assert.Contains("Entfällt", connection.SetupSteps[1].Status, StringComparison.Ordinal);
+        Assert.Contains("Entfällt", connection.SetupSteps[2].Status, StringComparison.Ordinal);
         Assert.DoesNotContain("DS2", connection.IdentDescription, StringComparison.Ordinal);
-        connection.SetupSteps[2].IsConfirmed = true;
         connection.SetupSteps[3].IsConfirmed = true;
         Assert.False(connection.SetupComplete);
-        Assert.Contains("noch nicht über das Kabel", connection.SetupSummary, StringComparison.Ordinal);
         Ui.Pump();
         Ui.Screenshot(window, "20_hardware_golf6.png");
+
+        // CAN-Adapter mit eigenem FTDI-Chip: fest gewählt ist alles in Ordnung.
+        connection.SelectedAdapter = connection.Adapters.Single(a => a.Kind == AdapterKind.CanAdapter);
+        Assert.False(connection.ShowAdapterMismatch);
+        Assert.Equal(SetupState.Ok, connection.SetupSteps[0].State);
+        Assert.True(connection.SetupComplete, connection.SetupSummary);
         connection.UseSimulator = true;
         Assert.True(connection.ConnectCommand.CanExecute(null));
     }
@@ -128,14 +139,32 @@ public sealed class HardwareTests
     {
         var (window, vm) = Ui.OpenMainWindow(Fast);
         CableTransport? cable = null;
-        vm.State.TransportFactory = (_, _) => cable = new CableTransport(SimulatedVehicle.Create(vm.State.Profile, Fast));
+        var profile = vm.State.Profile;
+        vm.State.TransportFactory = (_, _) => cable = new CableTransport(SimulatedVehicle.Create(profile, Fast));
+        vm.State.EnetDiscovery = _ => Task.FromResult<IReadOnlyList<EnetVehicle>>([]);
         var connection = vm.Connection;
         connection.PortSource = () => [Ftdi1];
         connection.UseSimulator = false;
         connection.RefreshPorts();
         Assert.False(connection.SaveTraceCommand.CanExecute(null));
         await connection.ConnectCommand.ExecuteAsync(null);
+
+        // Ein Klick: Das Fahrzeug ist erkannt, die Seiten sind neu aufgebaut, die Verbindung steht.
+        Assert.Null(connection.ErrorMessage);
+        connection = vm.Connection;
+        connection.PortSource = () => [Ftdi1];
+        connection.RefreshPorts();
         Assert.True(vm.State.IsLiveVehicle, connection.ErrorMessage);
+        Assert.Equal(profile.Id, vm.State.Profile.Id);
+        Assert.True(connection.HasDetection);
+        Assert.Equal(VehicleCatalog.Default.SimulatorVin, connection.DetectionVin);
+        Assert.True(connection.CanConfirmVehicle);
+        Assert.Equal(typeof(ConnectionViewModel), vm.SelectedPage!.GetType());
+        Ui.Pump();
+        Ui.Screenshot(window, "23_fahrzeug_erkannt.png");
+        connection.ConfirmVehicleCommand.Execute(null);
+        Assert.False(connection.CanConfirmVehicle);
+        Assert.Equal("Bestätigt", connection.DetectionConfidence);
         Assert.True(vm.State.Bus!.SafeRead);
         cable!.Inner.Engine.SetFault(SimFault.GlowPlugCylinder2, true);
         cable.Inner.Engine.Advance(TimeSpan.FromSeconds(30));

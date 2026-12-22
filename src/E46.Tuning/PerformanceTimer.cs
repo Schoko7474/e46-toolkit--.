@@ -201,6 +201,7 @@ public static class PerformanceRunner
         TuneMap tune,
         double targetKmh = 200,
         double maxSeconds = 90,
+        RaceHardware? hardware = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(vehicle);
@@ -210,6 +211,7 @@ public static class PerformanceRunner
             new FrozenClock())
         {
             Tune = tune,
+            Hardware = hardware ?? RaceHardware.Stock,
         };
         engine.Advance(TimeSpan.FromSeconds(2));
         var timer = new PerformanceTimer();
@@ -235,5 +237,41 @@ public static class PerformanceRunner
     private sealed class FrozenClock : TimeProvider
     {
         public override long GetTimestamp() => 0;
+    }
+}
+
+/// <summary>Rechnerische Höchstgeschwindigkeit aus der Volllastkurve, den Übersetzungen und dem Fahrwiderstand.</summary>
+/// <param name="Kmh">Höchstgeschwindigkeit.</param>
+/// <param name="Gear">Gang, in dem sie erreicht wird.</param>
+/// <param name="Limited">true: Die elektronische Begrenzung greift.</param>
+public sealed record TopSpeed(double Kmh, int Gear, bool Limited)
+{
+    public static TopSpeed From(VehicleSpec vehicle, DynoResult result)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        ArgumentNullException.ThrowIfNull(result);
+        var drive = vehicle.Drivetrain;
+        var best = (Kmh: 0.0, Gear: 1);
+        for (var gear = 1; gear <= drive.GearRatios.Count; gear++)
+        {
+            var ratio = drive.GearRatios[gear - 1] * drive.FinalDrive;
+            for (var i = 1; i < result.Points.Count; i++)
+            {
+                var (a, b) = (result.Points[i - 1], result.Points[i]);
+                for (var share = 0.0; share <= 1; share += 0.05)
+                {
+                    var speed = (a.Rpm + ((b.Rpm - a.Rpm) * share)) * 2 * Math.PI / 60 * drive.WheelRadius / ratio;
+                    var force = (a.TorqueNm + ((b.TorqueNm - a.TorqueNm) * share)) * ratio * EngineModel.DrivelineEfficiency / drive.WheelRadius;
+                    if (force >= EngineModel.RoadResistance(vehicle, speed) && speed * 3.6 > best.Kmh)
+                    {
+                        best = (speed * 3.6, gear);
+                    }
+                }
+            }
+        }
+
+        return drive.SpeedLimiterKmh is { } limit && !result.Hardware.SpeedLimiterRemoved && best.Kmh > limit
+            ? new TopSpeed(limit, best.Gear, true)
+            : new TopSpeed(best.Kmh, best.Gear, false);
     }
 }

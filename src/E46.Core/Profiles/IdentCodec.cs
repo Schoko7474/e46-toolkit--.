@@ -30,6 +30,32 @@ public static class IdentCodec
         return result;
     }
 
+    /// <summary>
+    /// Kennung ohne bekannten Aufbau (echtes Fahrzeug): lesbarer Text, falls die Antwort überwiegend aus Text
+    /// besteht, sonst die Rohbytes.
+    /// </summary>
+    public static string ReadableText(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+        {
+            return NotAvailable;
+        }
+
+        var text = new StringBuilder(data.Length);
+        var printable = 0;
+        foreach (var b in data)
+        {
+            var c = b is > 0x20 and < 0x7F ? (char)b : ' ';
+            printable += c == ' ' ? 0 : 1;
+            if (c != ' ' || (text.Length > 0 && text[^1] != ' '))
+            {
+                text.Append(c);
+            }
+        }
+
+        return printable * 2 >= data.Length && printable >= 4 ? text.ToString().Trim() : Hex.Format(data);
+    }
+
     public static string DecodeField(ReadOnlySpan<byte> slice, IdentEncoding encoding)
     {
         switch (encoding)

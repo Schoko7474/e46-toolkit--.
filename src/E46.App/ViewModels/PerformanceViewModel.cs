@@ -109,6 +109,8 @@ public sealed partial class PerformanceViewModel : PageViewModel
     private EngineModel? _engine;
     private TuneMap? _previousTune;
     private Dictionary<string, PerformanceRun> _computed = [];
+    private PerformanceRun? _reference;
+    private RaceHardware _computedHardware = RaceHardware.Stock;
     private Task? _computeTask;
     private double _launchAt;
     private string? _runMapId;
@@ -129,8 +131,12 @@ public sealed partial class PerformanceViewModel : PageViewModel
         SelectedMap = MapItems[0];
         MapItems[0].IsSelected = true;
         IsLiveVehicle = state.IsLiveVehicle;
+        Hardware = new HardwareSetupViewModel(state);
         _state.PropertyChanged += OnStateChanged;
     }
+
+    /// <summary>Hardware-Setup (nur Simulator).</summary>
+    public HardwareSetupViewModel Hardware { get; }
 
     /// <summary>Kurven neu zeichnen (neue Messpunkte, anderer Datenstand, Vergleich fertig).</summary>
     public event Action? ChartChanged;
@@ -146,6 +152,10 @@ public sealed partial class PerformanceViewModel : PageViewModel
     /// <summary>Berechnete Zeiten aller Datenstände.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<PerformanceRow> Comparison { get; set; } = [];
+
+    /// <summary>Hardware-Setup, mit dem der Vergleich gerechnet ist (leer = Serie).</summary>
+    [ObservableProperty]
+    public partial string ComparisonNote { get; set; } = string.Empty;
 
     /// <summary>Gefahrene Läufe dieser Sitzung, der neueste zuerst.</summary>
     public ObservableCollection<PerformanceRow> Runs { get; } = [];
@@ -230,8 +240,8 @@ public sealed partial class PerformanceViewModel : PageViewModel
 
     public string Intro => $"{Vehicle.Name}: Volllast aus dem Stand auf ebener, trockener Straße. Die Uhr startet mit dem Anrollen.";
 
-    /// <summary>Kurve der Serie (berechnet).</summary>
-    public IReadOnlyList<SpeedSample> StockCurve => _computed.TryGetValue(MapItems[0].Map.Id, out var run) ? run.Samples : [];
+    /// <summary>Kurve der Serie ohne Umbauten (berechnet).</summary>
+    public IReadOnlyList<SpeedSample> StockCurve => _reference?.Samples ?? [];
 
     /// <summary>True: Die blaue Kurve zeigt einen gefahrenen Lauf, sonst die Berechnung.</summary>
     public bool CurveIsDriven => _timer.Samples.Count > 1 && _runMapId == SelectedMap.Map.Id;
@@ -251,7 +261,11 @@ public sealed partial class PerformanceViewModel : PageViewModel
 
     protected override void OnActivated()
     {
-        _computeTask ??= ComputeAsync();
+        if (_computeTask is null || _computedHardware != _state.Hardware)
+        {
+            _computeTask = ComputeAsync(_state.Hardware);
+        }
+
         IsLiveVehicle = _state.IsLiveVehicle;
     }
 
@@ -260,6 +274,7 @@ public sealed partial class PerformanceViewModel : PageViewModel
     public override void Shutdown()
     {
         Abort(null);
+        Hardware.Dispose();
         _shutdown.Cancel();
         _state.PropertyChanged -= OnStateChanged;
     }
@@ -403,6 +418,11 @@ public sealed partial class PerformanceViewModel : PageViewModel
             var detail = stopped
                 ? string.Create(German, $"bis {_timer.Samples[^1].SpeedKmh:0} km/h, abgebrochen")
                 : string.Create(German, $"bis {TargetKmh:0} km/h");
+            if (Hardware.IsModified)
+            {
+                detail += $" · {Hardware.Summary}";
+            }
+
             _finished.Insert(0, (name, detail, [.. _timer.Samples]));
             if (_finished.Count > MaxRuns)
             {
@@ -457,6 +477,11 @@ public sealed partial class PerformanceViewModel : PageViewModel
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(AppState.Hardware) && IsActive)
+        {
+            _computeTask = ComputeAsync(_state.Hardware);
+        }
+
         if (e.PropertyName == nameof(AppState.Mode))
         {
             IsLiveVehicle = _state.IsLiveVehicle;
@@ -467,20 +492,31 @@ public sealed partial class PerformanceViewModel : PageViewModel
         }
     }
 
-    private async Task ComputeAsync()
+    private async Task ComputeAsync(RaceHardware hardware)
     {
+        _computedHardware = hardware;
         var vehicle = Vehicle;
         var maps = MapItems.Select(i => i.Map).ToList();
         try
         {
             var token = _shutdown.Token;
-            _computed = await Task.Run(
+            var computed = await Task.Run(
                 () => maps
                     .AsParallel()
                     .WithDegreeOfParallelism(2)
-                    .Select(m => (m.Id, Run: PerformanceRunner.Run(vehicle, m.Tune, cancellationToken: token)))
+                    .Select(m => (m.Id, Run: PerformanceRunner.Run(vehicle, m.Tune, hardware: hardware, cancellationToken: token)))
                     .ToDictionary(r => r.Id, r => r.Run, StringComparer.Ordinal),
                 token);
+            var reference = _reference ?? (hardware.IsStock
+                ? computed[maps[0].Id]
+                : await Task.Run(() => PerformanceRunner.Run(vehicle, maps[0].Tune, cancellationToken: token), token));
+            if (hardware != _computedHardware)
+            {
+                return; // Setup wurde inzwischen wieder geändert: Der neuere Lauf liefert das Ergebnis.
+            }
+
+            _reference = reference;
+            _computed = computed;
             RefreshResults();
         }
         catch (OperationCanceledException)
@@ -495,9 +531,13 @@ public sealed partial class PerformanceViewModel : PageViewModel
 
     private void RefreshResults()
     {
-        Comparison = [.. MapItems
+        var rows = MapItems
             .Where(i => _computed.ContainsKey(i.Map.Id))
-            .Select(i => PerformanceRow.From(i.Title, i.Expectation, _computed[i.Map.Id].Evaluate(UseRollout), i.IsSelected))];
+            .Select(i => PerformanceRow.From(i.Title, i.Expectation, _computed[i.Map.Id].Evaluate(UseRollout), i.IsSelected));
+        Comparison = _computed.Count > 0 && !_computedHardware.IsStock && _reference is { } reference
+            ? [PerformanceRow.From("Serie ohne Umbau", "Bezug für alle Zeiten", reference.Evaluate(UseRollout), false), .. rows]
+            : [.. rows];
+        ComparisonNote = _computedHardware.IsStock ? string.Empty : $"Hardware-Setup: {HardwareSetupViewModel.Describe(_computedHardware)}";
         Runs.Clear();
         foreach (var (name, detail, samples) in _finished)
         {
@@ -513,7 +553,7 @@ public sealed partial class PerformanceViewModel : PageViewModel
     {
         var result = CurveIsDriven || IsBusy ? _timer.Evaluate(UseRollout) : null;
         LastResult = result;
-        var stock = _computed.TryGetValue(MapItems[0].Map.Id, out var run) ? run.Evaluate(UseRollout) : null;
+        var stock = _reference?.Evaluate(UseRollout);
         foreach (var tile in Tiles)
         {
             tile.Set(Pick(result, tile.Id), Pick(stock, tile.Id));

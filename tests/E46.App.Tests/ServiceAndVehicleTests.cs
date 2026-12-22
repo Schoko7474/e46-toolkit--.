@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using E46.App.Controls;
 using E46.App.ViewModels;
 using E46.App.Views;
@@ -66,18 +67,37 @@ public sealed class ServiceAndVehicleTests
     public async Task Fahrzeugwechsel_laedt_Profil_Steuergeraete_und_Kennlinien_neu()
     {
         var (window, vm) = Ui.OpenMainWindow(Fast);
-        Assert.Equal(VehicleCatalog.Default, vm.SelectedVehicle);
-        var selector = window.FindControl<ComboBox>("VehicleSelector")!;
-        Assert.Equal(VehicleCatalog.All.Count, selector.ItemCount);
+        Assert.Equal(VehicleCatalog.Default, vm.State.Vehicle);
         await vm.Connection.ConnectCommand.ExecuteAsync(null);
         window.Navigate(vm.Dyno);
         Ui.Pump();
         var oldDyno = vm.Dyno;
 
-        // Auswahl in der Kopfzeile: E91 318d. Der Simulator startet mit dem neuen Fahrzeug neu.
+        // Auswahl in der Kopfzeile, Stufe für Stufe: BMW → E90/E91/E92 → 318d → Baujahr.
         var e91 = VehicleCatalog.Get("e91-318d");
-        selector.SelectedItem = e91;
-        await Ui.WaitUntilAsync(() => vm.State.Vehicle == e91 && vm.State.IsSimulation, TimeSpan.FromSeconds(10), "Fahrzeugwechsel");
+        window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("VehicleSelector")!.IsChecked = true;
+        Ui.Pump();
+        Assert.True(vm.IsPickerOpen);
+        var popup = window.FindControl<Avalonia.Controls.Primitives.Popup>("VehiclePopup")!;
+        Assert.True(popup.IsOpen);
+        var boxes = popup.Child!.GetVisualDescendants().OfType<ComboBox>().ToDictionary(b => b.Name!);
+        Assert.Equal(["Audi", "BMW", "Seat", "Škoda", "VW"], boxes["BrandBox"].Items.Cast<string>().Order(StringComparer.InvariantCulture));
+        boxes["GenerationBox"].SelectedItem = e91.Generation;
+        Ui.Pump();
+        boxes["ModelBox"].SelectedItem = e91;
+        Ui.Pump();
+        Assert.Equal(e91.Years, boxes["YearBox"].Items.Cast<int>());
+        boxes["YearBox"].SelectedItem = e91.YearTo;
+        Ui.Pump();
+        Assert.True(vm.Picker.TuningUnlocked);
+        Ui.Screenshot(window, "24_fahrzeugauswahl.png");
+        popup.Child!.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "PickerApply").Command!.Execute(null);
+
+        // Der Simulator startet mit dem neuen Fahrzeug neu.
+        await Ui.WaitUntilAsync(() => vm.State.Vehicle.Id == e91.Id && vm.State.IsSimulation, TimeSpan.FromSeconds(10), "Fahrzeugwechsel");
+        Assert.False(vm.IsPickerOpen);
+        Assert.Equal(e91.YearTo, vm.State.Vehicle.Year);
+        e91 = vm.State.Vehicle;
         Assert.NotSame(oldDyno, vm.Dyno);
         Assert.Same(vm.Dyno, vm.SelectedPage); // die Seite bleibt dieselbe
         Assert.Equal("e91-n47", vm.State.Profile.Id);
@@ -183,8 +203,9 @@ public sealed class ServiceAndVehicleTests
         Assert.Equal(tachMax, vm.Coding.ClusterStyle.TachMaxRpm);
         Assert.Equal(!vehicle.Engine.IsPetrol, vm.Coding.ClusterStyle.HasGlowLamp);
         var names = vm.Coding.Ecus.SelectMany(e => e.Parameters).Select(p => p.Parameter.Name).ToList();
-        Assert.Equal(vehicle.IsVag, names.Contains("Coming Home"));
+        Assert.Equal(vehicle.IsVag && vehicle.GenerationId != "golf4", names.Contains("Coming Home")); // Golf 4: noch keine Lichtinszenierung
         Assert.Equal(!vehicle.IsVag, names.Any(n => n.Contains("Angel Eyes", StringComparison.Ordinal)));
+        Assert.Equal(vehicle.GenerationId is "golf5" or "golf6", names.Any(n => n.StartsWith("Zeigertest", StringComparison.Ordinal)));
         Ui.Screenshot(window, $"21_{id}_kombi.png");
 
         // Fehlerspeicher: Auslöser passen zum Motor, Code landet im Steuergerät.

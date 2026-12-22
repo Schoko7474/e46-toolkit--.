@@ -54,8 +54,15 @@ public static class EcuScanner
         {
             var reply = await bus.RequestAsync(ecu, ecu.Ident.Request, cancellationToken, retries).ConfigureAwait(false);
             var payload = reply.PayloadAfterEcho(ecu.Ident.EchoLength);
-            var ident = IdentCodec.Decode(payload, ecu.Ident);
+            IReadOnlyList<IdentValue> ident = ecu.Ident.Fields.Count == 0
+                ? [new IdentValue("Kennung", IdentCodec.ReadableText(payload))]
+                : IdentCodec.Decode(payload, ecu.Ident);
             return new EcuScanResult(ecu, true, ident, payload, reply.Elapsed, null);
+        }
+        catch (NegativeResponseException ex) when (ecu.Ident.Fields.Count == 0)
+        {
+            // Wer ablehnt, ist da: Das Steuergerät antwortet, kennt aber diese Kennungsabfrage nicht.
+            return new EcuScanResult(ecu, true, [new IdentValue("Kennung", "antwortet, ohne Kennung")], [], DateTimeOffset.Now - started, ex.Message);
         }
         catch (DiagnosticException ex)
         {

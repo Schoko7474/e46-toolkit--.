@@ -96,6 +96,9 @@ public sealed class EngineModel
     public const string DpfRegeneration = "dpf_regen";
     public const string DpfDistance = "dpf_km";
 
+    /// <summary>Abgasgegendruck nach der Turbine in hPa.</summary>
+    public const string Backpressure = "exh_bp";
+
     /// <summary>Zündwinkel (Benziner) in °KW vor OT.</summary>
     public const string IgnitionAngle = "ign_angle";
 
@@ -154,10 +157,13 @@ public sealed class EngineModel
     /// <summary>Kühlmitteltemperatur, die eine Zwangsregeneration mindestens verlangt (°C).</summary>
     public const double DpfMinCoolant = 75;
 
-    private const double DrivelineEfficiency = 0.92;
+    /// <summary>Wirkungsgrad des Antriebsstrangs vom Motor zum Rad.</summary>
+    public const double DrivelineEfficiency = 0.92;
+
     private const double DynoInertia = 6.0;
     private const double VolumetricEfficiency = 0.85;
-    private const double FuelEnergyPerMg = 42.8;
+    private const double PetrolVolumetricEfficiency = 0.92;
+    private const double FuelEnergyPerMg = EnginePhysics.FuelEnergyPerMg;
 
     /// <summary>Verzögerung beim Ausrollen ohne Antrieb (Fahrer bremst sanft), m/s².</summary>
     private const double CoastBrake = 1.2;
@@ -169,6 +175,10 @@ public sealed class EngineModel
     private const double MaxCatchUpSeconds = 10;
     private const double FreeRevPeriod = 8;
     private const double DynoPeriod = 22;
+
+    /// <summary>Abgasgegendruck nach der Turbine bei Nennleistung in hPa: Serie mit Katalysator, Downpipe mit Sportkat.</summary>
+    private const double StockPipeHpa = 190;
+    private const double DownpipeHpa = 70;
 
     private static readonly ushort[] LimpCodes =
     [
@@ -196,6 +206,7 @@ public sealed class EngineModel
     private DynoBrakeMode _brakeMode = DynoBrakeMode.Load;
     private double _brakeRpm = 1300;
     private TuneMap _tune;
+    private RaceHardware _hardware = RaceHardware.Stock;
     private readonly VehicleSpec _vehicle;
     private readonly IReadOnlyList<double> _ratios;
     private readonly double _finalDrive;
@@ -204,7 +215,6 @@ public sealed class EngineModel
     private readonly double _cylinderVolume;
     private readonly double _cylinderFactor;
     private readonly double _engineInertia;
-    private readonly double _frictionScale;
     private readonly double _idleRpm;
     private readonly double _maxRpm;
     private readonly int _dynoGear;
@@ -275,7 +285,6 @@ public sealed class EngineModel
         _cylinderVolume = engine.CylinderVolume;
         _cylinderFactor = engine.Cylinders / 4.0;
         _engineInertia = 0.22 * engine.DisplacementCc / 1995 * (engine.Cylinders > 4 ? 1.25 : 1.0);
-        _frictionScale = engine.DisplacementCc / 1995;
         _idleRpm = engine.IdleRpm;
         _maxRpm = engine.MaxRpm;
         _dynoGear = Math.Clamp(drive.DynoGear, 1, _ratios.Count);
@@ -284,8 +293,8 @@ public sealed class EngineModel
         _boostReferenceQ = 45 * _vehicle.StockTune.TorqueLimiter.Max / 61.5;
         _petrol = engine.IsPetrol;
         _unitInjector = engine.IsUnitInjector;
-        _stoich = _petrol ? 14.7 : 14.5;
-        _volumetricEfficiency = _petrol ? 0.92 : VolumetricEfficiency;
+        _stoich = _petrol ? EnginePhysics.PetrolStoichiometry : EnginePhysics.DieselStoichiometry;
+        _volumetricEfficiency = engine.VolumetricEfficiency ?? (_petrol ? PetrolVolumetricEfficiency : VolumetricEfficiency);
         _idleRail = _petrol ? 45 : 230;
         _displacement = engine.DisplacementCc * 1e-6;
         _cylinders = Math.Min(engine.Cylinders, MaxCylinders);
@@ -342,7 +351,7 @@ public sealed class EngineModel
         OutsideTemperature, FuelLevel, OilTemperature, ExhaustTemperature, Torque, Power, Soot, Lambda,
         GearSignal, LoadSignal, DpfSoot, DpfAsh, DpfPressure, DpfTemperature, DpfRegeneration, DpfDistance,
         IgnitionAngle, KnockRetard, FuelTrim, InjectionStart, InjectionDuration, SyncAngle, EgrDuty, BoostDuty,
-        DriverDemand, TorqueLimitQuantity, SmokeLimitQuantity, GlowActive,
+        DriverDemand, TorqueLimitQuantity, SmokeLimitQuantity, GlowActive, Backpressure,
         .. CorrectionIds, .. SmoothnessIds, .. SwitchTimeIds,
     ];
 
@@ -441,6 +450,24 @@ public sealed class EngineModel
         {
             ArgumentNullException.ThrowIfNull(value);
             Write(() => _tune = value);
+        }
+    }
+
+    /// <summary>Hardware-Setup des virtuellen Prüfstands (nur freigegebene Fahrzeuge, sonst Serienzustand).</summary>
+    public RaceHardware Hardware
+    {
+        get => Read(() => _hardware);
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            Write(() =>
+            {
+                _hardware = value.For(_vehicle);
+                if (_hardware.Downpipe)
+                {
+                    _dpfState = DpfRegenerationState.Off;
+                }
+            });
         }
     }
 
@@ -781,6 +808,11 @@ public sealed class EngineModel
                 demand = 0; // Schubabschaltung bzw. Gaswegnahme beim Schalten
             }
 
+            if (load == LoadMode.Road && _vehicle.Drivetrain.SpeedLimiterKmh is { } limit && !_hardware.SpeedLimiterRemoved)
+            {
+                demand *= Math.Clamp((limit - (_vehicleSpeed * 3.6)) / 2, 0, 1);
+            }
+
             _driverQ = driverQ;
             _smokeQ = smokeLimit;
             airDemand = Math.Max(demand, _shiftTimer > 0 ? driverQ : 0) * _stoich * lambdaTarget; // Drosselklappe hält beim Schalten offen
@@ -805,9 +837,19 @@ public sealed class EngineModel
         var lambdaNow = LambdaNow();
         UpdateKnock(dt, running, lambdaNow);
         var burned = _petrol ? Math.Pow(Math.Min(1, lambdaNow), 0.85) : 1 - (0.6 * Math.Pow(Math.Max(0, 1.25 - lambdaNow), 2));
-        var eta = (_petrol ? PetrolEfficiency(_rpm) * (1 - (0.006 * _knock)) : Efficiency(_rpm)) * _vehicle.Engine.EfficiencyFactor * burned * MisfireFactor();
-        var indicated = _injq * (FuelEnergyPerMg / Math.PI) * _cylinderFactor * eta;
-        var friction = _rpm > 1 ? (18 + (0.0045 * _rpm)) * _frictionScale : 0;
+        var eta = (_petrol ? EnginePhysics.PetrolEfficiency(_rpm) * (1 - (0.006 * _knock)) : EnginePhysics.DieselEfficiency(_rpm)) * _vehicle.Engine.EfficiencyFactor * burned * MisfireFactor();
+
+        // Hardware-Setup: weniger Gegendruck heißt weniger Ausschiebearbeit und weniger Restgas im Zylinder.
+        var relief = running ? ExhaustRelief() : 0;
+        eta *= 1 + (0.065 * relief / 1000);
+        if (_hardware.SwirlFlapsRemoved)
+        {
+            // Ohne Drall verbrennt das Gemisch unten herum schlechter, oben strömt mehr Luft durch.
+            eta *= 1 - (0.02 * Math.Clamp((2000 - _rpm) / 500, 0, 1)) + (0.006 * Math.Clamp((_rpm - 2800) / 1000, 0, 1));
+        }
+
+        var indicated = EnginePhysics.IndicatedTorque(_injq, _vehicle.Engine.Cylinders, eta);
+        var friction = EnginePhysics.Friction(_rpm, _vehicle.Engine.DisplacementCc) - (relief * 100 * _displacement / (4 * Math.PI));
         if (_petrol && running)
         {
             friction += Math.Max(0, _patm - _boostAct) * 100 * _displacement / (4 * Math.PI); // Drosselverluste
@@ -847,7 +889,9 @@ public sealed class EngineModel
         }
 
         var engineSpec = _vehicle.Engine;
-        var capability = engineSpec.BoostCapabilityHpa * Math.Clamp((_rpm - engineSpec.BoostSpoolRpm) / (_petrol ? 900 : 1150), 0, 1) *
+        // Freier Abgasweg: mehr Druckgefälle an der Turbine, der Lader läuft früher und schneller hoch.
+        var spoolRpm = engineSpec.BoostSpoolRpm - (_hardware.Downpipe ? engineSpec.HasDpf ? 130 : 80 : 0);
+        var capability = engineSpec.BoostCapabilityHpa * Math.Clamp((_rpm - spoolRpm) / (_petrol ? 900 : 1150), 0, 1) *
                          Math.Clamp(Math.Pow(_injq / _boostReferenceQ, 0.8), 0, 1.15);
         if (Has(SimFault.VntVacuumLeak))
         {
@@ -883,15 +927,21 @@ public sealed class EngineModel
             boostLag = 1.2; // kurze Zugkraftunterbrechung: Lader dreht weiter
         }
 
+        if (_hardware.Downpipe && boostTarget > _boostAct)
+        {
+            boostLag *= 0.75;
+        }
+
         _boostAct += (boostTarget - _boostAct) * Lag(dt, boostLag);
 
         // 6. Luft, AGR
-        var normalEgr = running && !_petrol && _rpm < 3200
+        var normalEgr = running && !_petrol && _rpm < 3200 && !_hardware.EgrClosed
             ? Math.Clamp(0.32 * (1 - (engineLoad / 0.55)), 0, 0.32)
             : 0;
-        _egr = Has(SimFault.EgrStuckOpen) && running ? Math.Max(normalEgr, 0.24) : normalEgr;
+        _egr = Has(SimFault.EgrStuckOpen) && running && !_hardware.EgrClosed ? Math.Max(normalEgr, 0.24) : normalEgr;
         var chargeKelvin = _iat + 273.15;
-        var freshAir = _volumetricEfficiency * (_boostAct * 100 / (287 * chargeKelvin)) * _cylinderVolume * 1e6;
+        var filling = _volumetricEfficiency * (_hardware.SwirlFlapsRemoved ? 1 + (0.025 * Math.Clamp((_rpm - 2800) / 1000, 0, 1)) : 1);
+        var freshAir = filling * (_boostAct * 100 / (287 * chargeKelvin)) * _cylinderVolume * 1e6;
         var airTarget = running ? freshAir * (1 - _egr) : 0;
         _mafAct += (airTarget - _mafAct) * Lag(dt, _petrol ? 0.05 : 0.15);
         var setAir = _volumetricEfficiency * (_boostSet * 100 / (287 * chargeKelvin)) * _cylinderVolume * 1e6;
@@ -967,10 +1017,11 @@ public sealed class EngineModel
             egtTarget = running ? _iat + 60 + (0.01 * _rpm) : _ambient;
         }
 
+        egtTarget -= relief * (_petrol ? 0.2 : 0.13); // weniger Restgas, das Abgas strömt schneller ab
         _egt += (egtTarget - _egt) * Lag(dt, running ? 1.2 : 30);
 
         // 8b. Dieselpartikelfilter
-        if (engineSpec.HasDpf)
+        if (engineSpec.HasDpf && !_hardware.Downpipe)
         {
             UpdateDpf(dt, running, engineLoad);
         }
@@ -1440,6 +1491,7 @@ public sealed class EngineModel
             [DpfTemperature] = _vehicle.Engine.HasDpf ? _dpfTemp : 0,
             [DpfRegeneration] = (int)_dpfState,
             [DpfDistance] = Math.Min(1000, _dpfKm),
+            [Backpressure] = running ? BackpressureNow() : 0,
             [IgnitionAngle] = _petrol && running ? 8 + (_rpm / 7000 * 18) - (loadShare * 9) - _knock : 0,
             [KnockRetard] = _knock,
             [FuelTrim] = _fuelTrim,
@@ -1524,7 +1576,24 @@ public sealed class EngineModel
         }
     }
 
-    private double DpfDifferentialPressure()
+    private double DpfDifferentialPressure() => _hardware.Downpipe ? 0 : FilterPressure();
+
+    /// <summary>Gegendruck der Abgasanlage ohne Partikelfilter: wächst mit dem Quadrat des Abgasstroms.</summary>
+    private double PipePressure(double atRatedPower)
+    {
+        var flow = _rpm / 120 * _vehicle.Engine.Cylinders * _mafAct * 1e-6; // kg/s
+        var share = flow / (_vehicle.Engine.PowerPs * (_petrol ? 0.00075 : 0.00088));
+        return atRatedPower * Math.Min(share * share, 2.5);
+    }
+
+    private double BackpressureNow() => _scenario == EngineScenario.IgnitionOn
+        ? 0
+        : _hardware.Downpipe ? PipePressure(DownpipeHpa) : PipePressure(StockPipeHpa) + FilterPressure();
+
+    /// <summary>Um so viel hPa ist der Gegendruck niedriger als mit der Serienanlage (0 = Serie).</summary>
+    private double ExhaustRelief() => _hardware.Downpipe ? PipePressure(StockPipeHpa - DownpipeHpa) + FilterPressure() : 0;
+
+    private double FilterPressure()
     {
         if (!_vehicle.Engine.HasDpf || _scenario == EngineScenario.IgnitionOn)
         {
@@ -1553,6 +1622,12 @@ public sealed class EngineModel
         if (!_vehicle.Engine.HasDpf)
         {
             reasons.Add($"{_vehicle.ShortName} hat keinen Dieselpartikelfilter.");
+            return reasons;
+        }
+
+        if (_hardware.Downpipe)
+        {
+            reasons.Add("Im Hardware-Setup des Prüfstands ist kein Partikelfilter eingebaut. Zurück auf Serie stellen.");
             return reasons;
         }
 
@@ -1589,27 +1664,15 @@ public sealed class EngineModel
         return reasons;
     }
 
-    /// <summary>Wirkungsgrad (indiziert) über der Drehzahl.</summary>
-    private static double Efficiency(double rpm) => rpm switch
-    {
-        < 1500 => 0.41 + ((rpm - 1000) / 500 * 0.01),
-        < 2000 => 0.42 + ((rpm - 1500) / 500 * 0.01),
-        < 2500 => 0.43,
-        _ => Math.Max(0.37, 0.43 - ((rpm - 2500) / 500 * 0.01)),
-    };
-
-    /// <summary>Wirkungsgrad (indiziert) eines Turbo-Benziners über der Drehzahl.</summary>
-    private static double PetrolEfficiency(double rpm) => rpm switch
-    {
-        < 1500 => 0.330,
-        < 3000 => 0.330 + ((rpm - 1500) / 1500 * 0.028),
-        < 4500 => 0.358,
-        _ => Math.Max(0.315, 0.358 - ((rpm - 4500) / 500 * 0.007)),
-    };
-
     /// <summary>Fahrwiderstand (Rollen + Luft) in N.</summary>
-    private double RoadResistance(double speed) =>
-        speed < 0.05 ? 0 : (_mass * 9.81 * 0.012) + (0.5 * 1.2 * _vehicle.Drivetrain.DragArea * speed * speed);
+    private double RoadResistance(double speed) => RoadResistance(_vehicle, speed);
+
+    /// <summary>Fahrwiderstand (Rollen + Luft) in N bei einer Geschwindigkeit in m/s.</summary>
+    public static double RoadResistance(VehicleSpec vehicle, double speed)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        return speed < 0.05 ? 0 : (vehicle.Drivetrain.MassKg * 9.81 * 0.012) + (0.5 * 1.2 * vehicle.Drivetrain.DragArea * speed * speed);
+    }
 
     private static double FreeRevPedal(double t) => t switch
     {

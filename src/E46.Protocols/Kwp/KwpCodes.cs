@@ -77,11 +77,15 @@ public static class KwpCodes
 
     public static string DescribeService(byte sid) => sid switch
     {
+        0x01 => "OBD-Messwerte",
+        0x03 => "OBD-Fehlercodes",
+        0x09 => "OBD-Fahrzeugdaten",
         0x10 => "StartDiagnosticSession",
         0x11 => "ECUReset",
         0x14 => "ClearDiagnosticInformation",
         0x17 => "ReadStatusOfDTC",
         0x18 => "ReadDTCByStatus",
+        0x19 => "ReadDTCInformation",
         0x1A => "ReadECUIdentification",
         0x21 => "ReadDataByLocalIdentifier",
         0x22 => "ReadDataByCommonIdentifier",

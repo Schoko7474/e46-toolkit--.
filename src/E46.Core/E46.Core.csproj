@@ -12,6 +12,8 @@
     <EmbeddedResource Include="Profiles\golf4_arl.json" LogicalName="E46.Core.Profiles.golf4_arl.json" />
     <EmbeddedResource Include="Profiles\golf5_bkd.json" LogicalName="E46.Core.Profiles.golf5_bkd.json" />
     <EmbeddedResource Include="Profiles\golf6_cczb.json" LogicalName="E46.Core.Profiles.golf6_cczb.json" />
+    <EmbeddedResource Include="Vehicles\Data\generations.txt" LogicalName="E46.Core.Vehicles.generations.txt" />
+    <EmbeddedResource Include="Vehicles\Data\models.txt" LogicalName="E46.Core.Vehicles.models.txt" />
     <EmbeddedResource Include="Faults\dtc_m47tu.json" LogicalName="E46.Core.Faults.dtc_m47tu.json" />
     <EmbeddedResource Include="Faults\dtc_petrol.json" LogicalName="E46.Core.Faults.dtc_petrol.json" />
     <EmbeddedResource Include="Faults\dtc_pd.json" LogicalName="E46.Core.Faults.dtc_pd.json" />

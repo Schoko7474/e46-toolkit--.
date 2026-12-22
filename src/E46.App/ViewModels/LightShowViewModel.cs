@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using E46.App.Rendering;
 using E46.App.Services;
 using E46.Core.Lighting;
+using E46.Core.Vehicles;
 
 namespace E46.App.ViewModels;
 
@@ -57,7 +58,7 @@ public sealed partial class LightStepViewModel : ViewModelBase
 }
 
 /// <summary>
-/// Lichtspiel-Editor (Show-Modus, frei programmierbar wie „BimmerLights“): Schritte × Leuchten,
+/// Lichtspiel-Editor (Show-Modus: BMW „BimmerLights“, VAG mit Coming/Leaving Home): Schritte × Leuchten,
 /// einstellbarer Takt, Wiederholung, Vorlagen, Speichern als JSON. Abspielen live am 3D-Modell
 /// über <see cref="Lights"/> – nur am virtuellen Fahrzeug.
 /// </summary>
@@ -84,16 +85,21 @@ public sealed partial class LightShowViewModel : ViewModelBase
     private TimeSpan _offset;
     private bool _loading;
 
-    public LightShowViewModel(Action? onPlay = null)
+    public LightShowViewModel(VehicleSpec vehicle, Action? onPlay = null)
     {
+        ArgumentNullException.ThrowIfNull(vehicle);
         _onPlay = onPlay;
+        Channels = LightShow.ChannelsFor(vehicle);
+        Title = vehicle.IsVag ? "VAG-Lichtspiel (Show-Modus)" : "BimmerLights (Show-Modus)";
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Render, (_, _) => Tick());
-        Presets = LightShowPresets.All;
+        Presets = LightShowPresets.For(vehicle);
         Load(Presets[0]);
         RefreshSaved();
     }
 
-    public IReadOnlyList<LightChannelInfo> Channels => LightShow.Channels;
+    public string Title { get; }
+
+    public IReadOnlyList<LightChannelInfo> Channels { get; }
 
     public ObservableCollection<LightStepViewModel> Steps { get; } = [];
 
@@ -386,7 +392,7 @@ public sealed partial class LightShowViewModel : ViewModelBase
 
     private LightStepViewModel CreateStep(int index, LightChannels value)
     {
-        var cells = LightShow.Channels.Select(ch => new LightCellViewModel(ch, Colors[ch.Channel], OnCellChanged) { IsOn = value.HasFlag(ch.Channel) }).ToList();
+        var cells = Channels.Select(ch => new LightCellViewModel(ch, Colors[ch.Channel], OnCellChanged) { IsOn = value.HasFlag(ch.Channel) }).ToList();
         return new LightStepViewModel(index, cells);
     }
 

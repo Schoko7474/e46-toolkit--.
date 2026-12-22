@@ -145,9 +145,13 @@ public sealed class DigitalTwinTests
         // Anhalten, aufschließen, abschließen: Blinkerquittierung.
         coding.HaltCommand.Execute(null);
         await Ui.WaitUntilAsync(() => coding.Snapshot is { SpeedKmh: < 1 }, TimeSpan.FromSeconds(25), "Stillstand");
+
+        // Das Aufleuchten dauert nur Sekundenbruchteile: jedes Zustandsbild prüfen, nicht nur alle 50 ms eines.
+        var flashed = false;
+        coding.PropertyChanged += (_, e) => flashed |= e.PropertyName == nameof(coding.Snapshot) && coding.Snapshot is { IndicatorLeft: true, IndicatorRight: true };
         coding.UnlockCarCommand.Execute(null);
         coding.LockCarCommand.Execute(null);
-        await Ui.WaitUntilAsync(() => coding.Snapshot is { IndicatorLeft: true, IndicatorRight: true }, TimeSpan.FromSeconds(4), "Blinkerquittierung");
+        await Ui.WaitUntilAsync(() => flashed, TimeSpan.FromSeconds(4), "Blinkerquittierung");
         await Ui.WaitUntilAsync(() => coding.Events.Any(e => e.Text.Contains("Blinkerquittierung 1×", StringComparison.Ordinal)), TimeSpan.FromSeconds(3), "Ereignis Blinkerquittierung");
 
         // Backup zurück: GM5 wieder im Auslieferungszustand.

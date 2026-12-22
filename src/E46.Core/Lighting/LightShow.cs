@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using E46.Core.Vehicles;
 
 namespace E46.Core.Lighting;
 
@@ -23,7 +24,7 @@ public enum LightChannels
 public sealed record LightChannelInfo(LightChannels Channel, string Name, string ShortName);
 
 /// <summary>
-/// Frei programmierbares Lichtspiel („BimmerLights“-Modus) für Show- und Trackfahrzeuge: eine Folge von
+/// Frei programmierbares Lichtspiel (BMW: „BimmerLights“, VAG: Lichtspiele mit Coming/Leaving Home) für Show- und Trackfahrzeuge: eine Folge von
 /// Schritten, je Schritt ein Satz eingeschalteter Leuchten, abgespielt im festen Takt.
 /// <para>
 /// Läuft nur am virtuellen Fahrzeug (3D-Vorschau). Am echten Fahrzeug wäre das ein Stellgliedtest im
@@ -55,6 +56,15 @@ public sealed record LightShow
         new(LightChannels.Tail, "Rückleuchten", "Rückl."),
         new(LightChannels.Brake, "Bremslicht", "Bremse"),
     ];
+
+    /// <summary>Spuren mit den Begriffen des Fahrzeugs: Standlichtringe gibt es nur bei BMW.</summary>
+    public static IReadOnlyList<LightChannelInfo> ChannelsFor(VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        return vehicle.IsVag
+            ? [.. Channels.Select(c => c.Channel == LightChannels.AngelEyes ? c with { Name = "Standlicht / LED-Tagfahrlicht", ShortName = "Standl." } : c)]
+            : Channels;
+    }
 
     public string Name { get; init; } = "Neues Lichtspiel";
 
@@ -140,6 +150,49 @@ public static class LightShowPresets
     private const LightChannels Blink = LightChannels.IndicatorLeft | LightChannels.IndicatorRight;
     private const LightChannels Rings = LightChannels.AngelEyes;
     private const LightChannels Rear = LightChannels.Tail;
+
+    /// <summary>Vorlagen für die Marke: BMW mit Standlichtringen, VAG mit Coming und Leaving Home.</summary>
+    public static IReadOnlyList<LightShow> For(VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        return vehicle.IsVag ? [.. Vag, .. All.Where(s => s.Name is "Wechselblinken" or "Stroboskop" or "Lauflicht" or "Finale")] : All;
+    }
+
+    public static IReadOnlyList<LightShow> Vag { get; } =
+    [
+        new()
+        {
+            Name = "Leaving Home",
+            StepMs = 200,
+            Loop = false,
+            Steps =
+            [
+                Blink, LightChannels.None, Blink, Rings, Rings | Rear, Rings | Rear | LightChannels.Fog, Rings | Rear | LightChannels.Fog | Low,
+                Rings | Rear | LightChannels.Fog | Low, Rings | Rear | LightChannels.Fog | Low, Rings | Rear | LightChannels.Fog | Low,
+            ],
+        },
+        new()
+        {
+            Name = "Coming Home",
+            StepMs = 250,
+            Loop = false,
+            Steps =
+            [
+                Rings | Rear | LightChannels.Fog | Low, Rings | Rear | LightChannels.Fog | Low, Rings | Rear | LightChannels.Fog | Low | Blink,
+                Rings | Rear | LightChannels.Fog | Low, Rings | Rear | LightChannels.Fog, Rings | Rear, Rings, LightChannels.None,
+            ],
+        },
+        new()
+        {
+            Name = "Abbiegelicht-Welle",
+            StepMs = 160,
+            Steps =
+            [
+                Rings | LightChannels.LowBeamLeft, Rings | Low, Rings | LightChannels.LowBeamRight, Rings | LightChannels.LowBeamRight | LightChannels.IndicatorRight,
+                Rings | LightChannels.LowBeamRight, Rings | Low, Rings | LightChannels.LowBeamLeft, Rings | LightChannels.LowBeamLeft | LightChannels.IndicatorLeft,
+            ],
+        },
+    ];
 
     public static IReadOnlyList<LightShow> All { get; } =
     [

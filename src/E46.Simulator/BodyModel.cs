@@ -78,6 +78,9 @@ public sealed record BodySnapshot
 
     public bool ChargeWarning { get; init; }
 
+    /// <summary>Zeigertest: Stellung beider Zeiger 0–1, null = kein Zeigertest.</summary>
+    public double? NeedleSweep { get; init; }
+
     /// <summary>Text im Kombi-Display (z. B. digitale Geschwindigkeit), null = Kilometerstand.</summary>
     public string? ClusterText { get; init; }
 
@@ -136,6 +139,7 @@ public sealed class BodyModel
     private const double WelcomeLightsSeconds = 20;
     private const double RelockSeconds = 120;
     private const double WelcomeTextSeconds = 3;
+    private const double NeedleSweepSeconds = 1.8;
 
     public BodyModel(EngineModel engine, TimeProvider? time = null, IEnumerable<string>? ds2Ecus = null)
     {
@@ -261,6 +265,12 @@ public sealed class BodyModel
         if (IsCoded(CodingCatalog.Ids.RecirculationMemory))
         {
             memory.Add("Umluft an");
+        }
+
+
+        if (IsCoded(CodingCatalog.Ids.StartStopMemory))
+        {
+            Raise("GM5", "Start-Stopp-Automatik: aus, wie zuletzt eingestellt.");
         }
 
         if (memory.Count > 0)
@@ -642,6 +652,9 @@ public sealed class BodyModel
                 EngineWarning = _ignition && ddeLamp,
                 GlowLamp = _ignition && !running && sinceIgnition < 3 && engine[EngineModel.Coolant] < 60,
                 ChargeWarning = _ignition && (!running || engine[EngineModel.BatteryVoltage] < 12.6),
+                NeedleSweep = _ignition && sinceIgnition < NeedleSweepSeconds && IsCodedLocked(CodingCatalog.Ids.NeedleSweep)
+                    ? 1 - Math.Abs((2 * sinceIgnition / NeedleSweepSeconds) - 1)
+                    : null,
                 ClusterText = ClusterDisplay(engine, speed, running, sinceIgnition),
                 OdometerKm = odometer,
                 FuelRateLph = running ? _engine.FuelRateLph(engine[EngineModel.InjectionQuantity], engine[EngineModel.Rpm]) : 0,

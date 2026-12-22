@@ -246,12 +246,14 @@ public sealed partial class DashboardViewModel : PageViewModel
         [
             new(LoadMode.Neutral, "Leerlauf (ausgekuppelt, frei drehen)"),
             new(LoadMode.Road, "Straße (Gang eingelegt)"),
-            new(LoadMode.Dyno, $"Prüfstand ({vehicle.Drivetrain.DynoGear}. Gang, Wirbelstrombremse)"),
+            .. vehicle.TuningUnlocked
+                ? new[] { new OptionItem<LoadMode>(LoadMode.Dyno, $"Prüfstand ({vehicle.Drivetrain.DynoGear}. Gang, Wirbelstrombremse)") }
+                : [],
         ];
         GearOptions = [.. Enumerable.Range(1, vehicle.Drivetrain.GearRatios.Count)];
         MeasurementOptions = [.. state.Profile.Measurements.Select(m => new MeasurementOption(m.Id, $"{m.Name} ({m.Group})", m.SimulatorOnly))];
         SetpointOptions = [new MeasurementOption(null, "kein Sollwert", false), .. MeasurementOptions.Where(o => o.Id!.EndsWith("_set", StringComparison.Ordinal))];
-        foreach (var config in LoadLayout(vehicle))
+        foreach (var config in LoadLayout())
         {
             Gauges.Add(new GaugeSlotViewModel(this, config));
         }
@@ -331,6 +333,14 @@ public sealed partial class DashboardViewModel : PageViewModel
         CultureInfo.GetCultureInfo("de-DE"),
         $"1. Last „Prüfstand“ wählen, Bremse „Drehzahl halten“. 2. Vollgas. 3. Bremsdrehzahl langsam von 1500 auf {(_state.Vehicle.Engine.IsPetrol ? 6500 : 4500)} schieben und {(_state.Vehicle.Engine.IsPetrol ? "Ladedruck, Zündwinkelrücknahme" : _state.Vehicle.Engine.IsUnitInjector ? "Ladedruck, Einspritzmenge" : "Ladedruck, Rail")} und Abgastemperatur beobachten.");
 
+    /// <summary>Volllasttest auf dem Prüfstand gibt es nur bei freigeschalteten Fahrzeugen.</summary>
+    public bool ShowFullLoadHint => _state.Vehicle.TuningUnlocked && _state.Detection is null;
+
+    /// <summary>Das verbundene Fahrzeug liefert keine Messwerte über die hinterlegten Abfragen.</summary>
+    public bool HasNoMeasurements => MeasurementOptions.Count == 0;
+
+    public bool CanEdit => MeasurementOptions.Count > 0;
+
     public bool IsSimulation => _state.IsSimulation;
 
     public bool IsLiveVehicle => _state.IsLiveVehicle;
@@ -386,10 +396,13 @@ public sealed partial class DashboardViewModel : PageViewModel
     public MeasurementDefinition? Find(string? id) =>
         id is null ? null : _state.Profile.Measurements.FirstOrDefault(m => m.Id == id);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     public void AddGauge()
     {
-        Gauges.Add(new GaugeSlotViewModel(this, new GaugeConfig("injq", null, 0, 80)));
+        var config = Find("injq") is not null
+            ? new GaugeConfig("injq", null, 0, 80)
+            : ConfigFor(_state.Profile.Measurements.FirstOrDefault(m => Gauges.All(g => g.Measurement.Id != m.Id)) ?? _state.Profile.Measurements[0]);
+        Gauges.Add(new GaugeSlotViewModel(this, config));
         OnLayoutChanged();
     }
 
@@ -397,7 +410,7 @@ public sealed partial class DashboardViewModel : PageViewModel
     public void ResetLayout()
     {
         Gauges.Clear();
-        foreach (var config in DefaultLayoutFor(_state.Vehicle))
+        foreach (var config in DefaultLayoutForProfile())
         {
             Gauges.Add(new GaugeSlotViewModel(this, config));
         }
@@ -406,7 +419,7 @@ public sealed partial class DashboardViewModel : PageViewModel
         SaveLayout();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     public void ToggleEditing()
     {
         IsEditing = !IsEditing;
@@ -463,7 +476,7 @@ public sealed partial class DashboardViewModel : PageViewModel
     {
         try
         {
-            var path = LayoutPath(_state.Vehicle);
+            var path = LayoutPath();
             File.WriteAllText(path, JsonSerializer.Serialize(Gauges.Select(g => g.ToConfig()).ToList(), JsonOptions));
             LayoutMessage = $"Gespeichert: {path}";
         }
@@ -513,19 +526,44 @@ public sealed partial class DashboardViewModel : PageViewModel
     partial void OnBrakeRpmChanged(double value) => ApplyDrivetrain();
 
     /// <summary>Je Fahrzeug eine eigene Belegung (Skalen unterscheiden sich); der E46 320cd behält die bisherige Datei.</summary>
-    private static string LayoutPath(VehicleSpec vehicle) => Path.Combine(
-        AppFolders.Get(AppFolders.Settings),
-        vehicle.Id == VehicleCatalog.Default.Id ? "tacho.json" : $"tacho_{vehicle.Id}.json");
+    private string LayoutPath()
+    {
+        // Am echten Fahrzeug gibt es andere Messwerte als im Simulator: eigene Belegung.
+        var live = _state.Profile.Link is null ? string.Empty : "_live";
+        var vehicle = _state.Vehicle.Id == VehicleCatalog.Default.Id ? string.Empty : $"_{_state.Vehicle.Id}";
+        return Path.Combine(AppFolders.Get(AppFolders.Settings), $"tacho{vehicle}{live}.json");
+    }
 
-    private static IReadOnlyList<GaugeConfig> LoadLayout(VehicleSpec vehicle)
+    private static GaugeConfig ConfigFor(MeasurementDefinition measurement) => new(measurement.Id, null, measurement.Min, measurement.Max);
+
+    /// <summary>Standardbelegung, beschränkt auf vorhandene Messwerte; am echten Fahrzeug mit dessen übrigen Werten aufgefüllt.</summary>
+    private List<GaugeConfig> DefaultLayoutForProfile()
+    {
+        var layout = Available(DefaultLayoutFor(_state.Vehicle));
+        if (_state.Profile.Link is not null)
+        {
+            layout.AddRange(_state.Profile.Measurements
+                .Where(m => layout.All(g => g.Measurement != m.Id) && !m.Id.EndsWith("_set", StringComparison.Ordinal))
+                .Take(Math.Max(0, 9 - layout.Count))
+                .Select(ConfigFor)
+                .ToList());
+        }
+
+        return layout;
+    }
+
+    private List<GaugeConfig> Available(IEnumerable<GaugeConfig> layout) => [.. layout.Where(g => Find(g.Measurement) is not null)];
+
+    private List<GaugeConfig> LoadLayout()
     {
         try
         {
-            var path = LayoutPath(vehicle);
+            var path = LayoutPath();
             if (File.Exists(path) &&
-                JsonSerializer.Deserialize<List<GaugeConfig>>(File.ReadAllText(path), JsonOptions) is { Count: > 0 } saved)
+                JsonSerializer.Deserialize<List<GaugeConfig>>(File.ReadAllText(path), JsonOptions) is { Count: > 0 } saved &&
+                Available(saved.Select(Migrate)) is { Count: > 0 } usable)
             {
-                return saved.Select(Migrate).ToList();
+                return usable;
             }
         }
         catch (Exception ex) when (ex is IOException or JsonException)
@@ -533,7 +571,7 @@ public sealed partial class DashboardViewModel : PageViewModel
             // Beschädigte Einstellung: Standard verwenden.
         }
 
-        return DefaultLayoutFor(vehicle);
+        return DefaultLayoutForProfile();
     }
 
     /// <summary>Alte Standardskalen (bis 0.1) auf die E46-Diesel-Skalen heben; eigene Einstellungen bleiben.</summary>

@@ -35,7 +35,16 @@ public static class ProfileLoader
     public static VehicleProfile Load(E46.Core.Vehicles.VehicleSpec vehicle)
     {
         ArgumentNullException.ThrowIfNull(vehicle);
-        return LoadResource(vehicle.ProfileResource);
+        if (vehicle.EngineBaseId is not { } engineBase || vehicle.IsTuningModel)
+        {
+            return LoadResource(vehicle.ProfileResource);
+        }
+
+        var engine = LoadResource(E46.Core.Vehicles.VehicleCatalog.Get(engineBase).ProfileResource);
+        var body = vehicle.BodyBaseId == engineBase
+            ? engine
+            : LoadResource(E46.Core.Vehicles.VehicleCatalog.Get(vehicle.BodyBaseId ?? engineBase).ProfileResource);
+        return DerivedProfile.Create(vehicle, engine, body);
     }
 
     private static VehicleProfile LoadResource(string resource)

@@ -96,7 +96,7 @@ public static class SimFaultCatalog
         };
         if (engine.IsPetrol)
         {
-            return [.. Petrol(vehicle), Get(SimFault.ThermostatStuckOpen), Get(SimFault.AlternatorWeak), lamp];
+            return [.. Petrol(vehicle).Where(f => IsPossible(f.Fault, engine)), Get(SimFault.ThermostatStuckOpen), Get(SimFault.AlternatorWeak), lamp];
         }
 
         if (engine.IsUnitInjector)
@@ -114,6 +114,14 @@ public static class SimFaultCatalog
 
         return [.. All.Where(f => f.Fault != SimFault.LowBeamLeft), lamp];
     }
+
+    /// <summary>Kein Lader: keine Ladedruckfehler. Saugrohreinspritzung: keine Hochdruckfehler.</summary>
+    private static bool IsPossible(SimFault fault, EngineSpec engine) => fault switch
+    {
+        SimFault.VntVacuumLeak or SimFault.VntSticking or SimFault.ChargePipeLeak => engine.Turbocharged,
+        SimFault.FuelFilterClogged or SimFault.RailRegulator => engine.Injection != InjectionSystem.PortInjection,
+        _ => true,
+    };
 
     private static IEnumerable<SimFaultInfo> Petrol(VehicleSpec vehicle)
     {
