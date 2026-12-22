@@ -85,10 +85,10 @@ public sealed partial class CodingCategoryViewModel(string name, IReadOnlyList<C
 /// <summary>Codierparameter eines Steuergeräts.</summary>
 public sealed partial class CodingEcuViewModel : ViewModelBase
 {
-    public CodingEcuViewModel(EcuDefinition ecu, Action changed)
+    public CodingEcuViewModel(EcuDefinition ecu, Core.Vehicles.VehicleSpec vehicle, Action changed)
     {
         Ecu = ecu;
-        Parameters = [.. CodingCatalog.ForEcu(ecu.Id).Select(p => new CodingParameterViewModel(p, changed))];
+        Parameters = [.. CodingCatalog.ForEcu(ecu.Id, vehicle).Select(p => new CodingParameterViewModel(p, changed))];
         Categories = [.. Parameters.GroupBy(p => p.Category).Select(g => new CodingCategoryViewModel(g.Key, [.. g]))];
     }
 
@@ -162,7 +162,7 @@ public sealed partial class CodingViewModel : PageViewModel
         : base("Codierung & Fahrzeug", "Icon.Car")
     {
         _state = state;
-        Ecus = [.. state.Profile.Ecus.Where(e => CodingCatalog.HasCoding(e.Id)).Select(e => new CodingEcuViewModel(e, OnDesiredChanged))];
+        Ecus = [.. state.Profile.Ecus.Where(e => CodingCatalog.HasCoding(e.Id)).Select(e => new CodingEcuViewModel(e, state.Vehicle, OnDesiredChanged))];
         LightPositions =
         [
             new OptionItem<LightSwitchPosition>(LightSwitchPosition.Off, "0"),
@@ -219,15 +219,10 @@ public sealed partial class CodingViewModel : PageViewModel
         $"Codierungen erst am virtuellen {_state.Vehicle.ShortName} ausprobieren: Das Auto reagiert live auf die Codierdaten im simulierten {EcuNames}.";
 
     /// <summary>Kombi im Stil des gewählten Fahrzeugs (Skalen, Beleuchtung, Tankinhalt).</summary>
-    public ClusterStyle ClusterStyle => _state.Vehicle.Family switch
-    {
-        Core.Vehicles.VehicleFamily.E9x => ClusterStyle.E9xDiesel,
-        Core.Vehicles.VehicleFamily.F0x => ClusterStyle.F0xDiesel,
-        _ => ClusterStyle.E46Diesel,
-    };
+    public ClusterStyle ClusterStyle => ClusterStyle.For(_state.Vehicle);
 
     /// <summary>Hinweis zum 3D-Modell, wenn das gewählte Fahrzeug kein eigenes eingebautes Modell hat.</summary>
-    public string? ModelNote => _state.Vehicle.Family != Core.Vehicles.VehicleFamily.E46 && CarModels.IsBuiltIn
+    public string? ModelNote => _state.Vehicle.Id != Core.Vehicles.VehicleCatalog.Default.Id && CarModels.IsBuiltIn
         ? $"Für den {_state.Vehicle.ShortName} zeigt die Vorschau das eingebaute E46-Coupé – ein eigenes Modell lässt sich unten importieren."
         : null;
 

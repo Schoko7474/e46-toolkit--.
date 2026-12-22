@@ -388,6 +388,11 @@ public static class ProfileLoader
             errors.Add($"{prefix}: factor darf nicht 0 sein.");
         }
 
+        if (m.Type == RawType.Vag ? !VagFormula.IsKnown(m.Formula) : m.Formula != 0)
+        {
+            errors.Add($"{prefix}: formula {m.Formula} passt nicht zum Typ {m.Type}.");
+        }
+
         if (m.Max <= m.Min)
         {
             errors.Add($"{prefix}: max muss größer als min sein.");
@@ -416,6 +421,7 @@ public static class ProfileLoader
             Type = m.Type,
             Factor = m.Factor,
             Add = m.Add,
+            Formula = m.Formula,
             Decimals = m.Decimals,
             Min = m.Min,
             Max = m.Max,
@@ -657,6 +663,8 @@ public static class ProfileLoader
         public double Factor { get; set; } = 1.0;
 
         public double Add { get; set; }
+
+        public int Formula { get; set; }
 
         public int Decimals { get; set; }
 

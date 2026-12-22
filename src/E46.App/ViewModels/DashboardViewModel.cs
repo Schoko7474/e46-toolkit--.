@@ -5,10 +5,13 @@ using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using E46.App.Controls;
 using E46.App.Services;
 using E46.Core.Profiles;
+using E46.Core.Vehicles;
 using E46.Diagnostics;
 using E46.Simulator;
+using E46.Tuning;
 
 namespace E46.App.ViewModels;
 
@@ -238,9 +241,17 @@ public sealed partial class DashboardViewModel : PageViewModel
         : base("Tacho & Fahrpedal", "Icon.Gauge")
     {
         _state = state;
+        var vehicle = state.Vehicle;
+        LoadOptions =
+        [
+            new(LoadMode.Neutral, "Leerlauf (ausgekuppelt, frei drehen)"),
+            new(LoadMode.Road, "Straße (Gang eingelegt)"),
+            new(LoadMode.Dyno, $"Prüfstand ({vehicle.Drivetrain.DynoGear}. Gang, Wirbelstrombremse)"),
+        ];
+        GearOptions = [.. Enumerable.Range(1, vehicle.Drivetrain.GearRatios.Count)];
         MeasurementOptions = [.. state.Profile.Measurements.Select(m => new MeasurementOption(m.Id, $"{m.Name} ({m.Group})", m.SimulatorOnly))];
         SetpointOptions = [new MeasurementOption(null, "kein Sollwert", false), .. MeasurementOptions.Where(o => o.Id!.EndsWith("_set", StringComparison.Ordinal))];
-        foreach (var config in LoadLayout())
+        foreach (var config in LoadLayout(vehicle))
         {
             Gauges.Add(new GaugeSlotViewModel(this, config));
         }
@@ -264,18 +275,45 @@ public sealed partial class DashboardViewModel : PageViewModel
         new("ubatt", null, 10, 16, 14.8, 15.5, 12.0),
     ];
 
+    /// <summary>Standardbelegung mit den Skalen und Grenzen des Fahrzeugs.</summary>
+    public static IReadOnlyList<GaugeConfig> DefaultLayoutFor(VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        if (vehicle.Id == VehicleCatalog.Default.Id)
+        {
+            return DefaultLayout;
+        }
+
+        var engine = vehicle.Engine;
+        var cluster = ClusterStyle.For(vehicle);
+        var limits = DamageLimits.For(vehicle);
+        var boostLimit = Math.Round(limits.BoostRelBar * 100) * 10 + 1010;
+        var railTop = engine.IsPetrol ? 250 : Math.Ceiling((limits.RailBar + 200) / 500) * 500;
+        GaugeConfig[] middle = engine.IsPetrol
+            ? [new("rail_act", "rail_set", 0, railTop, limits.RailBar - 10, limits.RailBar), new("lambda", null, 0.7, 1.3), new("knock", null, 0, 12, limits.KnockDegrees * 0.7, limits.KnockDegrees)]
+            : engine.IsUnitInjector
+                ? [new("injq", null, 0, 100), new("maf_act", "maf_set", 0, 1400)]
+                : [new("rail_act", "rail_set", 0, railTop, limits.RailBar - 50, limits.RailBar), new("maf_act", "maf_set", 0, 1400)];
+        return
+        [
+            new("rpm", null, 0, cluster.TachMaxRpm, cluster.TachWarnRpm, cluster.TachRedRpm),
+            new("speed", null, 0, cluster.SpeedMax),
+            new("boost_act", "boost_set", engine.IsPetrol ? 0 : 900, Math.Ceiling((boostLimit + 150) / 500) * 500, boostLimit - 150, boostLimit),
+            .. middle,
+            new("coolant", null, 40, 130, 112, 118),
+            new("oil_temp", null, 40, 150, 130, 140),
+            new("egt", null, 0, engine.IsPetrol ? 1200 : 1000, limits.EgtC - 100, limits.EgtC),
+            new("ubatt", null, 10, 16, 14.9, 15.5, 12.0),
+        ];
+    }
+
     public ObservableCollection<GaugeSlotViewModel> Gauges { get; } = [];
 
     public IReadOnlyList<MeasurementOption> MeasurementOptions { get; }
 
     public IReadOnlyList<MeasurementOption> SetpointOptions { get; }
 
-    public IReadOnlyList<OptionItem<LoadMode>> LoadOptions { get; } =
-    [
-        new(LoadMode.Neutral, "Leerlauf (ausgekuppelt, frei drehen)"),
-        new(LoadMode.Road, "Straße (Gang eingelegt)"),
-        new(LoadMode.Dyno, "Prüfstand (4. Gang, Wirbelstrombremse)"),
-    ];
+    public IReadOnlyList<OptionItem<LoadMode>> LoadOptions { get; }
 
     public IReadOnlyList<OptionItem<DynoBrakeMode>> BrakeOptions { get; } =
     [
@@ -283,7 +321,15 @@ public sealed partial class DashboardViewModel : PageViewModel
         new(DynoBrakeMode.Hold, "Drehzahl halten"),
     ];
 
-    public IReadOnlyList<int> GearOptions { get; } = [1, 2, 3, 4, 5];
+    public IReadOnlyList<int> GearOptions { get; }
+
+    /// <summary>Höchste Drehzahl, die die Prüfstandsbremse hält (knapp unter dem Drehzahlbegrenzer).</summary>
+    public double BrakeRpmMaximum => _state.Vehicle.StockTune.RevLimitRpm;
+
+    /// <summary>Kurzanleitung für den Volllasttest mit der passenden Drehzahl und Einspritzanlage.</summary>
+    public string FullLoadHint => string.Create(
+        CultureInfo.GetCultureInfo("de-DE"),
+        $"1. Last „Prüfstand“ wählen, Bremse „Drehzahl halten“. 2. Vollgas. 3. Bremsdrehzahl langsam von 1500 auf {(_state.Vehicle.Engine.IsPetrol ? 6500 : 4500)} schieben und {(_state.Vehicle.Engine.IsPetrol ? "Ladedruck, Zündwinkelrücknahme" : _state.Vehicle.Engine.IsUnitInjector ? "Ladedruck, Einspritzmenge" : "Ladedruck, Rail")} und Abgastemperatur beobachten.");
 
     public bool IsSimulation => _state.IsSimulation;
 
@@ -351,7 +397,7 @@ public sealed partial class DashboardViewModel : PageViewModel
     public void ResetLayout()
     {
         Gauges.Clear();
-        foreach (var config in DefaultLayout)
+        foreach (var config in DefaultLayoutFor(_state.Vehicle))
         {
             Gauges.Add(new GaugeSlotViewModel(this, config));
         }
@@ -417,8 +463,9 @@ public sealed partial class DashboardViewModel : PageViewModel
     {
         try
         {
-            File.WriteAllText(LayoutPath, JsonSerializer.Serialize(Gauges.Select(g => g.ToConfig()).ToList(), JsonOptions));
-            LayoutMessage = $"Gespeichert: {LayoutPath}";
+            var path = LayoutPath(_state.Vehicle);
+            File.WriteAllText(path, JsonSerializer.Serialize(Gauges.Select(g => g.ToConfig()).ToList(), JsonOptions));
+            LayoutMessage = $"Gespeichert: {path}";
         }
         catch (IOException ex)
         {
@@ -465,14 +512,18 @@ public sealed partial class DashboardViewModel : PageViewModel
 
     partial void OnBrakeRpmChanged(double value) => ApplyDrivetrain();
 
-    private static string LayoutPath => Path.Combine(AppFolders.Get(AppFolders.Settings), "tacho.json");
+    /// <summary>Je Fahrzeug eine eigene Belegung (Skalen unterscheiden sich); der E46 320cd behält die bisherige Datei.</summary>
+    private static string LayoutPath(VehicleSpec vehicle) => Path.Combine(
+        AppFolders.Get(AppFolders.Settings),
+        vehicle.Id == VehicleCatalog.Default.Id ? "tacho.json" : $"tacho_{vehicle.Id}.json");
 
-    private static IReadOnlyList<GaugeConfig> LoadLayout()
+    private static IReadOnlyList<GaugeConfig> LoadLayout(VehicleSpec vehicle)
     {
         try
         {
-            if (File.Exists(LayoutPath) &&
-                JsonSerializer.Deserialize<List<GaugeConfig>>(File.ReadAllText(LayoutPath), JsonOptions) is { Count: > 0 } saved)
+            var path = LayoutPath(vehicle);
+            if (File.Exists(path) &&
+                JsonSerializer.Deserialize<List<GaugeConfig>>(File.ReadAllText(path), JsonOptions) is { Count: > 0 } saved)
             {
                 return saved.Select(Migrate).ToList();
             }
@@ -482,7 +533,7 @@ public sealed partial class DashboardViewModel : PageViewModel
             // Beschädigte Einstellung: Standard verwenden.
         }
 
-        return DefaultLayout;
+        return DefaultLayoutFor(vehicle);
     }
 
     /// <summary>Alte Standardskalen (bis 0.1) auf die E46-Diesel-Skalen heben; eigene Einstellungen bleiben.</summary>
@@ -571,7 +622,7 @@ public sealed partial class DashboardViewModel : PageViewModel
             _ => "Fahrpedal von Hand",
         };
         var dtcs = engine.Dtc.Entries.Count;
-        EngineStatus = dtcs > 0 ? $"{scenario} · {dtcs} Fehler im Speicher der DDE" : scenario;
+        EngineStatus = dtcs > 0 ? $"{scenario} · {dtcs} Fehler im Motorsteuergerät ({_state.Vehicle.Engine.EcuKind})" : scenario;
 
         // Läuft ein anderes Szenario, Pedal-Regler mitlaufen lassen (ohne die Steuerung zu übernehmen).
         if (engine.Scenario != EngineScenario.Manual)

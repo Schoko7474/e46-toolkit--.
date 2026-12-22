@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using E46.Core.Tuning;
+using E46.Core.Vehicles;
 
 namespace E46.Tuning;
 
@@ -78,15 +79,15 @@ public static class SimBin
     private const double RailScale = 10;     // bar × 10
     private const double LambdaScale = 1000; // λ × 1000
 
-    /// <summary>Baut eine vollständige Datei aus einem Datenstand (Checksummen korrekt).</summary>
-    /// <summary>Software-Kennung der simulierten DDE je Motor (M47TU: 1037SIM001, N47: 1037SIM047, N57Z: 1037SIM057).</summary>
-    public static string SoftwareIdentFor(string engineCode) => engineCode switch
-    {
-        "N47" => "1037SIM047",
-        "N57Z" => "1037SIM057",
-        _ => SoftwareIdent,
-    };
+    /// <summary>Software-Kennung des simulierten Motorsteuergeräts je Motor (z. B. M47TU: 1037SIM001).</summary>
+    public static string SoftwareIdentFor(string engineCode) =>
+        VehicleCatalog.All.FirstOrDefault(v => v.Engine.Code == engineCode)?.SimSoftwareIdent ?? SoftwareIdent;
 
+    /// <summary>Fahrzeug, für das eine Software-Kennung gilt (null: unbekannt).</summary>
+    public static VehicleSpec? VehicleFor(string? softwareIdent) =>
+        VehicleCatalog.All.FirstOrDefault(v => v.SimSoftwareIdent == softwareIdent);
+
+    /// <summary>Baut eine vollständige Datei aus einem Datenstand (Checksummen korrekt).</summary>
     public static byte[] Build(TuneMap tune, string? description = null, string? softwareIdent = null)
     {
         ArgumentNullException.ThrowIfNull(tune);
@@ -102,9 +103,9 @@ public static class SimBin
         var rng = new Random(0x46);
         rng.NextBytes(data.AsSpan(CodeStart, CodeEnd - CodeStart + 1));
 
-        for (var i = 0; i < TuneMap.RpmAxis.Count; i++)
+        for (var i = 0; i < tune.Axis.Count; i++)
         {
-            WriteU16(data, AxisOffset + (i * 2), TuneMap.RpmAxis[i]);
+            WriteU16(data, AxisOffset + (i * 2), tune.Axis[i]);
             WriteU16(data, TorqueOffset + (i * 2), tune.TorqueLimiter.Values[i] * TorqueScale);
             WriteU16(data, BoostOffset + (i * 2), tune.BoostTarget.Values[i]);
             WriteU16(data, RailOffset + (i * 2), tune.RailTarget.Values[i] * RailScale);
@@ -137,15 +138,13 @@ public static class SimBin
         var ident = Encoding.ASCII.GetString(data.Slice(IdentOffset, expectedIdent.Length));
         if (ident != expectedIdent)
         {
-            var other = ident switch
-            {
-                SoftwareIdent => " – die Datei ist für den M47TU (E46 320cd)",
-                "1037SIM047" => " – die Datei ist für den N47 (E91 318d)",
-                "1037SIM057" => " – die Datei ist für den N57Z (F06 640d)",
-                _ => string.Empty,
-            };
-            findings.Add(new BinFinding(BinFindingLevel.Error, $"Software-Kennung '{ident}' passt nicht zur simulierten DDE ({expectedIdent}){other}."));
+            var other = VehicleFor(ident) is { } match ? $" – die Datei ist für den {match.Engine.Code} ({match.ShortName})" : string.Empty;
+            findings.Add(new BinFinding(BinFindingLevel.Error, $"Software-Kennung '{ident}' passt nicht zum simulierten Motorsteuergerät ({expectedIdent}){other}."));
         }
+
+        // Kennlinien werden mit Achse und Namen des Fahrzeugs gelesen, für das die Datei gebaut ist.
+        var vehicle = VehicleFor(ident) ?? VehicleFor(expectedIdent) ?? VehicleCatalog.Default;
+        var axis = vehicle.StockTune.Axis;
 
         var description = ReadText(data);
         var mapOk = ReadU16Raw(data, MapChecksumOffset) == MapSum(data);
@@ -157,17 +156,17 @@ public static class SimBin
             ? new BinFinding(BinFindingLevel.Info, "Gesamt-Checksumme (CRC32): in Ordnung.")
             : new BinFinding(BinFindingLevel.Error, "Gesamt-Checksumme (CRC32) falsch."));
 
-        for (var i = 0; i < TuneMap.RpmAxis.Count; i++)
+        for (var i = 0; i < axis.Count; i++)
         {
-            if (ReadU16Raw(data, AxisOffset + (i * 2)) != (ushort)TuneMap.RpmAxis[i])
+            if (ReadU16Raw(data, AxisOffset + (i * 2)) != (ushort)axis[i])
             {
                 findings.Add(new BinFinding(BinFindingLevel.Error, "Drehzahlachse verändert – Kennlinien können nicht sicher gelesen werden."));
                 return new BinAnalysis(sha, data.Length, true, ident, description, mapOk, totalOk, null, findings);
             }
         }
 
-        var tune = ReadTune(data, description);
-        findings.AddRange(Plausibility(tune));
+        var tune = ReadTune(data, description, vehicle.StockTune);
+        findings.AddRange(Plausibility(tune, vehicle));
         return new BinAnalysis(sha, data.Length, true, ident, description, mapOk, totalOk, tune, findings);
     }
 
@@ -239,7 +238,7 @@ public static class SimBin
         return result;
     }
 
-    private static IEnumerable<BinFinding> Plausibility(TuneMap tune)
+    private static IEnumerable<BinFinding> Plausibility(TuneMap tune, VehicleSpec vehicle)
     {
         if (tune.TorqueLimiter.Values.Any(v => v is <= 0 or > 120))
         {
@@ -251,27 +250,34 @@ public static class SimBin
             yield return new BinFinding(BinFindingLevel.Error, "Ladedruck-Sollwerte unplausibel (< 900 oder > 4000 hPa absolut).");
         }
 
-        if (tune.RailTarget.Values.Any(v => v is < 200 or > 2500))
+        var petrol = vehicle.Engine.IsPetrol;
+        var (railLow, railHigh) = petrol ? (40, 350) : (200, 2500);
+        if (tune.RailTarget.Values.Any(v => v < railLow || v > railHigh))
         {
-            yield return new BinFinding(BinFindingLevel.Error, "Raildruck-Sollwerte unplausibel (< 200 oder > 2500 bar).");
+            yield return new BinFinding(BinFindingLevel.Error, $"{(vehicle.Engine.IsUnitInjector ? "Einspritzdruck" : "Raildruck")}-Sollwerte unplausibel (< {railLow} oder > {railHigh} bar).");
         }
 
-        if (tune.SmokeLambdaMin < 1.0)
+        if (petrol && tune.SmokeLambdaMin is (< 0.7 or > 1.0))
+        {
+            yield return new BinFinding(BinFindingLevel.Warning, $"Volllast-Lambda {tune.SmokeLambdaMin:0.00} liegt außerhalb von 0,70–1,00.");
+        }
+
+        if (!petrol && tune.SmokeLambdaMin < 1.0)
         {
             yield return new BinFinding(BinFindingLevel.Warning, $"Rauchbegrenzer λmin {tune.SmokeLambdaMin:0.00} < 1,0: Der Motor würde fett laufen (starker Ruß, sehr hohe Abgastemperatur).");
         }
 
         if (tune.BoostLimitHpa < tune.BoostTarget.Max)
         {
-            yield return new BinFinding(BinFindingLevel.Warning, "Ladedruck-Abschaltschwelle liegt unter dem Sollwert: Die DDE wird bei Volllast in den Notlauf gehen.");
+            yield return new BinFinding(BinFindingLevel.Warning, $"Ladedruck-Abschaltschwelle liegt unter dem Sollwert: {(vehicle.Engine.EcuKind == "DDE" ? "Die DDE" : "Das Motorsteuergerät")} wird bei Volllast in den Notlauf gehen.");
         }
     }
 
-    private static TuneMap ReadTune(ReadOnlySpan<byte> data, string? description)
+    private static TuneMap ReadTune(ReadOnlySpan<byte> data, string? description, TuneMap stock)
     {
-        var torque = new double[TuneMap.RpmAxis.Count];
-        var boost = new double[TuneMap.RpmAxis.Count];
-        var rail = new double[TuneMap.RpmAxis.Count];
+        var torque = new double[stock.Axis.Count];
+        var boost = new double[stock.Axis.Count];
+        var rail = new double[stock.Axis.Count];
         for (var i = 0; i < torque.Length; i++)
         {
             torque[i] = ReadU16Raw(data, TorqueOffset + (i * 2)) / TorqueScale;
@@ -279,7 +285,6 @@ public static class SimBin
             rail[i] = ReadU16Raw(data, RailOffset + (i * 2)) / RailScale;
         }
 
-        var stock = TuneMap.Stock;
         return new TuneMap(
             string.IsNullOrWhiteSpace(description) ? "Datei" : description,
             stock.TorqueLimiter.With(torque),

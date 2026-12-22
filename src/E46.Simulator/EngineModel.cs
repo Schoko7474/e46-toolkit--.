@@ -24,6 +24,9 @@ public enum EngineScenario
 
     /// <summary>Fahren mit Zielgeschwindigkeit (automatisch schalten, z. B. "Losfahren").</summary>
     Drive,
+
+    /// <summary>Volllastbeschleunigung auf der Straße mit automatischem Hochschalten (Performance-Timer).</summary>
+    Sprint,
 }
 
 /// <summary>Was am Motor hängt.</summary>
@@ -50,11 +53,13 @@ public enum DynoBrakeMode
 }
 
 /// <summary>
-/// Physikalisch vereinfachtes, aber in sich stimmiges Modell eines Common-Rail-Diesels (Standard: M47TU,
-/// 2,0 l, 150 PS; über <see cref="SimulatorOptions.Vehicle"/> auch N47 und N57Z) mit
-/// Drehmomentbegrenzer, Rauchbegrenzer, VNT-Lader, Common-Rail, AGR, Abgastemperatur, Ruß,
-/// Antriebsstrang (Gänge, Fahrzeugmasse, Prüfstand), typischen Defekten und der Eigendiagnose
-/// der DDE (Fehlerspeicher, Notlauf). Kein Ersatz für echte Messwerte: Es dient dazu, Abläufe,
+/// Physikalisch vereinfachtes, aber in sich stimmiges Modell eines Turbomotors (Standard: M47TU,
+/// 2,0 l, 150 PS; über <see cref="SimulatorOptions.Vehicle"/> alle Motoren aus dem Fahrzeugkatalog).
+/// Diesel (Common-Rail und Pumpe-Düse): Drehmomentbegrenzer, Rauchbegrenzer, VNT-Lader, AGR, Ruß.
+/// Benziner (Direkteinspritzung): Luftmenge führt über Drosselklappe und Lader, λ ≈ 1 mit
+/// Volllastanreicherung, Klopfregelung. Dazu Antriebsstrang (Gänge, Fahrzeugmasse, Traktion, Prüfstand),
+/// Mengenabgleich je Zylinder, typische Defekte und die Eigendiagnose des Motorsteuergeräts
+/// (Fehlerspeicher, Notlauf). Kein Ersatz für echte Messwerte: Es dient dazu, Abläufe,
 /// Grenzwerte und Diagnosen gefahrlos am PC zu üben. Alle Zahlen sind Modellannahmen.
 /// </summary>
 public sealed class EngineModel
@@ -90,6 +95,58 @@ public sealed class EngineModel
     public const string DpfTemperature = "dpf_temp";
     public const string DpfRegeneration = "dpf_regen";
     public const string DpfDistance = "dpf_km";
+
+    /// <summary>Zündwinkel (Benziner) in °KW vor OT.</summary>
+    public const string IgnitionAngle = "ign_angle";
+
+    /// <summary>Zündwinkelrücknahme der Klopfregelung (Benziner) in °KW.</summary>
+    public const string KnockRetard = "knock";
+
+    /// <summary>Gemischkorrektur langfristig (Benziner) in %.</summary>
+    public const string FuelTrim = "fuel_trim";
+
+    /// <summary>Einspritz-/Förderbeginn in °KW vor OT.</summary>
+    public const string InjectionStart = "inj_start";
+
+    /// <summary>Einspritz-/Förderdauer in °KW.</summary>
+    public const string InjectionDuration = "inj_dur";
+
+    /// <summary>Synchronwinkel Nockenwelle zu Kurbelwelle (Pumpe-Düse) in °KW.</summary>
+    public const string SyncAngle = "sync_angle";
+
+    /// <summary>Tastverhältnis AGR-Ventil in %.</summary>
+    public const string EgrDuty = "egr_duty";
+
+    /// <summary>Tastverhältnis Ladedruckregelung (N75 / VNT-Steller) in %.</summary>
+    public const string BoostDuty = "boost_duty";
+
+    /// <summary>Fahrerwunschmenge in mg/Hub.</summary>
+    public const string DriverDemand = "q_driver";
+
+    /// <summary>Drehmomentbegrenzung in mg/Hub.</summary>
+    public const string TorqueLimitQuantity = "q_limit";
+
+    /// <summary>Rauchbegrenzung in mg/Hub.</summary>
+    public const string SmokeLimitQuantity = "q_smoke";
+
+    /// <summary>Glühanlage: 1 = Vorglühen aktiv.</summary>
+    public const string GlowActive = "glow";
+
+    /// <summary>Höchste Zylinderzahl, für die es Zylindersignale gibt.</summary>
+    public const int MaxCylinders = 6;
+
+    private static readonly string[] CorrectionIds = [.. Enumerable.Range(1, MaxCylinders).Select(i => $"inj_corr_{i}")];
+    private static readonly string[] SmoothnessIds = [.. Enumerable.Range(1, MaxCylinders).Select(i => $"smooth_{i}")];
+    private static readonly string[] SwitchTimeIds = [.. Enumerable.Range(1, MaxCylinders).Select(i => $"pd_dev_{i}")];
+
+    /// <summary>Mengenkorrektur des Leerlaufreglers je Zylinder (Diesel: mg/Hub, Benziner: %). Zylinder ab 1.</summary>
+    public static string CorrectionSignal(int cylinder) => CorrectionIds[cylinder - 1];
+
+    /// <summary>Laufruhe: Drehzahlabweichung je Zylinder in 1/min. Zylinder ab 1.</summary>
+    public static string SmoothnessSignal(int cylinder) => SmoothnessIds[cylinder - 1];
+
+    /// <summary>Pumpe-Düse: Schaltzeitabweichung des Magnetventils in µs. Zylinder ab 1.</summary>
+    public static string SwitchTimeSignal(int cylinder) => SwitchTimeIds[cylinder - 1];
 
     /// <summary>Rußbeladung, ab der die DDE selbst eine Regeneration anfordert (g).</summary>
     public const double DpfRegenThreshold = 24;
@@ -185,6 +242,23 @@ public sealed class EngineModel
     private double _fuelLevel;
     private bool _clutchSlipping;
     private int _autoGear = 1;
+    private double _shiftTimer;
+    private double _knock;
+    private double _fuelTrim;
+    private double _driverQ;
+    private double _smokeQ;
+    private readonly bool _petrol;
+    private readonly bool _unitInjector;
+    private readonly double _stoich;
+    private readonly double _volumetricEfficiency;
+    private readonly double _idleRail;
+    private readonly double _pullEndRpm;
+    private readonly double _shiftRpm;
+    private readonly double _displacement;
+    private readonly int _cylinders;
+    private readonly double[] _wear;       // eingebauter Verschleiß je Zylinder (mg/Hub bzw. %)
+    private readonly double[] _correction; // Mengenkorrektur des Leerlaufreglers
+    private readonly IReadOnlyDictionary<SimFault, SimFaultInfo> _faultInfo;
 
     public EngineModel(SimulatorOptions options, TimeProvider? time = null)
     {
@@ -208,6 +282,23 @@ public sealed class EngineModel
         _tune = _vehicle.StockTune;
         _exhaustReferenceQ = 0.68 * _vehicle.StockTune.TorqueLimiter.Max;
         _boostReferenceQ = 45 * _vehicle.StockTune.TorqueLimiter.Max / 61.5;
+        _petrol = engine.IsPetrol;
+        _unitInjector = engine.IsUnitInjector;
+        _stoich = _petrol ? 14.7 : 14.5;
+        _volumetricEfficiency = _petrol ? 0.92 : VolumetricEfficiency;
+        _idleRail = _petrol ? 45 : 230;
+        _displacement = engine.DisplacementCc * 1e-6;
+        _cylinders = Math.Min(engine.Cylinders, MaxCylinders);
+        _pullEndRpm = _vehicle.StockTune.RevLimitRpm - 350;
+        _shiftRpm = Math.Min(_vehicle.StockTune.RevLimitRpm - 120, engine.PowerAtRpm * 1.12);
+        _wear = [.. NaturalSpread.Take(_cylinders).Select(v => _petrol ? v * 3 : v)];
+        _correction = new double[_cylinders];
+        for (var i = 0; i < _cylinders; i++)
+        {
+            _correction[i] = _wear[i] - _wear.Average();
+        }
+
+        _faultInfo = SimFaultCatalog.For(_vehicle).ToDictionary(f => f.Fault);
         _odometerKm = _vehicle.SimulatorOdometerKm;
         _fuelLevel = Math.Round(_vehicle.FuelTankLiters * 0.66);
         _dpfSoot = engine.HasDpf ? options.InitialDpfSootGrams : 0;
@@ -229,12 +320,20 @@ public sealed class EngineModel
             _rpm = _idleRpm;
             _injq = 4.5;
             _mafAct = _mafSet = 350;
-            _railAct = _railSet = 280;
-            _egt = 180;
+            _railAct = _railSet = _petrol ? 50 : 280;
+            _egt = _petrol ? 420 : 180;
+            if (_petrol)
+            {
+                _boostAct = _boostSet = 330;
+                _mafAct = _mafSet = 120;
+            }
         }
 
         _lastTimestamp = _time.GetTimestamp();
     }
+
+    /// <summary>Normale Streuung neuwertiger Injektoren (mg/Hub, Diesel).</summary>
+    private static readonly double[] NaturalSpread = [0.32, -0.48, 0.41, -0.22, 0.27, -0.30];
 
     public static IReadOnlyList<string> Signals { get; } =
     [
@@ -242,6 +341,9 @@ public sealed class EngineModel
         BoostActual, AirMassSetpoint, AirMassActual, AtmosphericPressure, RailSetpoint, RailActual, Speed,
         OutsideTemperature, FuelLevel, OilTemperature, ExhaustTemperature, Torque, Power, Soot, Lambda,
         GearSignal, LoadSignal, DpfSoot, DpfAsh, DpfPressure, DpfTemperature, DpfRegeneration, DpfDistance,
+        IgnitionAngle, KnockRetard, FuelTrim, InjectionStart, InjectionDuration, SyncAngle, EgrDuty, BoostDuty,
+        DriverDemand, TorqueLimitQuantity, SmokeLimitQuantity, GlowActive,
+        .. CorrectionIds, .. SmoothnessIds, .. SwitchTimeIds,
     ];
 
     /// <summary>Das simulierte Fahrzeug (Motor, Antrieb, Batterie).</summary>
@@ -252,6 +354,10 @@ public sealed class EngineModel
 
     /// <summary>Gang, in dem der Prüfstand fährt.</summary>
     public int DynoGear => _dynoGear;
+
+    /// <summary>Kraftstoffverbrauch in l/h bei Einspritzmenge (mg/Hub) und Drehzahl.</summary>
+    public double FuelRateLph(double milligramsPerStroke, double rpm) =>
+        milligramsPerStroke * _vehicle.Engine.Cylinders / 2 * rpm * 60 / 1e6 / (_petrol ? 0.745 : 0.835);
 
     /// <summary>Fahrgeschwindigkeit in km/h bei Drehzahl und Gang (ohne Schlupf).</summary>
     public double SpeedKmhAt(double rpm, int gear) => SpeedKmhAt(_vehicle, rpm, gear);
@@ -277,6 +383,11 @@ public sealed class EngineModel
                 _scenario = value;
                 _scenarioTime = 0;
                 _cruiseIntegral = 0;
+                _shiftTimer = 0;
+                if (value == EngineScenario.Sprint)
+                {
+                    _autoGear = LaunchGear();
+                }
             }
         });
     }
@@ -411,6 +522,30 @@ public sealed class EngineModel
         }
     });
 
+    /// <summary>Drehzahl, bei der im Szenario <see cref="EngineScenario.Sprint"/> hochgeschaltet wird.</summary>
+    public double ShiftRpm => _shiftRpm;
+
+    /// <summary>
+    /// Verschlissenen Injektor bzw. PD-Element nachbilden: Mindermenge eines Zylinders (Diesel mg/Hub, Benziner %),
+    /// die der Leerlaufregler ausgleichen muss. 0 = Neuzustand.
+    /// </summary>
+    public void SetInjectorWear(int cylinder, double amount) => Write(() =>
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(cylinder, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(cylinder, _cylinders);
+        var natural = NaturalSpread[cylinder - 1] * (_petrol ? 3 : 1);
+        _wear[cylinder - 1] = natural + amount;
+    });
+
+    /// <summary>Alle Injektoren wieder im Neuzustand.</summary>
+    public void ResetInjectorWear() => Write(() =>
+    {
+        for (var i = 0; i < _cylinders; i++)
+        {
+            _wear[i] = NaturalSpread[i] * (_petrol ? 3 : 1);
+        }
+    });
+
     public IReadOnlyCollection<SimFault> ActiveFaults => Read(() => (IReadOnlyCollection<SimFault>)[.. _faults]);
 
     public bool IsFaultActive(SimFault fault) => Read(() => _faults.Contains(fault));
@@ -436,7 +571,7 @@ public sealed class EngineModel
     /// </summary>
     public SimFaultInfo InjectFault(SimFault fault)
     {
-        var info = SimFaultCatalog.Get(fault);
+        var info = FaultInfo(fault);
         Write(() =>
         {
             _faults.Add(fault);
@@ -452,6 +587,12 @@ public sealed class EngineModel
         });
         return info;
     }
+
+    /// <summary>Beschreibung eines Defekts, passend zum Fahrzeug (Titel, Fehlercode).</summary>
+    public SimFaultInfo FaultInfo(SimFault fault) =>
+        _faultInfo.TryGetValue(fault, out var info)
+            ? info
+            : throw new ArgumentException($"{fault} gibt es am {_vehicle.ShortName} ({_vehicle.Engine.Code}) nicht.", nameof(fault));
 
     /// <summary>Radwinkel der Antriebsräder (für drehende Räder in der 3D-Ansicht).</summary>
     public double WheelAngle => Read(() => _wheelAngle);
@@ -558,8 +699,8 @@ public sealed class EngineModel
                 (pedalTarget, brakeRpm) = phase switch
                 {
                     < 4 => (18.0, 1300.0),
-                    < 14 => (100.0, 1300 + ((phase - 4) * 310)),
-                    < 17 => (0.0, Math.Max(1300, 4400 - ((phase - 14) * 1100))),
+                    < 14 => (100.0, 1300 + ((phase - 4) * (_pullEndRpm - 1300) / 10)),
+                    < 17 => (0.0, Math.Max(1300, _pullEndRpm - ((phase - 14) * _pullEndRpm / 4))),
                     _ => (18.0, 1300.0),
                 };
                 break;
@@ -571,6 +712,12 @@ public sealed class EngineModel
             case EngineScenario.Drive:
                 load = LoadMode.Road;
                 pedalTarget = CruisePedal(dt);
+                break;
+
+            case EngineScenario.Sprint:
+                load = LoadMode.Road;
+                pedalTarget = 100;
+                SprintShift(dt);
                 break;
 
             default:
@@ -591,7 +738,9 @@ public sealed class EngineModel
         // 2. Einspritzmenge: Fahrerwunsch, Leerlaufregler, Begrenzer
         var mafMeasured = _mafAct * (Has(SimFault.MafDrift) ? 0.72 : 1.0);
         var torqueLimit = _tune.TorqueLimiter.At(_rpm) * (limp ? 0.6 : 1.0);
-        var smokeLimit = mafMeasured / (14.5 * _tune.SmokeLambdaMin);
+        var lambdaTarget = _petrol ? PetrolLambdaTarget() : _tune.SmokeLambdaMin;
+        var smokeLimit = mafMeasured / (_stoich * lambdaTarget);
+        var airDemand = 0.0;
         double injTarget = 0;
         if (running)
         {
@@ -601,10 +750,14 @@ public sealed class EngineModel
             var idleQ = Math.Clamp(4.5 + (idleError * 0.03) + _idleIntegral, 0, 18);
             var driverQ = _pedal / 100 * torqueLimit;
             var demand = Math.Max(driverQ, idleQ);
-            if (_pedal < 1 && _rpm > 1100)
+            if ((_pedal < 1 && _rpm > Math.Max(1100, _idleRpm + 300)) || (_shiftTimer > 0 && !_vehicle.Drivetrain.Automatic))
             {
-                demand = 0; // Schubabschaltung
+                demand = 0; // Schubabschaltung bzw. Gaswegnahme beim Schalten
             }
+
+            _driverQ = driverQ;
+            _smokeQ = smokeLimit;
+            airDemand = Math.Max(demand, _shiftTimer > 0 ? driverQ : 0) * _stoich * lambdaTarget; // Drosselklappe hält beim Schalten offen
 
             var revCut = Math.Clamp(1 - ((_rpm - _tune.RevLimitRpm) / 150), 0, 1);
             injTarget = Math.Min(demand, Math.Min(torqueLimit, Math.Max(smokeLimit, 8))) * revCut;
@@ -616,16 +769,24 @@ public sealed class EngineModel
         else
         {
             _idleIntegral = 0;
+            _driverQ = 0;
+            _smokeQ = 0;
         }
 
         _injq += (Math.Max(0, injTarget) - _injq) * Lag(dt, 0.04);
 
         // 3. Drehmoment
-        var lambdaNow = _injq > 0.5 ? _mafAct / (14.5 * _injq) : 9.99;
-        var lambdaPenalty = 1 - (0.6 * Math.Pow(Math.Max(0, 1.25 - lambdaNow), 2));
-        var eta = Efficiency(_rpm) * lambdaPenalty * (Has(SimFault.InjectorCylinder3) ? 0.97 : 1.0);
+        var lambdaNow = LambdaNow();
+        UpdateKnock(dt, running, lambdaNow);
+        var burned = _petrol ? Math.Pow(Math.Min(1, lambdaNow), 0.85) : 1 - (0.6 * Math.Pow(Math.Max(0, 1.25 - lambdaNow), 2));
+        var eta = (_petrol ? PetrolEfficiency(_rpm) * (1 - (0.006 * _knock)) : Efficiency(_rpm)) * _vehicle.Engine.EfficiencyFactor * burned * MisfireFactor();
         var indicated = _injq * (FuelEnergyPerMg / Math.PI) * _cylinderFactor * eta;
         var friction = _rpm > 1 ? (18 + (0.0045 * _rpm)) * _frictionScale : 0;
+        if (_petrol && running)
+        {
+            friction += Math.Max(0, _patm - _boostAct) * 100 * _displacement / (4 * Math.PI); // Drosselverluste
+        }
+
         _torque = indicated - friction;
 
         // 4. Drehzahl und Fahrzeug
@@ -634,7 +795,17 @@ public sealed class EngineModel
 
         // 5. Ladedruck (absolut, hPa)
         var engineLoad = Math.Clamp(_injq / Math.Max(1, _tune.TorqueLimiter.At(_rpm)), 0, 1.3);
-        if (running)
+        if (running && _petrol)
+        {
+            // Benziner: Saugrohrdruck folgt dem Luftbedarf (Drosselklappe), darüber lädt der Turbo auf.
+            var needed = airDemand / (_volumetricEfficiency * _cylinderVolume * 1e6) * 287 * (_iat + 273.15) / 100;
+            _boostSet = Math.Clamp(needed, 190, _tune.BoostTarget.At(_rpm));
+            if (limp)
+            {
+                _boostSet = Math.Min(_boostSet, _patm + 100);
+            }
+        }
+        else if (running)
         {
             var fullTarget = _tune.BoostTarget.At(_rpm);
             var share = Math.Clamp((engineLoad - 0.15) / 0.75, 0, 1);
@@ -650,7 +821,7 @@ public sealed class EngineModel
         }
 
         var engineSpec = _vehicle.Engine;
-        var capability = engineSpec.BoostCapabilityHpa * Math.Clamp((_rpm - engineSpec.BoostSpoolRpm) / 1150, 0, 1) *
+        var capability = engineSpec.BoostCapabilityHpa * Math.Clamp((_rpm - engineSpec.BoostSpoolRpm) / (_petrol ? 900 : 1150), 0, 1) *
                          Math.Clamp(Math.Pow(_injq / _boostReferenceQ, 0.8), 0, 1.15);
         if (Has(SimFault.VntVacuumLeak))
         {
@@ -659,28 +830,45 @@ public sealed class EngineModel
 
         if (Has(SimFault.ChargePipeLeak))
         {
-            capability *= 0.35;
+            capability *= _petrol ? 0.3 : 0.35; // Benziner: kleiner Lader kann das Leck nicht ausgleichen
         }
 
         var wanted = _boostSet - _patm;
-        if (Has(SimFault.VntSticking) && running)
+        if (Has(SimFault.VntSticking) && running && (!_petrol || wanted > 0))
         {
-            wanted += 420 * Math.Clamp(engineLoad, 0, 1); // Leitschaufeln regeln nicht ab
+            wanted += 420 * Math.Clamp(engineLoad, 0, 1); // Leitschaufeln bzw. Wastegate regeln nicht ab
         }
 
-        var boostTarget = running ? _patm + Math.Min(Math.Max(0, wanted), capability) : _patm;
-        _boostAct += (boostTarget - _boostAct) * Lag(dt, boostTarget > _boostAct ? 0.7 : 0.4);
+        double boostTarget;
+        double boostLag;
+        if (_petrol && running)
+        {
+            boostTarget = wanted <= 0 ? _patm + wanted : _patm + Math.Min(wanted, capability);
+            boostLag = Math.Min(_boostAct, boostTarget) < _patm - 5 ? 0.08 : boostTarget > _boostAct ? 0.4 : 0.25;
+        }
+        else
+        {
+            boostTarget = running ? _patm + Math.Min(Math.Max(0, wanted), capability) : _patm;
+            boostLag = boostTarget > _boostAct ? 0.7 : 0.4;
+        }
+
+        if (_shiftTimer > 0 && boostTarget < _boostAct)
+        {
+            boostLag = 1.2; // kurze Zugkraftunterbrechung: Lader dreht weiter
+        }
+
+        _boostAct += (boostTarget - _boostAct) * Lag(dt, boostLag);
 
         // 6. Luft, AGR
-        var normalEgr = running && _rpm < 3200
+        var normalEgr = running && !_petrol && _rpm < 3200
             ? Math.Clamp(0.32 * (1 - (engineLoad / 0.55)), 0, 0.32)
             : 0;
         _egr = Has(SimFault.EgrStuckOpen) && running ? Math.Max(normalEgr, 0.24) : normalEgr;
         var chargeKelvin = _iat + 273.15;
-        var freshAir = VolumetricEfficiency * (_boostAct * 100 / (287 * chargeKelvin)) * _cylinderVolume * 1e6;
+        var freshAir = _volumetricEfficiency * (_boostAct * 100 / (287 * chargeKelvin)) * _cylinderVolume * 1e6;
         var airTarget = running ? freshAir * (1 - _egr) : 0;
-        _mafAct += (airTarget - _mafAct) * Lag(dt, 0.15);
-        var setAir = VolumetricEfficiency * (_boostSet * 100 / (287 * chargeKelvin)) * _cylinderVolume * 1e6;
+        _mafAct += (airTarget - _mafAct) * Lag(dt, _petrol ? 0.05 : 0.15);
+        var setAir = _volumetricEfficiency * (_boostSet * 100 / (287 * chargeKelvin)) * _cylinderVolume * 1e6;
         _mafSet = running ? setAir * (1 - normalEgr) : 0;
 
         // 7. Raildruck (bar)
@@ -688,17 +876,19 @@ public sealed class EngineModel
         {
             var full = _tune.RailTarget.At(_rpm);
             var railShare = Math.Pow(Math.Clamp(engineLoad, 0, 1), 0.8);
-            _railSet = 230 + ((full - 230) * railShare) + (_rpm * 0.03 * (1 - railShare));
+            _railSet = _idleRail + ((full - _idleRail) * railShare) + (_rpm * (_petrol ? 0.004 : 0.03) * (1 - railShare));
             var pumpLimit = engineSpec.RailPumpMaxBar;
             if (Has(SimFault.FuelFilterClogged))
             {
-                pumpLimit = Math.Max(250, (engineSpec.RailPumpMaxBar - 150) - (_injq * _rpm * 0.0075 * _cylinderFactor));
+                pumpLimit = _petrol
+                    ? Math.Max(45, engineSpec.RailPumpMaxBar - (_injq * _rpm * 0.0009 * _cylinderFactor))
+                    : Math.Max(250, (engineSpec.RailPumpMaxBar - 150) - (_injq * _rpm * 0.0075 * _cylinderFactor));
             }
 
             var railTarget = Math.Min(_railSet, pumpLimit);
             if (Has(SimFault.RailRegulator))
             {
-                railTarget = _railSet + 250 + (80 * Math.Sin(2 * Math.PI * 1.4 * _simTime));
+                railTarget = _railSet + ((250 + (80 * Math.Sin(2 * Math.PI * 1.4 * _simTime))) * (_petrol ? 0.16 : 1));
             }
 
             _railAct += (railTarget - _railAct) * Lag(dt, 0.08);
@@ -731,7 +921,15 @@ public sealed class EngineModel
         _fuelTemp += (_ambient + ((_coolant - _ambient) * 0.45) - _fuelTemp) * Lag(dt, 60);
 
         double egtTarget;
-        if (running && _injq > 0.3)
+        if (running && _petrol && _injq > 0.3)
+        {
+            // λ < 1: nur der mit Luft verbrannte Teil heizt, überschüssiger Kraftstoff kühlt; Spätzündung (Klopfregelung) heizt.
+            var share = (0.31 + (0.055 * _rpm / 7000)) * (1 - (0.45 * Math.Exp(-_rpm * _injq / 28_000)));
+            var heat = Math.Min(_injq, _mafAct / _stoich) * FuelEnergyPerMg * share;
+            var mass = (_mafAct + _injq) * 1.15e-3;
+            egtTarget = _iat + (heat / Math.Max(1e-3, mass)) + 40 + (0.01 * _rpm) - (650 * Math.Max(0, 1 - LambdaNow())) + (11 * _knock);
+        }
+        else if (running && _injq > 0.3)
         {
             var exhaustShare = 0.22 + (0.10 * Math.Clamp((_injq - _exhaustReferenceQ) / 40, 0, 1)) + (0.04 * _rpm / 4500);
             var heat = _injq * FuelEnergyPerMg * exhaustShare;
@@ -751,16 +949,19 @@ public sealed class EngineModel
             UpdateDpf(dt, running, engineLoad);
         }
 
+        // 8c. Leerlaufregler: Mengenabgleich je Zylinder, Gemischadaption
+        UpdateCylinderBalance(dt, running);
+
         // 9. Verbrauch, Kilometer
         var fuelMgPerSecond = _injq * engineSpec.Cylinders / 2 * _rpm / 60; // Viertakt: jeder Zylinder jede zweite Umdrehung
-        _fuelLevel = Math.Max(0, _fuelLevel - (fuelMgPerSecond * dt / 1e6 / 0.835));
+        _fuelLevel = Math.Max(0, _fuelLevel - (fuelMgPerSecond * dt / 1e6 / (_petrol ? 0.745 : 0.835)));
         _odometerKm += _vehicleSpeed * dt / 1000;
         if (engineSpec.HasDpf)
         {
             _dpfKm += _vehicleSpeed * dt / 1000;
         }
 
-        // 10. Eigendiagnose der DDE
+        // 10. Eigendiagnose des Motorsteuergeräts
         RunMonitors(dt, running);
     }
 
@@ -799,7 +1000,7 @@ public sealed class EngineModel
                 }
                 else
                 {
-                    var brakeTorque = (10 + (230 * Math.Pow(_rpm / 4500, 2))) * (_vehicle.Engine.TorqueNm / 330.0);
+                    var brakeTorque = (10 + (230 * Math.Pow(_rpm / (_petrol ? 6200 : 4500), 2))) * (_vehicle.Engine.TorqueNm / 330.0);
                     _rpm += (_torque - brakeTorque) / DynoInertia * dt * 60 / (2 * Math.PI);
                 }
 
@@ -822,16 +1023,26 @@ public sealed class EngineModel
                     }
                 }
 
-                var gear = _scenario == EngineScenario.Drive ? _autoGear : _gear;
+                var gear = _scenario is EngineScenario.Drive or EngineScenario.Sprint ? _autoGear : _gear;
                 var ratio = _ratios[gear - 1] * _finalDrive;
                 var coupledRpm = _vehicleSpeed / _wheelRadius * ratio * 60 / (2 * Math.PI);
-                var slipRpm = 1000 + (_pedal * 8);
-                if (coupledRpm >= slipRpm || (coupledRpm >= 900 && _pedal < 5))
+                var slipRpm = _idleRpm + 200 + (_pedal * (_scenario == EngineScenario.Sprint ? _petrol ? 22 : 12 : _petrol ? 11 : 8));
+                if (_shiftTimer > 0)
+                {
+                    // Schalten unter Volllast: Handschalter unterbrechen die Zugkraft, Wandlerautomaten kaum.
+                    _clutchSlipping = true;
+                    _rpm += (Math.Max(coupledRpm, _idleRpm) - _rpm) * Lag(dt, 0.12);
+                    var pull = _vehicle.Drivetrain.Automatic ? Math.Max(0, _torque) * 0.7 * ratio * DrivelineEfficiency / _wheelRadius : 0;
+                    _vehicleSpeed = Math.Max(0, _vehicleSpeed + ((Math.Min(pull, TractionLimit()) - resistance) / _mass * dt));
+                }
+                else if (coupledRpm >= slipRpm || (coupledRpm >= 900 && _pedal < 5))
                 {
                     _clutchSlipping = false;
                     var wheelForce = _torque * ratio * DrivelineEfficiency / _wheelRadius;
                     var effectiveMass = _mass + (_engineInertia * Math.Pow(ratio / _wheelRadius, 2));
-                    _vehicleSpeed = Math.Max(0, _vehicleSpeed + ((wheelForce - resistance) / effectiveMass * dt));
+                    // Mehr als die Reifen übertragen geht nicht (die Motorträgheit steckt dann im Radschlupf).
+                    var acceleration = Math.Min((wheelForce - resistance) / effectiveMass, (TractionLimit() - resistance) / _mass);
+                    _vehicleSpeed = Math.Max(0, _vehicleSpeed + (acceleration * dt));
                     _rpm = _vehicleSpeed / _wheelRadius * ratio * 60 / (2 * Math.PI);
                 }
                 else
@@ -841,7 +1052,7 @@ public sealed class EngineModel
                     var target = _pedal >= 5 ? slipRpm : _idleRpm;
                     _rpm += (target - _rpm) * Lag(dt, 0.3);
                     var transmitted = _clutchSlipping ? Math.Max(0, _torque) * 0.9 : 0;
-                    var wheelForce = transmitted * ratio * DrivelineEfficiency / _wheelRadius;
+                    var wheelForce = Math.Min(transmitted * ratio * DrivelineEfficiency / _wheelRadius, TractionLimit());
                     var driverBrake = _clutchSlipping ? 0 : CoastBrake * _mass; // ausgekuppelt ohne Gas: Fahrer bremst bis zum Stand
                     _vehicleSpeed = Math.Max(0, _vehicleSpeed + ((wheelForce - resistance - driverBrake) / _mass * dt));
                 }
@@ -875,11 +1086,11 @@ public sealed class EngineModel
         // Automatisch schalten: zwischen ~1100 und ~2300 1/min halten.
         var ratio = _ratios[_autoGear - 1] * _finalDrive;
         var rpm = _vehicleSpeed / _wheelRadius * ratio * 60 / (2 * Math.PI);
-        if (rpm > 2300 && _autoGear < _ratios.Count)
+        if (rpm > (_petrol ? 2700 : 2300) && _autoGear < _ratios.Count)
         {
             _autoGear++;
         }
-        else if (rpm < 1100 && _autoGear > 1 && _vehicleSpeed > 1)
+        else if (rpm < (_petrol ? 1250 : 1100) && _autoGear > 1 && _vehicleSpeed > 1)
         {
             _autoGear--;
         }
@@ -891,21 +1102,201 @@ public sealed class EngineModel
         return pedal;
     }
 
+    /// <summary>Niedrigster Gang, der bei der aktuellen Geschwindigkeit noch Drehzahlreserve hat.</summary>
+    private int LaunchGear()
+    {
+        for (var gear = 1; gear <= _ratios.Count; gear++)
+        {
+            var rpm = _vehicleSpeed / _wheelRadius * _ratios[gear - 1] * _finalDrive * 60 / (2 * Math.PI);
+            if (rpm < _shiftRpm * 0.85)
+            {
+                return gear;
+            }
+        }
+
+        return _ratios.Count;
+    }
+
+    /// <summary>Hochschalten im Sprint: kurz über der Nennleistungsdrehzahl.</summary>
+    private void SprintShift(double dt)
+    {
+        if (_shiftTimer > 0)
+        {
+            _shiftTimer = Math.Max(0, _shiftTimer - dt);
+            return;
+        }
+
+        if (_rpm >= _shiftRpm && !_clutchSlipping && _autoGear < _ratios.Count)
+        {
+            _autoGear++;
+            _shiftTimer = _vehicle.Drivetrain.ShiftSeconds;
+        }
+    }
+
+    /// <summary>Übertragbare Antriebskraft (μ ≈ 0,95, trockener Asphalt) mit dynamischer Achslastverlagerung.</summary>
+    private double TractionLimit()
+    {
+        const double mu = 0.95;
+        var share = _vehicle.Drivetrain.DrivenAxle == DrivenAxle.Rear
+            ? mu * 0.50 / (1 - (mu * 0.20))
+            : mu * 0.61 / (1 + (mu * 0.20));
+        return _mass * 9.81 * share;
+    }
+
+    private double LambdaNow() => _injq > 0.5 ? Math.Min(9.99, _mafAct / (_stoich * _injq)) : 9.99;
+
+    /// <summary>Benziner: λ = 1 bei Teillast, Anreicherung bis zum Kennlinienwert bei Volllast und Drehzahl.</summary>
+    private double PetrolLambdaTarget()
+    {
+        var load = Math.Clamp((_pedal - 65) / 30, 0, 1);
+        var rpm = Math.Clamp((_rpm - 1500) / 2500, 0.35, 1);
+        return 1 - ((1 - _tune.SmokeLambdaMin) * load * rpm);
+    }
+
+    /// <summary>Klopfregelung: mehr Ladedruck als Serie, heiße Ansaugluft und mageres Gemisch kosten Zündwinkel.</summary>
+    private void UpdateKnock(double dt, bool running, double lambda)
+    {
+        if (!_petrol)
+        {
+            return;
+        }
+
+        var target = 0.0;
+        if (running && _boostAct > _patm + 50)
+        {
+            var stock = _vehicle.StockTune.BoostTarget.At(_rpm);
+            target = (Math.Max(0, (_boostAct / stock) - 1) * 24)
+                     + (Math.Max(0, _iat - 48) * 0.07)
+                     + (Math.Max(0, Math.Min(1.05, lambda) - 0.93) * 30 * Math.Clamp((_boostAct - _patm) / 400, 0, 1));
+        }
+
+        if (Has(SimFault.KnockSensor) && running)
+        {
+            target = Math.Max(target, 8); // Sicherheitszündwinkel ohne Klopfsignal
+        }
+
+        _knock += (Math.Clamp(target, 0, 15) - _knock) * Lag(dt, 0.3);
+    }
+
+    /// <summary>Drehmomentverlust durch einzelne schlecht arbeitende Zylinder.</summary>
+    private double MisfireFactor()
+    {
+        var factor = 1.0;
+        if (Has(SimFault.InjectorCylinder3))
+        {
+            factor *= _petrol ? 1 - (0.35 / _cylinders) : 0.97;
+        }
+
+        if (Has(SimFault.IgnitionCoilCylinder2))
+        {
+            factor *= 1 - (0.85 / _cylinders);
+        }
+
+        if (Has(SimFault.CamshaftTiming))
+        {
+            factor *= 0.95;
+        }
+
+        return factor;
+    }
+
+    /// <summary>
+    /// Leerlaufregler: gleicht im Leerlauf die Mengen der Zylinder an (Laufruheregelung). Oberhalb davon
+    /// bleiben die gelernten Werte stehen. Begrenzung wie im Steuergerät: ±5 mg/Hub bzw. ±25 %.
+    /// </summary>
+    private void UpdateCylinderBalance(double dt, bool running)
+    {
+        var limit = _petrol ? 25.0 : 5.0;
+        if (running && _rpm < _idleRpm + 450 && _pedal < 6)
+        {
+            var mean = Enumerable.Range(0, _cylinders).Average(EffectiveWear);
+            var cold = _petrol ? 1 : 1 + (0.25 * Math.Clamp((60 - _coolant) / 60, 0, 1)); // kalt streuen Diesel stärker
+            for (var i = 0; i < _cylinders; i++)
+            {
+                var target = Math.Clamp((EffectiveWear(i) - mean) * cold, -limit, limit);
+                _correction[i] += (target - _correction[i]) * Lag(dt, 2.5);
+            }
+        }
+
+        var trim = Has(SimFault.CrankcaseVentLeak) ? 18.0 : Has(SimFault.MafDrift) ? 14.0 : 1.4;
+        if (running && _petrol)
+        {
+            _fuelTrim += (trim - _fuelTrim) * Lag(dt, 6);
+        }
+    }
+
+    /// <summary>Verschleiß eines Zylinders (Index ab 0) einschließlich eingebauter Defekte.</summary>
+    private double EffectiveWear(int index) =>
+        _wear[index] + (index == 2 && Has(SimFault.InjectorCylinder3) ? _petrol ? 17 : 4.9 : 0);
+
+    /// <summary>Laufunruhe eines Zylinders in 1/min (Restabweichung nach dem Abgleich).</summary>
+    private double Smoothness(int index)
+    {
+        if (_scenario == EngineScenario.IgnitionOn)
+        {
+            return 0;
+        }
+
+        var mean = Enumerable.Range(0, _cylinders).Average(EffectiveWear);
+        var unit = _petrol ? 1.0 / 3 : 1.0;
+        var need = (EffectiveWear(index) - mean) * unit;
+        var rest = need - (_correction[index] * unit);
+        var rough = -((rest * 6) + (need * 1.6));
+        if (index == 1 && Has(SimFault.IgnitionCoilCylinder2))
+        {
+            rough -= 38;
+        }
+
+        if (index == 1 && Has(SimFault.GlowPlugCylinder2) && _coolant < 30 && _runTime < 90)
+        {
+            rough -= 14;
+        }
+
+        return rough * Math.Clamp(1.4 - (_rpm / 3500), 0.2, 1);
+    }
+
+    /// <summary>Pumpe-Düse: Abweichung des Schaltzeitpunkts (Magnetventil) in µs.</summary>
+    private double SwitchTimeDeviation(int index)
+    {
+        if (!_unitInjector || _scenario == EngineScenario.IgnitionOn)
+        {
+            return 0;
+        }
+
+        return _wear[index] * 18 + (index == 2 && Has(SimFault.InjectorCylinder3) ? 118 : 0);
+    }
+
     private void RunMonitors(double dt, bool running)
     {
         var load = Math.Clamp(_injq / Math.Max(1, _tune.TorqueLimiter.At(_rpm)), 0, 1.3);
-        Monitor("P0299", (running && load > 0.55 && _rpm > 1700 && _boostAct < _boostSet - 300) || Latched(SimFault.VntVacuumLeak) || Latched(SimFault.ChargePipeLeak), 2.0, dt);
-        Monitor("P0234", (running && (_boostAct > _boostSet + 250 || _boostAct > _tune.BoostLimitHpa)) || Latched(SimFault.VntSticking), 1.0, dt);
-        Monitor("P0087", (running && _railAct < _railSet - 200) || Latched(SimFault.FuelFilterClogged), 1.5, dt);
-        Monitor("P0088", (running && _railAct > _railSet + 150) || Latched(SimFault.RailRegulator), 1.0, dt);
+        var charged = !_petrol || _boostSet > _patm + 150;
+        Monitor("P0299", (running && charged && load > (_petrol ? 0.35 : 0.55) && _rpm > 1700 && _boostAct < _boostSet - (_petrol ? 180 : 300)) || Latched(SimFault.VntVacuumLeak) || Latched(SimFault.ChargePipeLeak), 2.0, dt);
+        Monitor("P0234", (running && ((_boostAct > _patm + 50 && _boostAct > _boostSet + 250) || _boostAct > _tune.BoostLimitHpa)) || Latched(SimFault.VntSticking), 1.0, dt);
         Monitor("P0101", (running && Has(SimFault.MafDrift) && _rpm > 1200) || Latched(SimFault.MafDrift), 3.0, dt);
+        Monitor("P0128", (running && Has(SimFault.ThermostatStuckOpen) && _runTime > 15) || Latched(SimFault.ThermostatStuckOpen), 1.0, dt);
+        Monitor("P0562", (running && Has(SimFault.AlternatorWeak)) || Latched(SimFault.AlternatorWeak), 5.0, dt);
+        if (!_unitInjector)
+        {
+            var (low, high) = _petrol ? (28.0, 25.0) : (200.0, 150.0);
+            Monitor("P0087", (running && _railAct < _railSet - low) || Latched(SimFault.FuelFilterClogged), 1.5, dt);
+            Monitor("P0088", (running && _railAct > _railSet + high) || Latched(SimFault.RailRegulator), 1.0, dt);
+        }
+
+        if (_petrol)
+        {
+            Monitor("P0303", (running && Has(SimFault.InjectorCylinder3)) || Latched(SimFault.InjectorCylinder3), 4.0, dt);
+            Monitor("P0302", (running && Has(SimFault.IgnitionCoilCylinder2)) || Latched(SimFault.IgnitionCoilCylinder2), 3.0, dt);
+            Monitor("P0327", (running && Has(SimFault.KnockSensor)) || Latched(SimFault.KnockSensor), 3.0, dt);
+            Monitor("P0016", (running && Has(SimFault.CamshaftTiming)) || Latched(SimFault.CamshaftTiming), 4.0, dt);
+            Monitor("P0171", (running && Has(SimFault.CrankcaseVentLeak)) || Latched(SimFault.CrankcaseVentLeak), 5.0, dt);
+            return;
+        }
+
         Monitor("P0402", (running && Has(SimFault.EgrStuckOpen)) || Latched(SimFault.EgrStuckOpen), 3.0, dt);
         Monitor("P0269", (running && Has(SimFault.InjectorCylinder3)) || Latched(SimFault.InjectorCylinder3), 4.0, dt);
         Monitor("P0672", Has(SimFault.GlowPlugCylinder2), 2.0, dt);
         Monitor("P0670", Has(SimFault.GlowControlUnit), 2.0, dt);
         Monitor("P2008", (running && Has(SimFault.SwirlFlapActuator)) || Latched(SimFault.SwirlFlapActuator), 2.0, dt);
-        Monitor("P0128", (running && Has(SimFault.ThermostatStuckOpen) && _runTime > 15) || Latched(SimFault.ThermostatStuckOpen), 1.0, dt);
-        Monitor("P0562", (running && Has(SimFault.AlternatorWeak)) || Latched(SimFault.AlternatorWeak), 5.0, dt);
     }
 
     /// <summary>Per Testknopf ausgelöst und noch nicht repariert: Code bleibt vorhanden.</summary>
@@ -961,18 +1352,20 @@ public sealed class EngineModel
     {
         var running = _scenario != EngineScenario.IgnitionOn;
         var rough = running && _rpm < 1200 &&
-                    (Has(SimFault.InjectorCylinder3) ||
+                    (Has(SimFault.InjectorCylinder3) || Has(SimFault.IgnitionCoilCylinder2) || Has(SimFault.CamshaftTiming) ||
                      ((Has(SimFault.GlowPlugCylinder2) || Has(SimFault.GlowControlUnit)) && _coolant < 30 && _runTime < 90))
             ? 30 * Math.Sin(2 * Math.PI * 2.7 * _simTime)
             : 0;
-        var lambda = _injq > 0.5 ? Math.Min(9.99, _mafAct / (14.5 * _injq)) : 9.99;
-        var soot = _injq > 1
+        var lambda = LambdaNow();
+        var soot = _petrol
+            ? 0.02
+            : _injq > 1
             ? Math.Min(10, 0.12 + (4.0 * Math.Exp(-(lambda - 1.0) / 0.12)) + (Has(SimFault.InjectorCylinder3) ? 0.25 : 0))
             : 0.05;
         var power = Math.Max(0, _torque) * _rpm / 9549.3 * 1.35962;
         var gear = _scenario switch
         {
-            EngineScenario.Drive => _autoGear,
+            EngineScenario.Drive or EngineScenario.Sprint => _autoGear,
             EngineScenario.DynoPull => _dynoGear,
             _ => _loadMode switch
             {
@@ -986,7 +1379,9 @@ public sealed class EngineModel
             gear = 0;
         }
 
-        return new Dictionary<string, double>(StringComparer.Ordinal)
+        var torqueLimit = _tune.TorqueLimiter.At(_rpm);
+        var loadShare = Math.Clamp(_injq / Math.Max(1, torqueLimit), 0, 1);
+        var snapshot = new Dictionary<string, double>(StringComparer.Ordinal)
         {
             [Rpm] = Math.Max(0, _rpm + rough + (running ? Noise(_rpm > 1500 ? 12 : 6) : 0)) * (running || _rpm > 1 ? 1 : 0),
             [InjectionQuantity] = Math.Max(0, _injq + (_injq > 0 ? Noise(0.15) : 0)),
@@ -1012,20 +1407,41 @@ public sealed class EngineModel
             [Soot] = soot,
             [Lambda] = lambda,
             [GearSignal] = gear,
-            [LoadSignal] = Math.Clamp(_injq / Math.Max(1, _tune.TorqueLimiter.At(_rpm)) * 100, 0, 100),
+            [LoadSignal] = loadShare * 100,
             [DpfSoot] = _dpfSoot,
             [DpfAsh] = _dpfAsh,
             [DpfPressure] = DpfDifferentialPressure() + (running && _vehicle.Engine.HasDpf ? Noise(0.6) : 0),
             [DpfTemperature] = _vehicle.Engine.HasDpf ? _dpfTemp : 0,
             [DpfRegeneration] = (int)_dpfState,
             [DpfDistance] = Math.Min(1000, _dpfKm),
+            [IgnitionAngle] = _petrol && running ? 8 + (_rpm / 7000 * 18) - (loadShare * 9) - _knock : 0,
+            [KnockRetard] = _knock,
+            [FuelTrim] = _fuelTrim,
+            [InjectionStart] = running && _injq > 0.5 ? 1.5 + (_rpm / 4000 * 14) + (loadShare * 2) : 0,
+            [InjectionDuration] = running ? _injq * (0.14 + (_rpm / 4000 * 0.16)) + (_injq > 0.5 ? 1.8 : 0) : 0,
+            [SyncAngle] = _unitInjector && running ? -0.6 + Noise(0.05) : 0,
+            [EgrDuty] = running && !_petrol ? 5 + (_egr / 0.32 * 75) : 0,
+            [BoostDuty] = running ? Math.Clamp(92 - (loadShare * 48) + (Math.Max(0, _boostSet - _boostAct) * 0.03), 5, 95) : 0,
+            [DriverDemand] = _driverQ,
+            [TorqueLimitQuantity] = running ? torqueLimit * (IsLimp() ? 0.6 : 1) : 0,
+            [SmokeLimitQuantity] = Math.Min(_smokeQ, 120),
+            [GlowActive] = !_petrol && _coolant < 50 && (_scenario == EngineScenario.IgnitionOn ? _ignitionTime < 6 : _runTime < 20) ? 1 : 0,
         };
+        for (var i = 0; i < _cylinders; i++)
+        {
+            var noise = _petrol ? 0.25 : 0.05;
+            snapshot[CorrectionIds[i]] = running ? _correction[i] + Noise(noise) : 0;
+            snapshot[SmoothnessIds[i]] = running ? Smoothness(i) + Noise(0.7) : 0;
+            snapshot[SwitchTimeIds[i]] = SwitchTimeDeviation(i) + (_unitInjector && running ? Noise(3) : 0);
+        }
+
+        return snapshot;
     }
 
     private void UpdateDpf(double dt, bool running, double engineLoad)
     {
         // Rußeintrag: abhängig von Menge, Lambda (Rauch) und Drehzahl; Teil verbrennt passiv ab ~350 °C.
-        var lambda = _injq > 0.5 ? Math.Min(9.99, _mafAct / (14.5 * _injq)) : 9.99;
+        var lambda = LambdaNow();
         var smoke = _injq > 1 ? 0.12 + (4.0 * Math.Exp(-(lambda - 1.0) / 0.12)) : 0;
         var exhaustFlow = running ? _rpm / 60 / 2 * _vehicle.Engine.Cylinders * _mafAct * 1e-6 : 0; // kg/s Luft (grob)
         var sootIn = running ? (0.0006 + (smoke * 0.0012)) * exhaustFlow * 60 : 0; // g/s
@@ -1154,6 +1570,15 @@ public sealed class EngineModel
         < 2000 => 0.42 + ((rpm - 1500) / 500 * 0.01),
         < 2500 => 0.43,
         _ => Math.Max(0.37, 0.43 - ((rpm - 2500) / 500 * 0.01)),
+    };
+
+    /// <summary>Wirkungsgrad (indiziert) eines Turbo-Benziners über der Drehzahl.</summary>
+    private static double PetrolEfficiency(double rpm) => rpm switch
+    {
+        < 1500 => 0.330,
+        < 3000 => 0.330 + ((rpm - 1500) / 1500 * 0.028),
+        < 4500 => 0.358,
+        _ => Math.Max(0.315, 0.358 - ((rpm - 4500) / 500 * 0.007)),
     };
 
     /// <summary>Fahrwiderstand (Rollen + Luft) in N.</summary>

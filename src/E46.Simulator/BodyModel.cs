@@ -426,7 +426,7 @@ public sealed class BodyModel
     }
 
     /// <summary>
-    /// Testknopf: Defekt einbauen und den Fehler sofort ins Steuergerät schreiben (DDE oder LSZ).
+    /// Testknopf: Defekt einbauen und den Fehler sofort ins Steuergerät schreiben (Motor oder Lichtmodul).
     /// </summary>
     public SimFaultInfo TriggerFault(SimFault fault)
     {
@@ -644,7 +644,7 @@ public sealed class BodyModel
                 ChargeWarning = _ignition && (!running || engine[EngineModel.BatteryVoltage] < 12.6),
                 ClusterText = ClusterDisplay(engine, speed, running, sinceIgnition),
                 OdometerKm = odometer,
-                FuelRateLph = running ? engine[EngineModel.InjectionQuantity] * 2 * engine[EngineModel.Rpm] * 60 / 1e6 / 0.835 : 0,
+                FuelRateLph = running ? _engine.FuelRateLph(engine[EngineModel.InjectionQuantity], engine[EngineModel.Rpm]) : 0,
                 WheelAngle = wheelAngle,
                 OnDyno = onDyno,
                 Pedal = engine[EngineModel.Pedal],
@@ -692,7 +692,7 @@ public sealed class BodyModel
 
         if (speed > 3 && running && IsCodedLocked(CodingCatalog.Ids.ConsumptionDisplay))
         {
-            var lph = engine[EngineModel.InjectionQuantity] * 2 * engine[EngineModel.Rpm] * 60 / 1e6 / 0.835;
+            var lph = _engine.FuelRateLph(engine[EngineModel.InjectionQuantity], engine[EngineModel.Rpm]);
             return string.Create(System.Globalization.CultureInfo.GetCultureInfo("de-DE"), $"{Math.Clamp(lph / speed * 100, 0, 99):0.0} l/100 km");
         }
 

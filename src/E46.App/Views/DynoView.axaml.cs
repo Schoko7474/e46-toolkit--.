@@ -80,9 +80,12 @@ public sealed partial class DynoView : UserControl
         _charts.Add(CreateChart("Leistung", "PS", "0", p => p.PowerPs, null, null, null, big: true));
         _charts.Add(CreateChart("Drehmoment", "Nm", "0", p => p.TorqueNm, limits.TorqueNm, DamageSeverity.Warning, EngineModel.Torque, big: true));
         _charts.Add(CreateChart("Ladedruck relativ", "bar", "0.00", p => p.BoostRelBar, limits.BoostRelBar, DamageSeverity.Damage, DamageLimits.BoostRelSignal));
-        _charts.Add(CreateChart("Raildruck", "bar", "0", p => p.RailBar, limits.RailBar, DamageSeverity.Damage, EngineModel.RailActual));
+        var engine = limits.Vehicle.Engine;
+        _charts.Add(CreateChart(engine.IsUnitInjector ? "PD-Einspritzdruck" : "Raildruck", "bar", "0", p => p.RailBar, limits.RailBar, DamageSeverity.Damage, EngineModel.RailActual));
         _charts.Add(CreateChart("Abgastemperatur", "°C", "0", p => p.EgtC, limits.EgtC, DamageSeverity.Damage, EngineModel.ExhaustTemperature));
-        _charts.Add(CreateChart("Rauchtrübung", "1/m", "0.0", p => p.SootK, limits.SootK, DamageSeverity.Warning, EngineModel.Soot));
+        _charts.Add(engine.IsPetrol
+            ? CreateChart("Zündwinkelrücknahme (Klopfen)", "°KW", "0.0", p => p.KnockDegrees, limits.KnockDegrees, DamageSeverity.Warning, EngineModel.KnockRetard)
+            : CreateChart("Rauchtrübung", "1/m", "0.0", p => p.SootK, limits.SootK, DamageSeverity.Warning, EngineModel.Soot));
         PowerCard.Child = BuildPowerCard(limits);
         foreach (var chart in _charts.Where(c => !c.Big))
         {
@@ -409,7 +412,7 @@ public sealed partial class DynoView : UserControl
             chart.Crosshair = crosshair;
 
             plot.Axes.AutoScale();
-            plot.Axes.SetLimitsX(DynoRunner.StartRpm - 100, DynoRunner.EndRpm + 100);
+            plot.Axes.SetLimitsX(DynoRunner.StartRpm - 100, DynoRunner.EndRpm(_viewModel?.Vehicle ?? Core.Vehicles.VehicleCatalog.Default) + 100);
             var limits = plot.Axes.GetLimits();
             if (chart.Big)
             {

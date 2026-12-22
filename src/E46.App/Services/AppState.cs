@@ -30,7 +30,7 @@ public sealed partial class AppState : ObservableObject
         Vehicle = vehicle ?? simulatorOptions?.Vehicle ?? VehicleCatalog.Default;
         Profile = profile ?? ProfileLoader.Load(Vehicle);
         SimulatorOptions = (simulatorOptions ?? new SimulatorOptions()) with { Vehicle = Vehicle };
-        Knowledge = DtcKnowledgeBase.LoadDefault(Profile.Measurements.Select(m => m.Id).ToHashSet(StringComparer.Ordinal));
+        Knowledge = DtcKnowledgeBase.LoadFor(Vehicle, Profile.Measurements.Select(m => m.Id).ToHashSet(StringComparer.Ordinal));
         Hub = new LiveDataHub(this);
         CarModels = carModels ?? new CarModelLibrary();
     }

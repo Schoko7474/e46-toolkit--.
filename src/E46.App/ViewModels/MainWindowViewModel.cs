@@ -320,7 +320,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     /// <summary>Was am echten Fahrzeug geht.</summary>
     public string VehicleAccess => State.Vehicle.RealVehicleSupported
         ? "Echtes Fahrzeug: K-Line, nur lesen"
-        : "Nur Simulator (echtes Fahrzeug: D-CAN)";
+        : $"Nur Simulator (echtes Fahrzeug: {State.Vehicle.Connection.LineName})";
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using E46.Core;
 using E46.Core.Profiles;
+using E46.Core.Vehicles;
 using E46.Core.Tracing;
 using E46.Core.Transport;
 using E46.Diagnostics;
@@ -19,6 +20,7 @@ internal static class Program
 
         Verwendung:
           e46 ports                               COM-Ports auflisten (FTDI-Kabel markiert)
+          e46 fahrzeuge                           Bekannte Fahrzeuge mit Kabeleinstellung auflisten
           e46 profile                             Fahrzeugprofil anzeigen (inkl. verified-Status)
           e46 scan   [Verbindung]                 Steuergeräte suchen und identifizieren
           e46 live   [Verbindung] [Live-Optionen] Live-Daten anzeigen/aufzeichnen
@@ -32,6 +34,7 @@ internal static class Program
           --echo auto|on|off   K-Line-Echo (Standard: auto)
           --dtr / --rts        DTR bzw. RTS setzen (nur falls das Kabel es braucht)
           --trace datei.txt    Telegramm-Mitschnitt in Datei schreiben
+          --fahrzeug id        Fahrzeug, z. B. e90-335i oder golf4-19tdi-arl (Standard: e46-320cd)
           --profile datei.json Eigenes Fahrzeugprofil statt des eingebauten
           --scenario name      Simulator: ignition | idle | freerev | dyno (Standard: idle)
           --defekt Name        Simulator: Defekt einbauen, z. B. VntVacuumLeak, MafDrift, LowBeamLeft
@@ -72,6 +75,7 @@ internal static class Program
             return args[0] switch
             {
                 "ports" => Ports(),
+                "fahrzeuge" or "vehicles" => Vehicles(),
                 "profile" => ShowProfile(options),
                 "scan" => await ScanAsync(options, cts.Token),
                 "live" => await LiveAsync(options, cts.Token),
@@ -90,6 +94,17 @@ internal static class Program
         {
             return Fail(ex.Message);
         }
+    }
+
+    private static int Vehicles()
+    {
+        foreach (var vehicle in VehicleCatalog.All)
+        {
+            Console.WriteLine($"{vehicle.Id,-20} {vehicle.Name} · {vehicle.Engine.Summary}");
+            Console.WriteLine($"{string.Empty,-20} Kabel: {vehicle.Connection.SwitchPosition} · {(vehicle.RealVehicleSupported ? "echtes Fahrzeug: nur lesen" : "nur Simulator")}");
+        }
+
+        return 0;
     }
 
     private static int Ports()
@@ -151,7 +166,7 @@ internal static class Program
         var results = await EcuScanner.ScanAsync(session.Bus, null, cancellationToken);
         foreach (var result in results)
         {
-            Console.WriteLine($"{result.Ecu.Id,-6} {Hex.Byte(result.Ecu.Address)}  {(result.Reachable ? "OK" : "keine Antwort"),-14} {result.Ecu.Name}");
+            Console.WriteLine($"{result.Ecu.Label,-7} {Hex.Byte(result.Ecu.Address)}  {(result.Reachable ? "OK" : "keine Antwort"),-14} {result.Ecu.Name}");
             if (result.Reachable)
             {
                 foreach (var value in result.Ident)
@@ -293,7 +308,10 @@ internal static class Program
     }
 
     private static VehicleProfile LoadProfile(Options options) =>
-        options.Get("profile") is { } path ? ProfileLoader.LoadFile(path) : ProfileLoader.LoadDefault();
+        options.Get("profile") is { } path ? ProfileLoader.LoadFile(path) : ProfileLoader.Load(VehicleOf(options));
+
+    private static VehicleSpec VehicleOf(Options options) =>
+        options.Get("fahrzeug") is { } id ? VehicleCatalog.Get(id) : VehicleCatalog.Default;
 
     private static async Task<int> FaultsAsync(Options options, CancellationToken cancellationToken)
     {
@@ -312,17 +330,17 @@ internal static class Program
             _ = sim.Body.Snapshot();
         }
 
-        var service = new FaultMemoryService(session.Bus, E46.Core.Faults.DtcKnowledgeBase.LoadDefault());
+        var service = new FaultMemoryService(session.Bus, E46.Core.Faults.DtcKnowledgeBase.LoadFor(VehicleOf(options), LoadProfile(options).Measurements.Select(m => m.Id).ToHashSet(StringComparer.Ordinal)));
         var any = false;
         foreach (var result in await service.ReadAllAsync(cancellationToken))
         {
             if (!result.Ok)
             {
-                Console.WriteLine($"{result.Ecu.Id,-6} Fehler beim Lesen: {result.Error}");
+                Console.WriteLine($"{result.Ecu.Label,-7} Fehler beim Lesen: {result.Error}");
                 continue;
             }
 
-            Console.WriteLine($"{result.Ecu.Id,-6} {result.Entries.Count} Einträge");
+            Console.WriteLine($"{result.Ecu.Label,-7} {result.Entries.Count} Einträge");
             foreach (var e in result.Entries)
             {
                 any = true;
@@ -344,11 +362,13 @@ internal static class Program
 
     private static int Dyno(Options options)
     {
+        var vehicle = VehicleOf(options);
+        var ident = E46.Tuning.SimBin.SoftwareIdentFor(vehicle.Engine.Code);
         E46.Core.Tuning.TuneMap tune;
         string name;
         if (options.Get("bin") is { } path)
         {
-            var analysis = E46.Tuning.SimBin.Analyze(File.ReadAllBytes(path));
+            var analysis = E46.Tuning.SimBin.Analyze(File.ReadAllBytes(path), ident);
             foreach (var finding in analysis.Findings)
             {
                 Console.WriteLine($"[{finding.Level}] {finding.Text}");
@@ -364,23 +384,24 @@ internal static class Program
         }
         else
         {
-            var preset = options.Get("preset") ?? "serie";
-            tune = (E46.Tuning.TestMaps.Find(preset) ?? (preset.ToLowerInvariant() switch
+            var preset = (options.Get("preset") ?? "serie").ToLowerInvariant() switch
             {
-                "aggressiv" or "aggressive" => E46.Tuning.TestMaps.Stage2,
-                "schaden" or "ueberzuechtet" => E46.Tuning.TestMaps.Overbred,
-                _ => E46.Tuning.TestMaps.Stock,
-            })).Tune;
+                "aggressiv" or "aggressive" => "stage2",
+                "schaden" or "ueberzuechtet" => "motorschaden",
+                var other => other,
+            };
+            var maps = E46.Tuning.TestMaps.For(vehicle);
+            tune = (maps.FirstOrDefault(m => m.Id == preset) ?? maps[0]).Tune;
             name = tune.Name;
         }
 
         if (options.Get("export") is { } export)
         {
-            File.WriteAllBytes(export, E46.Tuning.SimBin.Build(tune));
+            File.WriteAllBytes(export, E46.Tuning.SimBin.Build(tune, null, ident));
             Console.WriteLine($"Simulator-Datenstand gespeichert: {export}");
         }
 
-        var result = E46.Tuning.DynoRunner.Run(tune);
+        var result = E46.Tuning.DynoRunner.Run(tune, vehicle: vehicle);
         var de = CultureInfo.GetCultureInfo("de-DE");
         Console.WriteLine($"Prüfstand: {name}");
         Console.WriteLine("  1/min     PS     Nm   Lader bar   Rail bar   Abgas °C   Ruß 1/m");
@@ -428,14 +449,20 @@ internal static class Program
         public static async Task<Session> OpenAsync(Options options, CancellationToken cancellationToken)
         {
             var profile = LoadProfile(options);
+            var vehicle = VehicleOf(options);
             IKLineTransport transport;
             if (options.Get("port") is { } port)
             {
+                if (!vehicle.RealVehicleSupported)
+                {
+                    throw new InvalidOperationException($"{vehicle.Name}: {vehicle.RealVehicleNote}");
+                }
+
                 transport = new SerialKLineTransport(port, new SerialOptions { Dtr = options.Has("dtr"), Rts = options.Has("rts") });
             }
             else
             {
-                var sim = SimulatedVehicle.Create(profile);
+                var sim = SimulatedVehicle.Create(profile, new SimulatorOptions { Vehicle = vehicle });
                 sim.Engine.Scenario = (options.Get("scenario") ?? "idle").ToLowerInvariant() switch
                 {
                     "ignition" or "zuendung" => EngineScenario.IgnitionOn,
@@ -447,7 +474,7 @@ internal static class Program
                 {
                     var fault = Enum.Parse<SimFault>(faultName, ignoreCase: true);
                     sim.Engine.SetFault(fault, true);
-                    Console.WriteLine($"Simulator: Defekt eingebaut – {SimFaultCatalog.Get(fault).Title}");
+                    Console.WriteLine($"Simulator: Defekt eingebaut – {SimFaultCatalog.Get(fault, vehicle).Title}");
                 }
 
                 transport = sim;

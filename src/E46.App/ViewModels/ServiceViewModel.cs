@@ -75,8 +75,8 @@ public sealed partial class ServiceViewModel : PageViewModel
         [
             new(ManipulationScenario.Original, "Originalzustand", "Alle Steuergeräte passen zusammen."),
             new(ManipulationScenario.ClusterRolledBack, "Tacho zurückgedreht", "Kombi zeigt 92.000 km weniger – die anderen Steuergeräte kennen noch den echten Stand."),
-            new(ManipulationScenario.ClusterAndLightModuleRolledBack, $"Kombi und {LightModule} zurückgedreht", "Beide Anzeigen-Speicher manipuliert – Motorsteuergerät und Zugangssystem verraten es."),
-            new(ManipulationScenario.EngineEcuSwapped, "Gebrauchte DDE eingebaut", "Motorsteuergerät aus einem anderen Fahrzeug: fremde FIN, höherer Kilometerstand."),
+            new(ManipulationScenario.ClusterAndLightModuleRolledBack, $"Kombi und {Vehicle.LightModuleName} zurückgedreht", "Beide Anzeigen-Speicher manipuliert – Motorsteuergerät und Zugangssystem verraten es."),
+            new(ManipulationScenario.EngineEcuSwapped, Vehicle.IsVag ? "Gebrauchtes Motorsteuergerät eingebaut" : $"Gebrauchte {Vehicle.Engine.EcuKind} eingebaut", "Motorsteuergerät aus einem anderen Fahrzeug: fremde FIN, höherer Kilometerstand."),
             new(ManipulationScenario.ClusterSwapped, "Kombi getauscht", "Kombiinstrument aus einem anderen Fahrzeug: fremde FIN, 61.000 km."),
         ];
         SelectedScenario = Scenarios[0];
@@ -84,6 +84,7 @@ public sealed partial class ServiceViewModel : PageViewModel
         SelectedCapacity = Vehicle.Battery.CapacityAh;
         BatteryTypes = [new(BatteryType.LeadAcid, "Blei-Säure (Nassbatterie)"), new(BatteryType.Agm, "AGM (Vlies)")];
         SelectedBatteryType = BatteryTypes.First(t => t.Type == Vehicle.Battery.Type);
+        InitializeInjectors();
         _state.PropertyChanged += OnStateChanged;
         UpdatePreconditions(new Dictionary<string, double>());
     }
@@ -92,7 +93,7 @@ public sealed partial class ServiceViewModel : PageViewModel
 
     public string Subtitle => string.Create(
         German,
-        $"{Vehicle.Name} · {(Vehicle.HasCbs ? "CBS-Wartungsanzeige" : "SIA-Serviceanzeige")} · {(Vehicle.Battery.HasIbs ? "Batteriesensor (IBS)" : "ohne IBS")} · {(Vehicle.Engine.HasDpf ? "mit Partikelfilter" : "ohne Partikelfilter")}");
+        $"{Vehicle.Name} · {(Vehicle.HasCbs ? "CBS-Wartungsanzeige" : Vehicle.IsVag ? "Service-Intervallanzeige (WIV)" : "SIA-Serviceanzeige")} · {(Vehicle.Battery.HasIbs ? "Batteriesensor (IBS)" : "ohne IBS")} · {(Vehicle.Engine.HasDpf ? "mit Partikelfilter" : "ohne Partikelfilter")}");
 
     public bool IsSimulation => _state.IsSimulation;
 
@@ -104,8 +105,6 @@ public sealed partial class ServiceViewModel : PageViewModel
         : Vehicle.RealVehicleSupported
             ? "Im Simulator voll testbar. Am echten E46 wird später nur gelesen – Schreiben bleibt dort gesperrt, bis die Telegramme bestätigt sind."
             : $"Im Simulator voll testbar. {Vehicle.RealVehicleNote}";
-
-    private string LightModule => Vehicle.Family == VehicleFamily.E46 ? "LSZ" : Vehicle.Family == VehicleFamily.E9x ? "FRM2" : "FRM3";
 
     // ---------------- Bestätigung und Meldungen ----------------
 
@@ -282,7 +281,9 @@ public sealed partial class ServiceViewModel : PageViewModel
 
     public string ServiceSystemText => Vehicle.HasCbs
         ? "CBS – zustandsabhängige Wartung. Das Kombi rechnet Restweg und Restzeit je Umfang."
-        : "SIA – Service-Intervall-Anzeige des E46: Ölservice und Inspektion nach Weg, Bremsflüssigkeit nach Zeit. Bremsbeläge haben nur einen Verschleißkontakt, kein Intervall.";
+        : Vehicle.IsVag
+            ? "WIV – Service-Intervallanzeige des VW-Konzerns: Ölservice und Inspektion nach Weg und Zeit (LongLife oder fest). Bremsbeläge haben nur einen Verschleißkontakt, kein Intervall."
+            : "SIA – Service-Intervall-Anzeige des E46: Ölservice und Inspektion nach Weg, Bremsflüssigkeit nach Zeit. Bremsbeläge haben nur einen Verschleißkontakt, kein Intervall.";
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     private Task ReadServiceAsync() => RunAsync(async () =>
@@ -403,7 +404,7 @@ public sealed partial class ServiceViewModel : PageViewModel
     public bool HasDpf => Vehicle.Engine.HasDpf;
 
     public string DpfNote => HasDpf
-        ? string.Create(German, $"{Vehicle.Engine.Code}: Die DDE regeneriert ab ca. {EngineModel.DpfRegenThreshold:0} g Ruß selbst (Fahrt über 50 km/h). Die Zwangsregeneration im Stand braucht Kühlmittel über {EngineModel.DpfMinCoolant:0} °C, stehendes Fahrzeug, keinen Notlauf und mindestens 15 % Tank (1/4 empfohlen).")
+        ? string.Create(German, $"{Vehicle.Engine.Code}: Das Motorsteuergerät regeneriert ab ca. {EngineModel.DpfRegenThreshold:0} g Ruß selbst (Fahrt über 50 km/h). Die Zwangsregeneration im Stand braucht Kühlmittel über {EngineModel.DpfMinCoolant:0} °C, stehendes Fahrzeug, keinen Notlauf und mindestens 15 % Tank (1/4 empfohlen).")
         : $"Der {Vehicle.ShortName} ({Vehicle.Year}, {Vehicle.Engine.Code}) hat keinen Dieselpartikelfilter – Regeneration entfällt.";
 
     [ObservableProperty]
@@ -450,13 +451,13 @@ public sealed partial class ServiceViewModel : PageViewModel
                 try
                 {
                     await client.RequestDpfRegenerationAsync(CancellationToken.None);
-                    SetMessage("Regeneration angefordert – die DDE heizt auf. Fortschritt unten (Rußmasse, Temperatur vor DPF).", false);
+                    SetMessage("Regeneration angefordert – das Motorsteuergerät heizt auf. Fortschritt unten (Rußmasse, Temperatur vor DPF).", false);
                 }
                 catch (NegativeResponseException)
                 {
                     var open = Preconditions.Where(p => !p.Met).Select(p => p.Text).ToList();
                     SetMessage(
-                        "Die DDE lehnt ab (Bedingungen nicht erfüllt)" + (open.Count > 0 ? ": " + string.Join(" · ", open) : "."),
+                        "Das Motorsteuergerät lehnt ab (Bedingungen nicht erfüllt)" + (open.Count > 0 ? ": " + string.Join(" · ", open) : "."),
                         true);
                 }
             });
@@ -643,9 +644,20 @@ public sealed partial class ServiceViewModel : PageViewModel
     {
         _subscription?.Dispose();
         _subscription = null;
-        if (HasDpf && _state.IsConnected)
+        if (_state.IsConnected && IsActive)
         {
-            _subscription = _state.Hub.Subscribe(DpfIds.Where(id => _state.Profile.Measurements.Any(m => m.Id == id)), s => UpdateDpf(s.Values), TimeSpan.FromMilliseconds(300));
+            var ids = InjectorBalance.SignalsFor(Vehicle).Concat(HasDpf ? DpfIds : []).Distinct(StringComparer.Ordinal)
+                .Where(id => _state.Profile.Measurements.Any(m => m.Id == id));
+            _subscription = _state.Hub.Subscribe(ids, OnLiveValues, TimeSpan.FromMilliseconds(300));
+        }
+    }
+
+    private void OnLiveValues(LiveSample sample)
+    {
+        UpdateInjectors(sample.Values);
+        if (HasDpf)
+        {
+            UpdateDpf(sample.Values);
         }
     }
 

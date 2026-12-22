@@ -167,6 +167,7 @@ public sealed partial class DynoViewModel : PageViewModel
     [
         EngineModel.Rpm, EngineModel.Power, EngineModel.Torque, EngineModel.BoostActual, EngineModel.AtmosphericPressure,
         EngineModel.RailActual, EngineModel.ExhaustTemperature, EngineModel.Soot, EngineModel.Pedal, EngineModel.Speed,
+        EngineModel.KnockRetard,
     ];
 
     /// <summary>Zeit je Messpunkt beim Zeichnen der Kurve.</summary>
@@ -204,7 +205,9 @@ public sealed partial class DynoViewModel : PageViewModel
         var boostTop = Math.Ceiling(_stock.BoostTarget.Max / 100) * 100;
         var railTop = Math.Ceiling(_stock.RailTarget.Max / 100) * 100;
         BoostMaxRange = (boostTop - 250, boostTop + 750);
-        RailMaxRange = (railTop - 200, railTop + 300);
+        var petrol = _vehicle.Engine.IsPetrol;
+        RailMaxRange = petrol ? (railTop - 50, railTop + 50) : (railTop - 200, railTop + 300);
+        RailOffsetMaximum = petrol ? 50 : 300;
         BoostLimitRange = (Math.Ceiling(_stock.BoostLimitHpa / 100) * 100 - 250, Math.Ceiling(_stock.BoostLimitHpa / 100) * 100 + 750);
         Limits = [.. _limits.ToList().Select(l => new LimitItem(
             l.Component,
@@ -215,9 +218,11 @@ public sealed partial class DynoViewModel : PageViewModel
             new DynoTileViewModel(EngineModel.Power, "Leistung", "PS", "0", null, null),
             new DynoTileViewModel(EngineModel.Torque, "Drehmoment", "Nm", "0", _limits.TorqueNm * 0.95, _limits.TorqueNm),
             new DynoTileViewModel(DamageLimits.BoostRelSignal, "Ladedruck rel.", "bar", "0.00", _limits.BoostRelBar * 0.94, _limits.BoostRelBar),
-            new DynoTileViewModel(EngineModel.RailActual, "Raildruck", "bar", "0", _limits.RailBar * 0.96, _limits.RailBar),
+            new DynoTileViewModel(EngineModel.RailActual, _vehicle.Engine.IsUnitInjector ? "PD-Druck" : "Raildruck", "bar", "0", _limits.RailBar * 0.96, _limits.RailBar),
             new DynoTileViewModel(EngineModel.ExhaustTemperature, "Abgastemp.", "°C", "0", _limits.EgtC * 0.92, _limits.EgtC),
-            new DynoTileViewModel(EngineModel.Soot, "Rauch", "1/m", "0.0", _limits.SootK * 0.8, _limits.SootK),
+            petrol
+                ? new DynoTileViewModel(EngineModel.KnockRetard, "Klopfregelung", "°KW", "0.0", _limits.KnockDegrees * 0.8, _limits.KnockDegrees)
+                : new DynoTileViewModel(EngineModel.Soot, "Rauch", "1/m", "0.0", _limits.SootK * 0.8, _limits.SootK),
         ];
         ApplySettings(_stockSettings);
         SelectMap(TestMapItems[1], announce: false);
@@ -264,6 +269,23 @@ public sealed partial class DynoViewModel : PageViewModel
 
     public double LiveBrakeRpmMaximum => _stock.RevLimitRpm;
 
+    /// <summary>Größter Raildruck-Aufschlag des Reglers (Benziner: kleiner Bereich um 150–200 bar).</summary>
+    public double RailOffsetMaximum { get; }
+
+    public double LambdaMinimum => _vehicle.Engine.IsPetrol ? 0.75 : 1.0;
+
+    public double LambdaMaximum => _vehicle.Engine.IsPetrol ? 1.0 : 1.4;
+
+    public string RailLabel => _vehicle.Engine.IsUnitInjector ? "PD-Einspritzdruck" : "Raildruck";
+
+    public string RailOffsetLabel => $"{RailLabel}-Aufschlag";
+
+    public string RailMaxLabel => $"{RailLabel}-Obergrenze";
+
+    public string LambdaLabel => _vehicle.Engine.IsPetrol ? "Volllast-Gemisch λ (Bauteilschutz)" : "Rauchbegrenzer λ min";
+
+    public string TorqueTopLabel => _vehicle.Engine.IsPetrol ? "Menge oben (4000–6000 1/min)" : "Menge oben (2500–4000 1/min)";
+
     private (double Min, double Max) BoostMaxRange { get; }
 
     private (double Min, double Max) RailMaxRange { get; }
@@ -273,7 +295,7 @@ public sealed partial class DynoViewModel : PageViewModel
     /// <summary>Beschreibung der Messung (Gang, Motor).</summary>
     public string MeasurementInfo => string.Create(
         German,
-        $"Volllast-Stufenmessung 1500–5000 1/min im {_vehicle.Drivetrain.DynoGear}. Gang (bis zur Abregeldrehzahl des Datenstands). Der simulierte {_vehicle.Engine.Code} ({_vehicle.ShortName}, Serie {_vehicle.Engine.PowerPs} PS / {_vehicle.Engine.TorqueNm} Nm) läuft mit dem Datenstand; ein Schadensmodell bewertet Lader, Einspritzanlage, {(_vehicle.Drivetrain.Automatic ? "Getriebe" : "Kupplung")} und Kolben.");
+        $"Volllast-Stufenmessung {DynoRunner.StartRpm:0}–{DynoRunner.EndRpm(_vehicle):0} 1/min im {_vehicle.Drivetrain.DynoGear}. Gang (bis zur Abregeldrehzahl des Datenstands). Der simulierte {_vehicle.Engine.Code} ({_vehicle.ShortName}, Serie {_vehicle.Engine.PowerPs} PS / {_vehicle.Engine.TorqueNm} Nm) läuft mit dem Datenstand; ein Schadensmodell bewertet Lader, Einspritzanlage, {(_vehicle.Drivetrain.Automatic ? "Getriebe" : "Kupplung")} und Kolben.");
 
     [ObservableProperty]
     public partial double TorquePercent { get; set; }
@@ -465,7 +487,7 @@ public sealed partial class DynoViewModel : PageViewModel
                 return FileModified ? Path.GetFileNameWithoutExtension(name) + "_cs.bin" : name;
             }
 
-            return "m47tu_eigene_einstellung.bin";
+            return $"{TestMapItems[0].FileName.Split('_')[0]}_eigene_einstellung.bin";
         }
     }
 
@@ -1011,7 +1033,7 @@ public sealed partial class DynoViewModel : PageViewModel
         DamageItems = [.. result.Events.Select(e => new DamageItem(e.Headline, e.Detail, e.Limit.Severity == DamageSeverity.Damage))];
         DtcText = result.DtcCodes.Count == 0
             ? null
-            : $"Fehlerspeicher der simulierten DDE nach der Messung: {string.Join(", ", result.DtcCodes)}" + (result.LimpMode ? " · Notlauf aktiv" : string.Empty);
+            : $"Fehlerspeicher des simulierten Motorsteuergeräts nach der Messung: {string.Join(", ", result.DtcCodes)}" + (result.LimpMode ? " · Notlauf aktiv" : string.Empty);
     }
 
     private void ShowApproval(ApprovalRecord? record)

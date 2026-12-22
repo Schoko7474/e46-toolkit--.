@@ -9,6 +9,14 @@ namespace E46.Core.Vehicles;
 /// </summary>
 public static class VehicleCatalog
 {
+    // Steht vor den Fahrzeugen: Statische Initialisierer laufen in Textreihenfolge.
+    private static readonly DiagnosticConnection E9xConnection = new(
+        DiagnosticLine.Can,
+        "KWP2000/UDS über D-CAN (500 kBaud, ab 03/2007)",
+        BridgePins7And8: false,
+        ObdSocket: "Fahrerfußraum links unter dem Armaturenbrett, hinter einer Klappe.",
+        Note: "Ab 03/2007 läuft die Diagnose über D-CAN (Pin 6 und 14). Mit gebrückten Pins 7 und 8 bleibt das Fahrzeug stumm.");
+
     /// <summary>BMW E46 320cd Coupé, Baujahr 2004, M47TU (M47D20TÜ) 150 PS / 330 Nm, 5-Gang.</summary>
     public static VehicleSpec E46Coupe320cd { get; } = new()
     {
@@ -49,6 +57,13 @@ public static class VehicleCatalog
         Battery = new BatterySpec(90, BatteryType.LeadAcid, HasIbs: false, AllowedCapacities: [70, 80, 90, 100]),
         ProfileResource = "E46.Core.Profiles.e46_m47tu.json",
         StockTune = TuneMap.Stock,
+        SimSoftwareIdent = "1037SIM001",
+        Connection = new DiagnosticConnection(
+            DiagnosticLine.KLine,
+            "DS2 (9600 Baud) und KWP2000 (10400 Baud, Fast-Init)",
+            BridgePins7And8: true,
+            ObdSocket: "Fahrerfußraum links unter dem Armaturenbrett, hinter einer Klappe (Drehverschluss).",
+            Note: "Motorsteuergerät und Karosserie-Steuergeräte liegen auf zwei K-Lines (Pin 7 und Pin 8). Ohne Brücke antwortet nur ein Teil der Steuergeräte."),
         SimulatorVin = "WBABW51060JZ46320",
         SimulatorOdometerKm = 187_452,
         FuelTankLiters = 63,
@@ -102,6 +117,8 @@ public static class VehicleCatalog
             smokeLambdaMin: 1.20,
             boostLimitHpa: 2700,
             revLimitRpm: 4800),
+        SimSoftwareIdent = "1037SIM047",
+        Connection = E9xConnection,
         SimulatorVin = "WBAUT71070A918318",
         SimulatorOdometerKm = 214_380,
         FuelTankLiters = 51,
@@ -156,6 +173,13 @@ public static class VehicleCatalog
             smokeLambdaMin: 1.18,
             boostLimitHpa: 3550,
             revLimitRpm: 5000),
+        SimSoftwareIdent = "1037SIM057",
+        Connection = new DiagnosticConnection(
+            DiagnosticLine.CanOrEthernet,
+            "UDS über D-CAN oder Ethernet (ENET)",
+            BridgePins7And8: false,
+            ObdSocket: "Fahrerfußraum links unter dem Armaturenbrett.",
+            Note: "Für die F-Baureihe ist ein ENET-Kabel (OBD auf Netzwerkbuchse) die bessere Wahl; über D-CAN geht nur ein Teil der Diagnose."),
         SimulatorVin = "WBA6B21020D640313",
         SimulatorOdometerKm = 126_905,
         FuelTankLiters = 70,
@@ -163,10 +187,342 @@ public static class VehicleCatalog
         RealVehicleNote = "Der F06 wird über D-CAN bzw. Ethernet (ENET, UDS) diagnostiziert. Diese Version spricht am echten Fahrzeug nur K-Line (E46) – F06 läuft im Simulator.",
     };
 
+    /// <summary>BMW E46 330d, Baujahr 2004, M57TÜ (M57D30TÜ) 204 PS / 410 Nm, 6-Gang.</summary>
+    public static VehicleSpec E46Sedan330d { get; } = new()
+    {
+        Id = "e46-330d",
+        Name = "BMW E46 330d (2004)",
+        ShortName = "E46 330d",
+        Year = 2004,
+        Body = "Limousine",
+        Family = VehicleFamily.E46,
+        Engine = new EngineSpec(
+            Code: "M57TU",
+            Description: "M57TÜD30, 3,0 l Reihensechszylinder-Diesel, VNT-Lader, Common-Rail (1600 bar)",
+            Cylinders: 6,
+            DisplacementCc: 2993,
+            PowerPs: 204,
+            PowerAtRpm: 4000,
+            TorqueNm: 410,
+            TorqueRange: "1500–3250 1/min",
+            IdleRpm: 750,
+            MaxRpm: 5200,
+            RailDesignBar: 1600,
+            RailPumpMaxBar: 1850,
+            BoostCapabilityHpa: 2300,
+            BoostSpoolRpm: 750,
+            Charger: "VNT-Lader (Garrett GT2260V)",
+            HasDpf: false,
+            EcuName: "DDE 5.0 (Bosch EDC16C1)"),
+        Drivetrain = new DrivetrainSpec(
+            Gearbox: "6-Gang-Schaltgetriebe",
+            Automatic: false,
+            GearRatios: [5.08, 2.80, 1.78, 1.26, 1.00, 0.83],
+            FinalDrive: 2.47,
+            WheelRadius: 0.316,
+            MassKg: 1565,
+            DragArea: 0.63,
+            DynoGear: 5,
+            ClutchTorqueNm: 520),
+        Battery = new BatterySpec(90, BatteryType.LeadAcid, HasIbs: false, AllowedCapacities: [80, 90, 95, 100]),
+        ProfileResource = "E46.Core.Profiles.e46_m57tu.json",
+        StockTune = new TuneMap(
+            "Serie (M57TU 204 PS)",
+            new RpmCurve(TuneMap.Ids.TorqueLimiter, "Drehmomentbegrenzer (max. Menge)", "mg/Hub", [31, 43, 51, 51, 51, 51, 52, 53, 50.7, 42, 34]),
+            new RpmCurve(TuneMap.Ids.BoostTarget, "Ladedruck-Soll Volllast (absolut)", "hPa", [1150, 1550, 2000, 2250, 2320, 2350, 2350, 2330, 2300, 2180, 2080]),
+            new RpmCurve(TuneMap.Ids.RailTarget, "Raildruck-Soll Volllast", "bar", [700, 900, 1100, 1300, 1450, 1550, 1600, 1600, 1600, 1600, 1550]),
+            smokeLambdaMin: 1.20,
+            boostLimitHpa: 2600,
+            revLimitRpm: 4750),
+        SimSoftwareIdent = "1037SIM157",
+        Connection = new DiagnosticConnection(
+            DiagnosticLine.KLine,
+            "DS2 (9600 Baud) und KWP2000 (10400 Baud, Fast-Init)",
+            BridgePins7And8: true,
+            ObdSocket: "Fahrerfußraum links unter dem Armaturenbrett, hinter einer Klappe (Drehverschluss).",
+            Note: "Motorsteuergerät und Karosserie-Steuergeräte liegen auf zwei K-Lines (Pin 7 und Pin 8). Ohne Brücke antwortet nur ein Teil der Steuergeräte."),
+        SimulatorVin = "WBAET91040NJ46330",
+        SimulatorOdometerKm = 243_118,
+        FuelTankLiters = 63,
+        RealVehicleSupported = true,
+    };
+
+    /// <summary>BMW E90 335i, Baujahr 2007, N54B30 Biturbo-Benziner 306 PS / 400 Nm, 6-Gang.</summary>
+    public static VehicleSpec E90Sedan335i { get; } = new()
+    {
+        Id = "e90-335i",
+        Name = "BMW E90 335i (2007)",
+        ShortName = "E90 335i",
+        Year = 2007,
+        Body = "Limousine (gleiche Technik im E92 Coupé)",
+        Family = VehicleFamily.E9x,
+        Engine = new EngineSpec(
+            Code: "N54",
+            Description: "N54B30, 3,0 l Reihensechszylinder-Benziner, zwei parallele Turbolader, Piezo-Direkteinspritzung (200 bar)",
+            Cylinders: 6,
+            DisplacementCc: 2979,
+            PowerPs: 306,
+            PowerAtRpm: 5800,
+            TorqueNm: 400,
+            TorqueRange: "1300–5000 1/min",
+            IdleRpm: 680,
+            MaxRpm: 7300,
+            RailDesignBar: 200,
+            RailPumpMaxBar: 230,
+            BoostCapabilityHpa: 1500,
+            BoostSpoolRpm: 600,
+            Charger: "zwei Turbolader (Mitsubishi TD03, parallel)",
+            HasDpf: false,
+            EcuName: "MSD80 (Siemens/Continental)")
+        {
+            Fuel = FuelKind.Petrol,
+            Injection = InjectionSystem.GasolineDirect,
+            EcuKind = "DME",
+            ExhaustLimitC = 980,
+        },
+        Drivetrain = new DrivetrainSpec(
+            Gearbox: "6-Gang-Schaltgetriebe",
+            Automatic: false,
+            GearRatios: [4.06, 2.40, 1.58, 1.19, 1.00, 0.87],
+            FinalDrive: 3.08,
+            WheelRadius: 0.321,
+            MassKg: 1615,
+            DragArea: 0.65,
+            DynoGear: 5,
+            ClutchTorqueNm: 550),
+        Battery = new BatterySpec(90, BatteryType.Agm, HasIbs: true, AllowedCapacities: [70, 80, 90, 105]),
+        ProfileResource = "E46.Core.Profiles.e90_n54.json",
+        StockTune = new TuneMap(
+            "Serie (N54 306 PS)",
+            new RpmCurve(TuneMap.Ids.TorqueLimiter, "Lastbegrenzung (max. Einspritzmenge)", "mg/Hub", [44, 67, 66, 65.5, 65.5, 67, 69, 71.5, 69.5, 64, 56], TuneMap.PetrolRpmAxis),
+            new RpmCurve(TuneMap.Ids.BoostTarget, "Ladedruck-Soll Volllast (absolut)", "hPa", [1200, 1860, 1840, 1800, 1750, 1750, 1760, 1810, 1755, 1620, 1420], TuneMap.PetrolRpmAxis),
+            new RpmCurve(TuneMap.Ids.RailTarget, "Raildruck-Soll Volllast", "bar", [100, 130, 150, 170, 185, 200, 200, 200, 200, 200, 200], TuneMap.PetrolRpmAxis),
+            smokeLambdaMin: 0.88,
+            boostLimitHpa: 2150,
+            revLimitRpm: 7000),
+        SimSoftwareIdent = "1037SIM054",
+        Connection = E9xConnection,
+        SimulatorVin = "WBAVB71060VN33530",
+        SimulatorOdometerKm = 138_260,
+        FuelTankLiters = 61,
+        RealVehicleSupported = false,
+        RealVehicleNote = "Der E90/E92 ab 03/2007 wird über D-CAN diagnostiziert. Diese Version spricht am echten Fahrzeug nur K-Line (E46) – der 335i läuft im Simulator.",
+    };
+
+    /// <summary>VW Golf 4 / Bora / Seat Leon 1.9 TDI, Baujahr 2003, ARL (Pumpe-Düse) 150 PS / 320 Nm, 6-Gang.</summary>
+    public static VehicleSpec Golf4TdiArl { get; } = new()
+    {
+        Id = "golf4-19tdi-arl",
+        Name = "VW Golf 4 1.9 TDI ARL (2003)",
+        ShortName = "Golf 4 1.9 TDI",
+        Year = 2003,
+        Body = "Schrägheck (gleiche Technik in Bora und Seat Leon)",
+        Family = VehicleFamily.Pq34,
+        Engine = new EngineSpec(
+            Code: "ARL",
+            Description: "ARL, 1,9 l Vierzylinder-Diesel, VNT-Lader, Pumpe-Düse (bis 2050 bar)",
+            Cylinders: 4,
+            DisplacementCc: 1896,
+            PowerPs: 150,
+            PowerAtRpm: 4000,
+            TorqueNm: 320,
+            TorqueRange: "1900 1/min",
+            IdleRpm: 900,
+            MaxRpm: 5200,
+            RailDesignBar: 2050,
+            RailPumpMaxBar: 2250,
+            BoostCapabilityHpa: 2300,
+            BoostSpoolRpm: 820,
+            Charger: "VNT-Lader (Garrett GT1749VB)",
+            HasDpf: false,
+            EcuName: "Bosch EDC15P+")
+        {
+            Injection = InjectionSystem.UnitInjector,
+            EcuKind = "MSG",
+        },
+        Drivetrain = new DrivetrainSpec(
+            Gearbox: "6-Gang-Schaltgetriebe (02M)",
+            Automatic: false,
+            GearRatios: [3.77, 2.09, 1.32, 0.98, 0.78, 0.65],
+            FinalDrive: 3.45,
+            WheelRadius: 0.312,
+            MassKg: 1360,
+            DragArea: 0.66,
+            DynoGear: 4,
+            ClutchTorqueNm: 400)
+        {
+            DrivenAxle = DrivenAxle.Front,
+        },
+        Battery = new BatterySpec(70, BatteryType.LeadAcid, HasIbs: false, AllowedCapacities: [61, 70, 72, 80]),
+        ProfileResource = "E46.Core.Profiles.golf4_arl.json",
+        StockTune = new TuneMap(
+            "Serie (ARL 150 PS)",
+            new RpmCurve(TuneMap.Ids.TorqueLimiter, "Drehmomentbegrenzer (max. Menge)", "mg/Hub", [32, 42, 52, 58.5, 58.8, 58, 57.8, 57, 55, 45, 35]),
+            new RpmCurve(TuneMap.Ids.BoostTarget, "Ladedruck-Soll Volllast (absolut)", "hPa", [1150, 1500, 2000, 2350, 2420, 2420, 2400, 2370, 2320, 2200, 2100]),
+            new RpmCurve(TuneMap.Ids.RailTarget, "PD-Einspritzdruck Volllast", "bar", [700, 900, 1100, 1300, 1450, 1650, 1820, 1950, 2050, 2050, 2050]),
+            smokeLambdaMin: 1.20,
+            boostLimitHpa: 2650,
+            revLimitRpm: 4750),
+        SimSoftwareIdent = "1037SIM019",
+        Connection = new DiagnosticConnection(
+            DiagnosticLine.KLine,
+            "KWP1281 (5-Baud-Init) und KWP2000",
+            BridgePins7And8: true,
+            ObdSocket: "Mittelkonsole unter der Radio-/Klimablende bzw. im Fahrerfußraum, Abdeckung nach unten ziehen.",
+            Note: "VW nutzt nur die K-Line auf Pin 7. Die Schalterstellung K-Line ist richtig, die Brücke zu Pin 8 stört nicht."),
+        SimulatorVin = "WVWZZZ1JZ3W319150",
+        SimulatorOdometerKm = 268_940,
+        FuelTankLiters = 55,
+        RealVehicleSupported = false,
+        RealVehicleNote = "Der Golf 4 spricht KWP1281 mit 5-Baud-Reizung. Dieses Protokoll beherrscht diese Version am echten Kabel noch nicht – der Golf 4 läuft im Simulator.",
+    };
+
+    /// <summary>VW Golf 5 / Audi A3 2.0 TDI, Baujahr 2006, BKD (Pumpe-Düse, 16V) 140 PS / 320 Nm, 6-Gang.</summary>
+    public static VehicleSpec Golf5TdiBkd { get; } = new()
+    {
+        Id = "golf5-20tdi-bkd",
+        Name = "VW Golf 5 2.0 TDI BKD (2006)",
+        ShortName = "Golf 5 2.0 TDI",
+        Year = 2006,
+        Body = "Schrägheck (gleiche Technik im Audi A3 8P)",
+        Family = VehicleFamily.Pq35,
+        Engine = new EngineSpec(
+            Code: "BKD",
+            Description: "BKD, 2,0 l Vierzylinder-Diesel 16V, VNT-Lader, Pumpe-Düse (bis 2050 bar)",
+            Cylinders: 4,
+            DisplacementCc: 1968,
+            PowerPs: 140,
+            PowerAtRpm: 4000,
+            TorqueNm: 320,
+            TorqueRange: "1750–2500 1/min",
+            IdleRpm: 830,
+            MaxRpm: 5200,
+            RailDesignBar: 2050,
+            RailPumpMaxBar: 2250,
+            BoostCapabilityHpa: 2250,
+            BoostSpoolRpm: 780,
+            Charger: "VNT-Lader (Garrett GT1749V)",
+            HasDpf: false,
+            EcuName: "Bosch EDC16U1 / EDC16U34")
+        {
+            Injection = InjectionSystem.UnitInjector,
+            EcuKind = "MSG",
+        },
+        Drivetrain = new DrivetrainSpec(
+            Gearbox: "6-Gang-Schaltgetriebe (02Q)",
+            Automatic: false,
+            GearRatios: [3.77, 2.09, 1.32, 0.98, 0.79, 0.66],
+            FinalDrive: 3.45,
+            WheelRadius: 0.316,
+            MassKg: 1415,
+            DragArea: 0.70,
+            DynoGear: 4,
+            ClutchTorqueNm: 400)
+        {
+            DrivenAxle = DrivenAxle.Front,
+        },
+        Battery = new BatterySpec(72, BatteryType.LeadAcid, HasIbs: false, AllowedCapacities: [61, 68, 72, 80]),
+        ProfileResource = "E46.Core.Profiles.golf5_bkd.json",
+        StockTune = new TuneMap(
+            "Serie (BKD 140 PS)",
+            new RpmCurve(TuneMap.Ids.TorqueLimiter, "Drehmomentbegrenzer (max. Menge)", "mg/Hub", [32, 42, 53, 59, 59, 59, 58, 55.4, 52.4, 43, 34]),
+            new RpmCurve(TuneMap.Ids.BoostTarget, "Ladedruck-Soll Volllast (absolut)", "hPa", [1150, 1500, 2000, 2330, 2400, 2400, 2350, 2300, 2250, 2130, 2030]),
+            new RpmCurve(TuneMap.Ids.RailTarget, "PD-Einspritzdruck Volllast", "bar", [700, 900, 1100, 1300, 1450, 1650, 1820, 1950, 2050, 2050, 2050]),
+            smokeLambdaMin: 1.20,
+            boostLimitHpa: 2650,
+            revLimitRpm: 4750),
+        SimSoftwareIdent = "1037SIM020",
+        Connection = new DiagnosticConnection(
+            DiagnosticLine.Can,
+            "KWP2000 über CAN (TP2.0)",
+            BridgePins7And8: false,
+            ObdSocket: "Fahrerfußraum, links unter der Lenksäule, offen zugänglich.",
+            Note: "VAG-CAN (TP2.0) kann ein K+DCAN-Kabel mit Standard-Firmware nicht: Es beherrscht auf CAN nur das BMW-Protokoll. Nötig ist ein VAG-CAN-Interface."),
+        SimulatorVin = "WVWZZZ1KZ6W520140",
+        SimulatorOdometerKm = 221_675,
+        FuelTankLiters = 55,
+        RealVehicleSupported = false,
+        RealVehicleNote = "Der Golf 5 wird über CAN (TP2.0) diagnostiziert. Diese Version spricht am echten Fahrzeug nur K-Line (E46) – der Golf 5 läuft im Simulator.",
+    };
+
+    /// <summary>VW Golf 6 GTI / Audi A3 2.0 TFSI, Baujahr 2010, CCZB 211 PS / 280 Nm, 6-Gang.</summary>
+    public static VehicleSpec Golf6Gti { get; } = new()
+    {
+        Id = "golf6-gti-cczb",
+        Name = "VW Golf 6 GTI 2.0 TFSI CCZB (2010)",
+        ShortName = "Golf 6 GTI",
+        Year = 2010,
+        Body = "Schrägheck (gleiche Technik im Audi A3 8P)",
+        Family = VehicleFamily.Pq35,
+        Engine = new EngineSpec(
+            Code: "CCZB",
+            Description: "CCZB (EA888 Gen 2), 2,0 l Vierzylinder-Benziner, Turbolader, Direkteinspritzung (150 bar), Steuerkette",
+            Cylinders: 4,
+            DisplacementCc: 1984,
+            PowerPs: 211,
+            PowerAtRpm: 5700,
+            TorqueNm: 280,
+            TorqueRange: "1700–5200 1/min",
+            IdleRpm: 720,
+            MaxRpm: 7200,
+            RailDesignBar: 150,
+            RailPumpMaxBar: 175,
+            BoostCapabilityHpa: 1700,
+            BoostSpoolRpm: 750,
+            Charger: "Turbolader (KKK K03)",
+            HasDpf: false,
+            EcuName: "Bosch MED17.5")
+        {
+            Fuel = FuelKind.Petrol,
+            Injection = InjectionSystem.GasolineDirect,
+            EcuKind = "MSG",
+            ExhaustLimitC = 970,
+        },
+        Drivetrain = new DrivetrainSpec(
+            Gearbox: "6-Gang-Schaltgetriebe (02Q)",
+            Automatic: false,
+            GearRatios: [3.36, 2.09, 1.47, 1.10, 0.87, 0.73],
+            FinalDrive: 3.94,
+            WheelRadius: 0.317,
+            MassKg: 1400,
+            DragArea: 0.71,
+            DynoGear: 4,
+            ClutchTorqueNm: 400)
+        {
+            DrivenAxle = DrivenAxle.Front,
+        },
+        Battery = new BatterySpec(60, BatteryType.LeadAcid, HasIbs: false, AllowedCapacities: [60, 61, 70, 72]),
+        ProfileResource = "E46.Core.Profiles.golf6_cczb.json",
+        StockTune = new TuneMap(
+            "Serie (CCZB 211 PS)",
+            new RpmCurve(TuneMap.Ids.TorqueLimiter, "Lastbegrenzung (max. Einspritzmenge)", "mg/Hub", [40, 64, 69.5, 68.5, 68.5, 70.5, 72.5, 75, 72, 66, 56], TuneMap.PetrolRpmAxis),
+            new RpmCurve(TuneMap.Ids.BoostTarget, "Ladedruck-Soll Volllast (absolut)", "hPa", [1150, 1760, 1930, 1890, 1840, 1840, 1850, 1920, 1830, 1670, 1420], TuneMap.PetrolRpmAxis),
+            new RpmCurve(TuneMap.Ids.RailTarget, "Raildruck-Soll Volllast", "bar", [70, 90, 105, 120, 130, 140, 150, 150, 150, 150, 150], TuneMap.PetrolRpmAxis),
+            smokeLambdaMin: 0.88,
+            boostLimitHpa: 2250,
+            revLimitRpm: 6900),
+        SimSoftwareIdent = "1037SIM021",
+        Connection = new DiagnosticConnection(
+            DiagnosticLine.Can,
+            "UDS über CAN",
+            BridgePins7And8: false,
+            ObdSocket: "Fahrerfußraum, links unter der Lenksäule, offen zugänglich.",
+            Note: "UDS am VAG-CAN kann ein K+DCAN-Kabel mit Standard-Firmware nicht: Es beherrscht auf CAN nur das BMW-Protokoll. Nötig ist ein VAG-CAN-Interface."),
+        SimulatorVin = "WVWZZZ1KZAW621100",
+        SimulatorOdometerKm = 104_530,
+        FuelTankLiters = 55,
+        RealVehicleSupported = false,
+        RealVehicleNote = "Der Golf 6 wird über CAN (UDS) diagnostiziert. Diese Version spricht am echten Fahrzeug nur K-Line (E46) – der Golf 6 GTI läuft im Simulator.",
+    };
+
     /// <summary>Standardfahrzeug (das Fahrzeug, für das die App ursprünglich gebaut ist).</summary>
     public static VehicleSpec Default => E46Coupe320cd;
 
-    public static IReadOnlyList<VehicleSpec> All { get; } = [E46Coupe320cd, E91Touring318d, F06GranCoupe640d];
+    public static IReadOnlyList<VehicleSpec> All { get; } = 
+    [
+        E46Coupe320cd, E46Sedan330d, E91Touring318d, E90Sedan335i, F06GranCoupe640d,
+        Golf4TdiArl, Golf5TdiBkd, Golf6Gti,
+    ];
 
     public static VehicleSpec? Find(string? id) =>
         All.FirstOrDefault(v => string.Equals(v.Id, id, StringComparison.OrdinalIgnoreCase));

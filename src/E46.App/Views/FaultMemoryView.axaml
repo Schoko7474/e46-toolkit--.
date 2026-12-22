@@ -166,7 +166,7 @@
                     <StackPanel Spacing="8">
                         <TextBlock Text="Simulator: typische Defekte einbauen" Classes="caption" />
                         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                                   Text="Viele Fehler erkennt die DDE nur unter Last. Nach dem Einbauen kurz Volllast fahren (Knopf unten oder im Tacho), dann lesen." />
+                                   Text="Viele Fehler erkennt das Motorsteuergerät nur unter Last. Nach dem Einbauen kurz Volllast fahren (Knopf unten oder im Tacho), dann lesen." />
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Button x:Name="LoadTestButton" Content="Volllastzüge starten" Command="{Binding StartLoadTestCommand}" />
                             <Button Content="Leerlauf" Command="{Binding StopLoadTestCommand}" />

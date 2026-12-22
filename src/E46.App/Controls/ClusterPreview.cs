@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
+using E46.Core.Vehicles;
 using E46.Simulator;
 
 namespace E46.App.Controls;
@@ -131,6 +132,11 @@ public sealed class ClusterPreview : Control
     public static double WarnStartRpm(ClusterStyle style, double coolantC)
     {
         ArgumentNullException.ThrowIfNull(style);
+        if (!style.HasColdWarning)
+        {
+            return style.TachWarnRpm;
+        }
+
         var cold = style.TachWarnRpm - 1500;
         return coolantC >= 70 ? style.TachWarnRpm : coolantC <= 30 ? cold : cold + ((style.TachWarnRpm - cold) * (coolantC - 30) / 40);
     }
@@ -171,7 +177,7 @@ public sealed class ClusterPreview : Control
         var palette = Palette.For(style);
 
         // Vorwarnfeld in Segmentschritten: Das Zifferblatt wird beim Warmlaufen nur selten neu gezeichnet.
-        var warnStart = Math.Round(WarnStartRpm(style, s.CoolantC) / 125) * 0.125;
+        var warnStart = style.HasColdWarning ? Math.Round(WarnStartRpm(style, s.CoolantC) / 125) * 0.125 : style.TachRedRpm / 1000;
         _staticLayer.Draw(context, this, Bounds.Size, (style, lit, warnStart), layer =>
         {
             using var t = layer.PushTransform(placement);
@@ -198,7 +204,15 @@ public sealed class ClusterPreview : Control
 
         // ---- Kontrollleuchten unten im V zwischen den Instrumenten (mit Text, nicht nur Farbe) ----
         DrawLamp(context, new Rect(346, 240, 52, 18), "MOTOR", s.EngineWarning && lit, Amber);
-        DrawLamp(context, new Rect(402, 240, 52, 18), "GLÜHEN", s.GlowLamp && lit, Amber);
+        if (style.HasGlowLamp)
+        {
+            DrawLamp(context, new Rect(402, 240, 52, 18), "GLÜHEN", s.GlowLamp && lit, Amber);
+        }
+        else
+        {
+            DrawLamp(context, new Rect(402, 240, 52, 18), "EPC", s.EngineWarning && lit, Amber);
+        }
+
         DrawLamp(context, new Rect(346, 263, 52, 18), "LAMPE", s.LampWarning && lit, Amber);
         DrawLamp(context, new Rect(402, 263, 52, 18), "BATTERIE", s.ChargeWarning && lit, Red);
 
@@ -443,6 +457,12 @@ public sealed record ClusterStyle(
     Color Needle,
     double FuelCapacityLiters)
 {
+    /// <summary>Variables Vorwarnfeld bei kaltem Motor (BMW); VAG-Kombis haben nur den festen roten Bereich.</summary>
+    public bool HasColdWarning { get; init; } = true;
+
+    /// <summary>Vorglühleuchte (Diesel); Benziner zeigen an dieser Stelle die EPC-Leuchte.</summary>
+    public bool HasGlowLamp { get; init; } = true;
+
     /// <summary>E46 Diesel: orange, 0–6000 1/min, 240 km/h, 63 l Tank.</summary>
     public static ClusterStyle E46Diesel { get; } = new(string.Empty, 6000, 4500, 4750, 240, 10, 20, Color.Parse("#FF8C2A"), Color.Parse("#FF4A10"), 63);
 
@@ -451,4 +471,30 @@ public sealed record ClusterStyle(
 
     /// <summary>F06 Diesel (Black Panel): weiß, 0–6000 1/min, 300 km/h, 70 l Tank.</summary>
     public static ClusterStyle F0xDiesel { get; } = new("F06", 6000, 4800, 5000, 300, 10, 20, Color.Parse("#E8EEF5"), Color.Parse("#FF5A2A"), 70);
+
+    /// <summary>E90 335i: orange, Drehzahlmesser bis 7500 1/min, roter Bereich ab 7000, 260 km/h, 60 l Tank.</summary>
+    public static ClusterStyle E90Petrol { get; } = new("E90", 7500, 6500, 7000, 260, 10, 20, Color.Parse("#FF9A3D"), Color.Parse("#FF5A1F"), 60) { HasGlowLamp = false };
+
+    /// <summary>Golf 4 / Bora / Leon TDI: blaue Skalen, rote Zeiger, 0–6000 1/min, 260 km/h, 55 l Tank.</summary>
+    public static ClusterStyle Golf4Diesel { get; } = new("Golf 4", 6000, 4800, 4800, 260, 10, 20, Color.Parse("#5B9DFF"), Color.Parse("#FF3B30"), 55) { HasColdWarning = false };
+
+    /// <summary>Golf 5 / A3 8P TDI: blaue Skalen, rote Zeiger, 0–6000 1/min, 260 km/h, 55 l Tank.</summary>
+    public static ClusterStyle Golf5Diesel { get; } = new("Golf 5", 6000, 5000, 5000, 260, 10, 20, Color.Parse("#7DB4FF"), Color.Parse("#FF3B30"), 55) { HasColdWarning = false };
+
+    /// <summary>Golf 6 GTI / A3 2.0 TFSI: weiße Skalen, rote Zeiger, bis 7500 1/min, 280 km/h, 55 l Tank.</summary>
+    public static ClusterStyle Golf6Petrol { get; } = new("Golf 6 GTI", 7500, 6500, 6500, 280, 10, 20, Color.Parse("#EEF2F7"), Color.Parse("#FF3B30"), 55) { HasColdWarning = false, HasGlowLamp = false };
+
+    /// <summary>Kombi des gewählten Fahrzeugs.</summary>
+    public static ClusterStyle For(VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        return vehicle.Family switch
+        {
+            VehicleFamily.E9x => vehicle.Engine.IsPetrol ? E90Petrol : E9xDiesel,
+            VehicleFamily.F0x => F0xDiesel,
+            VehicleFamily.Pq34 => Golf4Diesel,
+            VehicleFamily.Pq35 => vehicle.Engine.IsPetrol ? Golf6Petrol : Golf5Diesel,
+            _ => E46Diesel,
+        };
+    }
 }

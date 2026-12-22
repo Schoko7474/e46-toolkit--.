@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using E46.Core.Vehicles;
 
 namespace E46.Core.Faults;
 
@@ -42,6 +43,26 @@ public sealed record DtcKnowledge
 
     /// <summary>Alle Messwerte, die in den Prüfschritten vorkommen.</summary>
     public IReadOnlyList<string> AllLiveData => [.. Steps.SelectMany(s => s.LiveData).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>Texte ohne die BMW-Bezeichnung „DDE“ (für Fahrzeuge, deren Motorsteuergerät anders heißt).</summary>
+    internal DtcKnowledge WithEngineEcuWording()
+    {
+        static string T(string text) => text
+            .Replace("Die DDE", "Das Motorsteuergerät", StringComparison.Ordinal)
+            .Replace("die DDE", "das Motorsteuergerät", StringComparison.Ordinal)
+            .Replace("der DDE", "des Motorsteuergeräts", StringComparison.Ordinal)
+            .Replace("DDE", "Motorsteuergerät", StringComparison.Ordinal);
+        return this with
+        {
+            Title = T(Title),
+            Meaning = T(Meaning),
+            Warning = Warning is null ? null : T(Warning),
+            Symptoms = [.. Symptoms.Select(T)],
+            Causes = [.. Causes.Select(c => c with { Part = T(c.Part), Why = T(c.Why) })],
+            Steps = [.. Steps.Select(s => s with { Title = T(s.Title), How = T(s.How), Expected = T(s.Expected) })],
+            BeforeClear = [.. BeforeClear.Select(T)],
+        };
+    }
 }
 
 /// <summary>Wissensbasis "Fehler → Bedeutung, Ursachen, Prüfschritte". Wird aus JSON geladen und streng geprüft.</summary>
@@ -66,10 +87,43 @@ public sealed class DtcKnowledgeBase
 
     public IReadOnlyCollection<DtcKnowledge> Entries => _entries.Values;
 
-    public static DtcKnowledgeBase LoadDefault(IReadOnlySet<string>? knownMeasurements = null)
+    public static DtcKnowledgeBase LoadDefault(IReadOnlySet<string>? knownMeasurements = null) =>
+        LoadResource(DefaultResource, knownMeasurements);
+
+    /// <summary>
+    /// Reparaturhilfe passend zum Fahrzeug: Common-Rail-Diesel nutzen die Grundliste, Pumpe-Düse-Motoren und
+    /// Benziner bekommen eigene Einträge; Bauteile, die es dort nicht gibt, fallen weg.
+    /// </summary>
+    public static DtcKnowledgeBase LoadFor(VehicleSpec vehicle, IReadOnlySet<string>? knownMeasurements = null)
     {
-        using var stream = typeof(DtcKnowledgeBase).Assembly.GetManifestResourceStream(DefaultResource)
-                           ?? throw new InvalidOperationException($"Ressource {DefaultResource} fehlt.");
+        ArgumentNullException.ThrowIfNull(vehicle);
+        var engine = vehicle.Engine;
+        if (!engine.IsPetrol && !engine.IsUnitInjector)
+        {
+            return LoadDefault(knownMeasurements);
+        }
+
+        var own = LoadResource(engine.IsPetrol ? PetrolResource : UnitInjectorResource, knownMeasurements);
+        string[] dropped = engine.IsPetrol ? ["P0402", "P0269", "P0672", "P0670", "P2008"] : ["P0087", "P0088", "P2008"];
+        var shared = LoadResource(DefaultResource, null).Entries
+            .Where(e => !dropped.Contains(e.Code) && own.Find(e.EcuId, e.Code) is null)
+            .Select(e => engine.EcuKind == "DDE" ? e : e.WithEngineEcuWording());
+        var all = new DtcKnowledgeBase([.. own.Entries, .. shared]);
+        if (knownMeasurements is not null && all.Entries.SelectMany(e => e.AllLiveData).FirstOrDefault(id => !knownMeasurements.Contains(id)) is { } unknown)
+        {
+            throw new FormatException($"Wissensbasis: unbekannter Messwert '{unknown}' für {vehicle.ShortName}.");
+        }
+
+        return all;
+    }
+
+    private const string PetrolResource = "E46.Core.Faults.dtc_petrol.json";
+    private const string UnitInjectorResource = "E46.Core.Faults.dtc_pd.json";
+
+    private static DtcKnowledgeBase LoadResource(string resource, IReadOnlySet<string>? knownMeasurements)
+    {
+        using var stream = typeof(DtcKnowledgeBase).Assembly.GetManifestResourceStream(resource)
+                           ?? throw new InvalidOperationException($"Ressource {resource} fehlt.");
         return Load(stream, knownMeasurements);
     }
 

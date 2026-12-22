@@ -1,0 +1,593 @@
+// Reparaturhilfe für die Benziner im Fahrzeugkatalog (N54, EA888 CCZB).
+// Fehlercodes nach SAE J2012; Zuordnung im Simulator nachgebildet ("verified": false).
+// Zahlen sind Richtwerte und ersetzen keine Werkstattunterlagen.
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "ecu": "DDE",
+      "code": "P0299",
+      "title": "Ladedruck zu niedrig (Regelabweichung)",
+      "meaning": "Der Ladedruck bleibt unter Last deutlich unter dem Sollwert. Das Motorsteuergerät begrenzt die Leistung (Notlauf).",
+      "symptoms": [
+        "Kein Durchzug unter Last",
+        "Notlauf, Motorkontrollleuchte",
+        "Zischen oder Rasseln aus dem Bereich der Lader"
+      ],
+      "causes": [
+        {
+          "part": "Wastegate: Gestänge ausgeschlagen oder Unterdrucksteller undicht",
+          "likelihood": "Hoch",
+          "why": "Die Klappe schließt nicht vollständig, Abgas strömt am Turbinenrad vorbei. Beim N54 ist das Rasseln der Wastegates im Kaltlauf bekannt."
+        },
+        {
+          "part": "Ladeluftrohr, Ladeluftkühler, Schellen",
+          "likelihood": "Hoch",
+          "why": "Gerissenes Kunststoffrohr oder abgerutschter Schlauch: Ladeluft entweicht."
+        },
+        {
+          "part": "Schubumluftventil",
+          "likelihood": "Mittel",
+          "why": "Gerissene Membran lässt Ladeluft vor den Verdichter zurückströmen."
+        },
+        {
+          "part": "Unterdruckschläuche, Magnetventile der Ladedruckregelung",
+          "likelihood": "Mittel",
+          "why": "Poröse Schläuche oder ein hängendes Ventil verstellen das Wastegate."
+        },
+        {
+          "part": "Turbolader",
+          "likelihood": "Gering",
+          "why": "Lagerspiel oder beschädigtes Verdichterrad. Erst die übrigen Ursachen prüfen."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Ladeluftstrecke auf Dichtheit prüfen",
+          "how": "Motor aus. Alle Rohre und Schellen vom Lader bis zur Drosselklappe abtasten, ölfeuchte Stellen suchen. Besser: Strecke mit Druckluft (max. 0,5 bar) und Lecksuchspray abdrücken.",
+          "expected": "Kein Druckverlust, alle Verbindungen fest."
+        },
+        {
+          "title": "Wastegate-Gestänge prüfen",
+          "how": "Motor aus und abgekühlt. Steller mit Handvakuumpumpe betätigen und das Spiel am Hebel fühlen.",
+          "expected": "Gestänge bewegt sich gleichmäßig, Klappe schließt spielfrei."
+        },
+        {
+          "title": "Ladedruck Soll/Ist unter Last",
+          "how": "Auf dem Prüfstand oder abgesperrtem Gelände im 3./4. Gang von 1500 bis 6000 1/min Vollgas.",
+          "expected": "Ist folgt Soll mit höchstens ca. 100 hPa Abweichung.",
+          "liveData": [
+            "boost_set",
+            "boost_act",
+            "rpm",
+            "pedal"
+          ]
+        },
+        {
+          "title": "Drucksensor plausibilisieren",
+          "how": "Zündung an, Motor aus: Istwert mit dem Atmosphärendruck vergleichen.",
+          "expected": "Beide Werte innerhalb ca. ±30 hPa.",
+          "liveData": [
+            "boost_act",
+            "patm"
+          ]
+        }
+      ],
+      "beforeClear": [
+        "Ursache beheben, sonst kommt der Fehler bei der nächsten Volllast wieder.",
+        "Nach dem Löschen eine Volllastmessung fahren und erneut auslesen."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0234",
+      "title": "Ladedruck zu hoch (Überladung)",
+      "meaning": "Der Ladedruck überschreitet Sollwert oder Schutzgrenze. Das Motorsteuergerät geht sofort in den Notlauf, um Motor und Lader zu schützen.",
+      "warning": "Überladung am Benziner führt schnell zu Klopfen und Kolbenschäden.",
+      "symptoms": [
+        "Kurzer kräftiger Schub, dann Notlauf",
+        "Klopfgeräusche unter Last möglich"
+      ],
+      "causes": [
+        {
+          "part": "Wastegate klemmt geschlossen",
+          "likelihood": "Hoch",
+          "why": "Klappe oder Welle fest: Der Lader kann nicht abregeln."
+        },
+        {
+          "part": "Magnetventil der Ladedruckregelung",
+          "likelihood": "Mittel",
+          "why": "Das Ventil hängt und lässt das Wastegate dauerhaft geschlossen."
+        },
+        {
+          "part": "Unterdruckschläuche vertauscht",
+          "likelihood": "Mittel",
+          "why": "Nach Arbeiten am Motor falsch aufgesteckt."
+        },
+        {
+          "part": "Datenstand (Tuning)",
+          "likelihood": "Mittel",
+          "why": "Zu hoher Ladedruck-Sollwert oder angehobene Begrenzung. Im Simulator mit dem Prüfstand testen."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Wastegate auf Leichtgängigkeit prüfen",
+          "how": "Motor aus und abgekühlt. Hebel von Hand bewegen.",
+          "expected": "Bewegt sich ohne Hakeln über den ganzen Weg."
+        },
+        {
+          "title": "Soll/Ist bei Teillast und Volllast",
+          "how": "Gaspedal langsam von 20 % auf 100 % erhöhen und den Verlauf beobachten.",
+          "expected": "Kein Überschwingen über ca. 150 hPa.",
+          "liveData": [
+            "boost_set",
+            "boost_act",
+            "rpm",
+            "pedal"
+          ]
+        },
+        {
+          "title": "Klopfregelung beobachten",
+          "how": "Unter Last die Zündwinkelrücknahme mitlesen.",
+          "expected": "Rücknahme unter ca. 3 °KW.",
+          "liveData": [
+            "knock",
+            "ign_angle",
+            "boost_act"
+          ]
+        }
+      ],
+      "beforeClear": [
+        "Nicht weiter unter Volllast fahren, bevor die Ursache gefunden ist.",
+        "Bei geändertem Datenstand: erst im Simulator-Prüfstand nachweisen, dass kein Überladen mehr auftritt."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0101",
+      "title": "Luftmasse unplausibel",
+      "meaning": "Die gemessene Luftmasse passt nicht zu Drehzahl und Saugrohrdruck. Die Lambdaregelung gleicht den Fehler über die Gemischadaption aus.",
+      "symptoms": [
+        "Zäher Motor, Ruckeln",
+        "Hohe Gemischadaption"
+      ],
+      "causes": [
+        {
+          "part": "Luftmassenmesser verschmutzt",
+          "likelihood": "Hoch",
+          "why": "Öl- oder Staubfilm auf dem Sensorelement."
+        },
+        {
+          "part": "Falschluft nach dem Luftmassenmesser",
+          "likelihood": "Hoch",
+          "why": "Undichter Ansaugschlauch oder defekte Kurbelgehäuseentlüftung."
+        },
+        {
+          "part": "Luftfilter zugesetzt oder falsch eingesetzt",
+          "likelihood": "Mittel",
+          "why": "Strömung am Sensor gestört."
+        },
+        {
+          "part": "Stecker/Kabel",
+          "likelihood": "Gering",
+          "why": "Korrodierte Kontakte."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Luftmasse unter Volllast",
+          "how": "Volllastzug auf dem Prüfstand oder abgesperrtem Gelände.",
+          "expected": "Ist ≈ Soll (±10 %).",
+          "liveData": [
+            "maf_set",
+            "maf_act",
+            "boost_act",
+            "rpm"
+          ]
+        },
+        {
+          "title": "Gemischadaption ablesen",
+          "how": "Motor warm, Leerlauf und Teillast.",
+          "expected": "Zwischen −8 % und +8 %.",
+          "liveData": [
+            "fuel_trim",
+            "lambda"
+          ]
+        },
+        {
+          "title": "Ansaugschlauch und Filter prüfen",
+          "how": "Sichtprüfung auf Risse, Filtereinsatz richtig eingelegt?",
+          "expected": "Dicht und sauber."
+        }
+      ],
+      "beforeClear": [
+        "Sensorelement nicht mit Druckluft oder Bremsenreiniger behandeln.",
+        "Nach der Reparatur die Gemischadaption zurücksetzen lassen und erneut prüfen."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0087",
+      "title": "Raildruck zu niedrig",
+      "meaning": "Der Kraftstoffdruck der Direkteinspritzung erreicht den Sollwert unter Last nicht.",
+      "warning": "Kraftstoffanlage steht unter bis zu 200 bar. Vor Arbeiten Druck abbauen, keine Zündquellen.",
+      "symptoms": [
+        "Lange Startzeit",
+        "Ruckeln und Leistungseinbruch bei Volllast",
+        "Notlauf"
+      ],
+      "causes": [
+        {
+          "part": "Kraftstoff-Hochdruckpumpe",
+          "likelihood": "Hoch",
+          "why": "Bekannte Schwachstelle beim N54. Beim EA888 zusätzlich Rollenstößel und Antriebsnocken prüfen."
+        },
+        {
+          "part": "Mengensteuerventil der Hochdruckpumpe",
+          "likelihood": "Mittel",
+          "why": "Ventil sitzt an der Pumpe und dosiert die Fördermenge."
+        },
+        {
+          "part": "Vorförderpumpe / Kraftstofffilter",
+          "likelihood": "Mittel",
+          "why": "Zu wenig Vordruck: Die Hochdruckpumpe kann nicht füllen."
+        },
+        {
+          "part": "Raildrucksensor",
+          "likelihood": "Gering",
+          "why": "Falscher Messwert, Druck in Wirklichkeit in Ordnung."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Raildruck Soll/Ist unter Last",
+          "how": "Volllastzug auf dem Prüfstand oder abgesperrtem Gelände.",
+          "expected": "Ist folgt Soll (Abweichung unter ca. 15 bar).",
+          "liveData": [
+            "rail_set",
+            "rail_act",
+            "rpm",
+            "injq"
+          ]
+        },
+        {
+          "title": "Vordruck messen",
+          "how": "Manometer im Niederdruckkreis, Zündung an und unter Last.",
+          "expected": "Ca. 5–6 bar, stabil unter Last."
+        },
+        {
+          "title": "Pumpenantrieb prüfen (EA888)",
+          "how": "Hochdruckpumpe abnehmen, Rollenstößel und Nocken ansehen.",
+          "expected": "Keine Laufspuren oder Absplitterungen."
+        }
+      ],
+      "beforeClear": [
+        "Hochdruckkreis nie unter Druck öffnen: Benzinnebel ist leicht entzündlich, Verletzungsgefahr.",
+        "Nach der Reparatur Volllast fahren und erneut auslesen."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0088",
+      "title": "Raildruck zu hoch / Regelabweichung",
+      "meaning": "Der Raildruck liegt über dem Sollwert oder schwankt stark.",
+      "symptoms": [
+        "Ruckeln",
+        "Notlauf"
+      ],
+      "causes": [
+        {
+          "part": "Mengensteuerventil der Hochdruckpumpe",
+          "likelihood": "Hoch",
+          "why": "Ventil schließt nicht vollständig, die Pumpe fördert zu viel."
+        },
+        {
+          "part": "Raildrucksensor",
+          "likelihood": "Mittel",
+          "why": "Misst zu hoch."
+        },
+        {
+          "part": "Kabelbaum/Stecker am Ventil",
+          "likelihood": "Gering",
+          "why": "Wackelkontakt."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Verlauf im Leerlauf und bei Teillast",
+          "how": "Motor warm, Drehzahl langsam erhöhen.",
+          "expected": "Ist folgt Soll ohne Schwingen.",
+          "liveData": [
+            "rail_set",
+            "rail_act",
+            "rpm"
+          ]
+        },
+        {
+          "title": "Stecker und Kabel prüfen",
+          "how": "Sichtprüfung, leicht an der Leitung bewegen und Messwert beobachten.",
+          "expected": "Keine Sprünge.",
+          "liveData": [
+            "rail_act"
+          ]
+        }
+      ],
+      "beforeClear": [
+        "Nach dem Tausch erneut unter Last prüfen."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0303",
+      "title": "Verbrennungsaussetzer Zylinder 3",
+      "meaning": "Zylinder 3 arbeitet nicht gleichmäßig. Das Steuergerät erkennt das an der Laufruhe der Kurbelwelle.",
+      "warning": "Blinkt die Motorkontrollleuchte, sofort Last wegnehmen.",
+      "symptoms": [
+        "Unrunder Leerlauf",
+        "Motorkontrollleuchte blinkt bei starken Aussetzern",
+        "Kraftstoffgeruch"
+      ],
+      "causes": [
+        {
+          "part": "Injektor Zylinder 3",
+          "likelihood": "Hoch",
+          "why": "Spritzt zu wenig oder tropft nach. Beim N54 sind undichte Piezo-Injektoren bekannt."
+        },
+        {
+          "part": "Zündkerze / Zündspule Zylinder 3",
+          "likelihood": "Hoch",
+          "why": "Schwacher Funke. Durch Quertauschen schnell geprüft."
+        },
+        {
+          "part": "Einlassventile verkokt",
+          "likelihood": "Mittel",
+          "why": "Bei Direkteinspritzern fehlt die Reinigung durch den Kraftstoff."
+        },
+        {
+          "part": "Kompression",
+          "likelihood": "Gering",
+          "why": "Undichte Ventile oder Kolbenringe."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Laufruhe und Korrektur je Zylinder",
+          "how": "Motor warm, Leerlauf. Werte aller Zylinder vergleichen (Tab „Service & Check“).",
+          "expected": "Korrektur unter ±8 %, Laufruhe nahe 0.",
+          "liveData": [
+            "inj_corr_3",
+            "smooth_3",
+            "inj_corr_1",
+            "smooth_1"
+          ]
+        },
+        {
+          "title": "Zündspule quertauschen",
+          "how": "Spule von Zylinder 3 mit einem anderen Zylinder tauschen, Fehler löschen, erneut lesen.",
+          "expected": "Wandert der Fehler mit, ist die Spule defekt."
+        },
+        {
+          "title": "Zündkerzen ansehen",
+          "how": "Kerzenbild vergleichen.",
+          "expected": "Gleichmäßig hellbraun, kein Kraftstoff."
+        }
+      ],
+      "beforeClear": [
+        "Aussetzer zuerst beheben: Unverbrannter Kraftstoff zerstört den Katalysator."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0302",
+      "title": "Verbrennungsaussetzer Zylinder 2",
+      "meaning": "Zylinder 2 zündet nicht zuverlässig.",
+      "warning": "Blinkt die Motorkontrollleuchte, sofort Last wegnehmen.",
+      "symptoms": [
+        "Motor schüttelt",
+        "Leistungsverlust unter Last"
+      ],
+      "causes": [
+        {
+          "part": "Zündspule Zylinder 2",
+          "likelihood": "Hoch",
+          "why": "Häufigste Ursache bei Stabzündspulen."
+        },
+        {
+          "part": "Zündkerze Zylinder 2",
+          "likelihood": "Hoch",
+          "why": "Abstand zu groß oder Riss im Isolator."
+        },
+        {
+          "part": "Injektor Zylinder 2",
+          "likelihood": "Mittel",
+          "why": "Fördermenge zu klein."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Laufruhe je Zylinder",
+          "how": "Motor warm, Leerlauf.",
+          "expected": "Alle Zylinder nahe 0.",
+          "liveData": [
+            "smooth_1",
+            "smooth_2",
+            "smooth_3",
+            "smooth_4"
+          ]
+        },
+        {
+          "title": "Zündspule quertauschen",
+          "how": "Spule von Zylinder 2 mit einem anderen Zylinder tauschen, Fehler löschen, erneut lesen.",
+          "expected": "Wandert der Fehler mit, ist die Spule defekt."
+        }
+      ],
+      "beforeClear": [
+        "Aussetzer zuerst beheben: Unverbrannter Kraftstoff zerstört den Katalysator."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0327",
+      "title": "Klopfsensor – Signal zu klein",
+      "meaning": "Das Steuergerät bekommt kein brauchbares Klopfsignal und fährt einen späten Sicherheitszündwinkel.",
+      "symptoms": [
+        "Weniger Leistung",
+        "Höhere Abgastemperatur"
+      ],
+      "causes": [
+        {
+          "part": "Klopfsensor",
+          "likelihood": "Hoch",
+          "why": "Sensor defekt oder Schraube mit falschem Drehmoment angezogen."
+        },
+        {
+          "part": "Stecker/Kabel",
+          "likelihood": "Mittel",
+          "why": "Unterbrechung oder Kontaktkorrosion."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Zündwinkelrücknahme lesen",
+          "how": "Motor warm, mittlere Last.",
+          "expected": "Rücknahme nahe 0 °KW, kein fester Wert.",
+          "liveData": [
+            "knock",
+            "ign_angle"
+          ]
+        },
+        {
+          "title": "Befestigung prüfen",
+          "how": "Schraube des Sensors nach Werkstattdaten nachziehen (üblich 20 Nm), Auflagefläche sauber.",
+          "expected": "Sensor sitzt plan."
+        }
+      ],
+      "beforeClear": [
+        "Nach der Reparatur Zündwinkelrücknahme unter Last kontrollieren."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0016",
+      "title": "Zuordnung Kurbelwelle zu Nockenwelle unplausibel",
+      "meaning": "Die Stellung der Nockenwelle passt nicht zur Kurbelwelle.",
+      "warning": "Springt die Kette über, schlagen Ventile auf die Kolben: kapitaler Motorschaden.",
+      "symptoms": [
+        "Rasseln beim Kaltstart",
+        "Unrunder Leerlauf",
+        "Im Extremfall springt der Motor nicht an"
+      ],
+      "causes": [
+        {
+          "part": "Steuerkette gelängt / Kettenspanner (EA888 Gen 2)",
+          "likelihood": "Hoch",
+          "why": "Der frühe Kettenspanner ist als Schwachstelle bekannt: Die Kette kann überspringen."
+        },
+        {
+          "part": "Nockenwellenverstellung / Magnetventil (VANOS)",
+          "likelihood": "Hoch",
+          "why": "Verschmutztes Ventil oder träge Verstelleinheit."
+        },
+        {
+          "part": "Nockenwellensensor",
+          "likelihood": "Mittel",
+          "why": "Falsches Signal."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Geräusch beim Kaltstart",
+          "how": "Motor kalt starten und auf Rasseln in den ersten Sekunden achten.",
+          "expected": "Kein Kettengeräusch."
+        },
+        {
+          "title": "Laufruhe prüfen",
+          "how": "Motor warm, Leerlauf.",
+          "expected": "Alle Zylinder nahe 0.",
+          "liveData": [
+            "smooth_1",
+            "smooth_2",
+            "smooth_3",
+            "smooth_4"
+          ]
+        },
+        {
+          "title": "Kettenlängung bzw. Verstellung prüfen",
+          "how": "Nach Werkstattdaten: Rastung am Spanner zählen bzw. Soll/Ist der Nockenwellenverstellung vergleichen.",
+          "expected": "Innerhalb der Toleranz."
+        }
+      ],
+      "beforeClear": [
+        "Bei Rasseln den Motor nicht mehr starten, bis der Spanner geprüft ist."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0171",
+      "title": "Gemisch zu mager",
+      "meaning": "Die Lambdaregelung muss dauerhaft Kraftstoff zugeben, weil ungemessene Luft in den Motor gelangt oder Kraftstoff fehlt.",
+      "symptoms": [
+        "Pfeifen im Leerlauf",
+        "Unrunder Leerlauf",
+        "Erhöhter Ölverbrauch bei defekter Entlüftung"
+      ],
+      "causes": [
+        {
+          "part": "Kurbelgehäuseentlüftung (Membran gerissen)",
+          "likelihood": "Hoch",
+          "why": "Der Motor saugt Falschluft über das Kurbelgehäuse."
+        },
+        {
+          "part": "Undichtigkeit im Saugrohr",
+          "likelihood": "Mittel",
+          "why": "Dichtungen, Schläuche, Schubumluftventil."
+        },
+        {
+          "part": "Raildruck zu niedrig",
+          "likelihood": "Mittel",
+          "why": "Zu wenig Kraftstoff bei gleicher Öffnungszeit."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Gemischadaption ablesen",
+          "how": "Motor warm, Leerlauf und 2500 1/min.",
+          "expected": "Zwischen −8 % und +8 %. Hoch im Leerlauf und normal bei Drehzahl deutet auf Falschluft.",
+          "liveData": [
+            "fuel_trim",
+            "lambda",
+            "rpm"
+          ]
+        },
+        {
+          "title": "Entlüftung prüfen",
+          "how": "Öleinfülldeckel im Leerlauf vorsichtig öffnen.",
+          "expected": "Leichter Unterdruck, Motorlauf ändert sich nur wenig, kein Pfeifen."
+        },
+        {
+          "title": "Raildruck gegenprüfen",
+          "how": "Soll und Ist vergleichen.",
+          "expected": "Ist folgt Soll.",
+          "liveData": [
+            "rail_set",
+            "rail_act"
+          ]
+        }
+      ],
+      "beforeClear": [
+        "Nach der Reparatur Gemischadaption zurücksetzen lassen und erneut lesen."
+      ],
+      "verified": false
+    }
+  ]
+}

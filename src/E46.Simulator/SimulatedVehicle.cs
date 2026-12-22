@@ -31,6 +31,28 @@ public static class SimulatedVehicle
     public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> IdentFor(VehicleSpec vehicle)
     {
         ArgumentNullException.ThrowIfNull(vehicle);
+        switch (vehicle.Engine.Code)
+        {
+            case "M57TU":
+                return new Dictionary<string, IReadOnlyDictionary<string, string>>(DefaultIdent, StringComparer.Ordinal)
+                {
+                    ["DDE"] = DdeIdent("7794627", "0281011414", vehicle.SimSoftwareIdent, "0D", "23", "1104"),
+                };
+            case "N54":
+            {
+                var e90 = new Dictionary<string, IReadOnlyDictionary<string, string>>(IdentFor(VehicleCatalog.E91Touring318d), StringComparer.Ordinal);
+                e90["DDE"] = DdeIdent("7584643", "5WK9360105", vehicle.SimSoftwareIdent, "0F", "2D", "2107");
+                return e90;
+            }
+
+            case "ARL":
+                return Vag("1J0", "038906019LJ", "7354", "0281011204", vehicle.SimSoftwareIdent, "00002", "1J0959799AH", "1J0920826C", "1J0907044CA");
+            case "BKD":
+                return Vag("1K0", "03G906016FE", "9397", "0281012113", vehicle.SimSoftwareIdent, "00072", "1K0959433CT", "1K0920863B", "1K0907044BS");
+            case "CCZB":
+                return Vag("5K0", "5K0907115E", "0020", "0261S06365", vehicle.SimSoftwareIdent, "00414", "5K0959433AB", "5K0920870B", "5K0907044BP");
+        }
+
         return vehicle.Family switch
         {
             VehicleFamily.E46 => DefaultIdent,
@@ -99,10 +121,42 @@ public static class SimulatedVehicle
         ["BMW-Teilenummer"] = part,
         ["Bosch-Hardware-Nr."] = hw,
         ["Bosch-Software-Nr."] = sw,
+        ["Hardware-Nr."] = hw,
+        ["Software-Nr."] = sw,
         ["Codier-Index"] = coding,
         ["Diagnose-Index"] = diag,
         ["Herstelldatum (KW/Jahr)"] = date,
     };
+
+    /// <summary>Kennungen eines VAG-Fahrzeugs (Teilenummern im VAG-Schema, Beispielwerte).</summary>
+    private static Dictionary<string, IReadOnlyDictionary<string, string>> Vag(
+        string platform, string enginePart, string engineSoftware, string hardware, string software, string coding, string comfort, string cluster, string climate)
+    {
+        Dictionary<string, string> Body(string part, string sw, string code) => new()
+        {
+            ["Teilenummer"] = part,
+            ["Software-Stand"] = sw,
+            ["Codierung"] = code,
+        };
+
+        return new(StringComparer.Ordinal)
+        {
+            ["DDE"] = new Dictionary<string, string>
+            {
+                ["Teilenummer"] = enginePart,
+                ["Software-Stand"] = engineSoftware,
+                ["Bosch-Hardware-Nr."] = hardware,
+                ["Bosch-Software-Nr."] = software,
+                ["Codierung"] = coding,
+            },
+            ["GM5"] = Body(comfort, "0001", "00259"),
+            ["LSZ"] = Body($"{platform}937049", "0052", "00006"),
+            ["KOMBI"] = Body(cluster, "0721", "00142"),
+            ["EWS"] = Body(cluster, "0721", "00000"),
+            ["IHKA"] = Body(climate, "0140", "00100"),
+            ["PDC"] = Body($"{platform}919475", "0303", "01106"),
+        };
+    }
 
     private static Dictionary<string, string> Ds2Ident(
         string part,

@@ -224,7 +224,7 @@ public sealed class SimulatorIntegrationTests
         Assert.False(detect[1].Positive); // kein DS2-Steuergerät unter 0x12
 
         var lids = await ProbeService.ScanLocalIdentifiersAsync(bus, dde, 0x00, 0x05, null, Ct);
-        Assert.Equal(["21 01", "21 02", "21 03"], lids.Where(e => e.Positive).Select(e => e.Request));
+        Assert.Equal(["21 01", "21 02", "21 03", "21 05"], lids.Where(e => e.Positive).Select(e => e.Request));
         Assert.All(lids.Where(e => !e.Positive), e => Assert.Contains("0x31", e.Status, StringComparison.Ordinal));
     }
 

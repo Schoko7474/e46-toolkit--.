@@ -267,7 +267,7 @@ public sealed class VehicleServiceClient(DiagnosticBus bus, VehicleSpec vehicle)
         }
         catch (FormatException ex)
         {
-            throw new UnexpectedResponseException($"Batteriedaten von der DDE: {ex.Message}");
+            throw new UnexpectedResponseException($"Batteriedaten vom Motorsteuergerät ({Vehicle.Engine.EcuKind}): {ex.Message}");
         }
     }
 
@@ -290,7 +290,7 @@ public sealed class VehicleServiceClient(DiagnosticBus bus, VehicleSpec vehicle)
         var after = await ReadBatteryAsync(cancellationToken).ConfigureAwait(false);
         if (after.CapacityAh != capacityAh || after.Type != type)
         {
-            throw new UnexpectedResponseException("Die DDE meldet nach der Registrierung andere Batteriedaten zurück.");
+            throw new UnexpectedResponseException($"Das Motorsteuergerät ({Vehicle.Engine.EcuKind}) meldet nach der Registrierung andere Batteriedaten zurück.");
         }
 
         return after;
@@ -325,8 +325,8 @@ public sealed class VehicleServiceClient(DiagnosticBus bus, VehicleSpec vehicle)
     private string RoleLabel(string role) => role switch
     {
         "EGS" => "EGS",
-        "EWS" => Vehicle.Family == VehicleFamily.E46 ? "EWS" : "CAS",
-        "LSZ" => Vehicle.Family == VehicleFamily.E46 ? "LSZ" : "FRM",
+        "EWS" => Vehicle.AccessModuleName,
+        "LSZ" => Vehicle.LightModuleName,
         _ => role,
     };
 

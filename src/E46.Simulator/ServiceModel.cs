@@ -334,6 +334,7 @@ public sealed class ServiceModel
     {
         VehicleFamily.E46 => "PK51734",
         VehicleFamily.E9x => "NM02817",
+        VehicleFamily.Pq34 or VehicleFamily.Pq35 => "W419027",
         _ => "DX48211",
     };
 

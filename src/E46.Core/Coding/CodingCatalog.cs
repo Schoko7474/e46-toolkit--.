@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using E46.Core.Vehicles;
 
 namespace E46.Core.Coding;
 
@@ -263,6 +264,36 @@ public static class CodingCatalog
     ];
 
     public static IEnumerable<CodingParameter> ForEcu(string ecuId) => All.Where(p => p.EcuId == ecuId);
+
+    /// <summary>Parameter eines Steuergeräts mit den Begriffen des Fahrzeugs (VAG: Coming Home statt Heimleuchten, Bordnetz statt LSZ …).</summary>
+    public static IEnumerable<CodingParameter> ForEcu(string ecuId, VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        return vehicle.IsVag ? ForEcu(ecuId).Select(VagWording) : ForEcu(ecuId);
+    }
+
+    private static readonly (string Bmw, string Vag)[] VagTerms =
+    [
+        ("US-Standlicht / Angel Eyes als Tagfahrlicht", "Standlicht als Tagfahrlicht (US-Codierung)"),
+        ("Standlichtringe (Angel Eyes)", "Standlicht"),
+        ("gehen Standlichtringe, Schlusslicht", "gehen Standlicht, Schlusslicht"),
+        ("die Ringe leuchten", "das Standlicht leuchtet"),
+        ("Ringe und Nebelscheinwerfer", "Standlicht und Nebelscheinwerfer"),
+        ("Heimleuchten (Follow-me-home)", "Coming Home"),
+        ("Begrüßungslicht beim Entriegeln", "Leaving Home (Begrüßungslicht beim Entriegeln)"),
+        ("Das LSZ prüft", "Das Bordnetz-Steuergerät prüft"),
+        ("meldet das LSZ", "meldet das Bordnetz-Steuergerät"),
+        ("Ereignis GM5", "Ereignis Komfortsteuergerät"),
+        ("Ereignis IHKA", "Ereignis Climatronic"),
+        ("(wie im Kombi-Testmodus)", "(Anzeige im Schalttafeleinsatz)"),
+        ("Automatische Umluft (AUC)", "Automatische Umluft (Luftgütesensor)"),
+    ];
+
+    private static CodingParameter VagWording(CodingParameter parameter)
+    {
+        static string T(string text) => VagTerms.Aggregate(text, (t, term) => t.Replace(term.Bmw, term.Vag, StringComparison.Ordinal));
+        return parameter with { Name = T(parameter.Name), Description = T(parameter.Description), HowToTest = T(parameter.HowToTest) };
+    }
 
     public static CodingParameter Get(string id) =>
         All.FirstOrDefault(p => p.Id == id) ?? throw new KeyNotFoundException($"Codierparameter '{id}' unbekannt.");

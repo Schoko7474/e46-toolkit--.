@@ -79,7 +79,7 @@
                         </UniformGrid>
                         <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" Text="{Binding MapsFolderText}" />
                         <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
-                                   Text="Nur Simulator-Datenstände (64 KiB, Kennung E46-SIM-DDE) lassen sich testen. Echte EDC16-Abbilder werden erkannt und abgelehnt." />
+                                   Text="Nur Simulator-Datenstände (64 KiB, Kennung E46-SIM-DDE) lassen sich testen. Abbilder echter Steuergeräte werden erkannt und abgelehnt." />
                     </StackPanel>
                 </Border>
 
@@ -99,7 +99,7 @@
                             </Grid>
                             <Slider x:Name="TorqueSlider" Minimum="-10" Maximum="40" Value="{Binding TorquePercent}" SmallChange="1" TickFrequency="1" IsSnapToTickEnabled="True" />
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Menge oben (2500–4000 1/min)" Classes="sliderLabel" />
+                                <TextBlock Text="{Binding TorqueTopLabel}" Classes="sliderLabel" />
                                 <TextBlock Grid.Column="1" Classes="sliderValue" Text="{Binding TorqueTopPercent, StringFormat='{}{0:+0;-0;0} %'}" />
                             </Grid>
                             <Slider x:Name="TorqueTopSlider" Minimum="-10" Maximum="25" Value="{Binding TorqueTopPercent}" TickFrequency="1" IsSnapToTickEnabled="True" />
@@ -114,20 +114,20 @@
                             </Grid>
                             <Slider Minimum="{Binding BoostMaxMinimum}" Maximum="{Binding BoostMaxMaximum}" Value="{Binding BoostMax}" TickFrequency="10" IsSnapToTickEnabled="True" />
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Raildruck-Aufschlag" Classes="sliderLabel" />
+                                <TextBlock Text="{Binding RailOffsetLabel}" Classes="sliderLabel" />
                                 <TextBlock Grid.Column="1" Classes="sliderValue" Text="{Binding RailOffset, StringFormat='{}+{0:0} bar'}" />
                             </Grid>
-                            <Slider Minimum="0" Maximum="300" Value="{Binding RailOffset}" TickFrequency="10" IsSnapToTickEnabled="True" />
+                            <Slider Minimum="0" Maximum="{Binding RailOffsetMaximum}" Value="{Binding RailOffset}" TickFrequency="5" IsSnapToTickEnabled="True" />
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Raildruck-Obergrenze" Classes="sliderLabel" />
+                                <TextBlock Text="{Binding RailMaxLabel}" Classes="sliderLabel" />
                                 <TextBlock Grid.Column="1" Classes="sliderValue" Text="{Binding RailMax, StringFormat='{}{0:0} bar'}" />
                             </Grid>
                             <Slider Minimum="{Binding RailMaxMinimum}" Maximum="{Binding RailMaxMaximum}" Value="{Binding RailMax}" TickFrequency="10" IsSnapToTickEnabled="True" />
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Rauchbegrenzer λ min" Classes="sliderLabel" />
+                                <TextBlock Text="{Binding LambdaLabel}" Classes="sliderLabel" />
                                 <TextBlock Grid.Column="1" Classes="sliderValue" Text="{Binding LambdaMin, StringFormat='{}{0:0.00}'}" />
                             </Grid>
-                            <Slider Minimum="1.0" Maximum="1.4" Value="{Binding LambdaMin}" TickFrequency="0.01" IsSnapToTickEnabled="True" />
+                            <Slider Minimum="{Binding LambdaMinimum}" Maximum="{Binding LambdaMaximum}" Value="{Binding LambdaMin}" TickFrequency="0.01" IsSnapToTickEnabled="True" />
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Text="Überladeschutz (Abschaltung)" Classes="sliderLabel" />
                                 <TextBlock Grid.Column="1" Classes="sliderValue" Text="{Binding BoostLimit, StringFormat='{}{0:0} hPa'}" />

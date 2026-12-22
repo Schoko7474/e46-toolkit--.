@@ -62,6 +62,11 @@ public static class TunePresets
             "M47TU" => All,
             "N47" => N47.Value,
             "N57Z" => N57.Value,
+            "M57TU" => M57.Value,
+            "N54" => N54.Value,
+            "ARL" => Arl.Value,
+            "BKD" => Bkd.Value,
+            "CCZB" => Cczb.Value,
             _ => [vehicle.StockTune],
         };
     }
@@ -87,6 +92,70 @@ public static class TunePresets
             Adjust(stock, "Claude Stage 1 (Simulator)", 11, 150, 3400, 0, 2000, 1.16, 3700, revLimitRpm: 5000),
             Adjust(stock, "Tuner-Map Aggressiv / Stage 2 (Simulator)", 18, 250, 3480, 70, 2070, 1.12, 3750, torqueTopPercent: -5, revLimitRpm: 5000),
             Adjust(stock, "Überzüchtetes Test-File (Motorschaden-Test)", 46, 700, 3950, 250, 2250, 1.00, 4100, revLimitRpm: 5000),
+        ];
+    });
+
+    private const string Stage1Name = "Claude Stage 1 (Simulator)";
+    private const string Stage2Name = "Tuner-Map Aggressiv / Stage 2 (Simulator)";
+    private const string OverbredName = "Überzüchtetes Test-File (Motorschaden-Test)";
+
+    private static readonly Lazy<IReadOnlyList<TuneMap>> M57 = new(() =>
+    {
+        var stock = VehicleCatalog.E46Sedan330d.StockTune;
+        return
+        [
+            stock,
+            Adjust(stock, Stage1Name, 18, 270, 2650, 0, 1600, 1.18, 2850),
+            Adjust(stock, Stage2Name, 30, 400, 2760, 70, 1670, 1.08, 2950, torqueTopPercent: -3),
+            Adjust(stock, OverbredName, 62, 800, 3200, 300, 1900, 1.00, 3400, revLimitRpm: 5000),
+        ];
+    });
+
+    private static readonly Lazy<IReadOnlyList<TuneMap>> Arl = new(() =>
+    {
+        var stock = VehicleCatalog.Golf4TdiArl.StockTune;
+        return
+        [
+            stock,
+            Adjust(stock, Stage1Name, 18, 260, 2650, 0, 2050, 1.17, 2850),
+            Adjust(stock, Stage2Name, 28, 330, 2750, 70, 2120, 1.09, 2950, torqueTopPercent: -4),
+            Adjust(stock, OverbredName, 60, 750, 3150, 300, 2350, 1.00, 3400, revLimitRpm: 5000),
+        ];
+    });
+
+    private static readonly Lazy<IReadOnlyList<TuneMap>> Bkd = new(() =>
+    {
+        var stock = VehicleCatalog.Golf5TdiBkd.StockTune;
+        return
+        [
+            stock,
+            Adjust(stock, Stage1Name, 19, 270, 2650, 0, 2050, 1.17, 2850),
+            Adjust(stock, Stage2Name, 30, 350, 2750, 70, 2120, 1.08, 2950, torqueTopPercent: -3),
+            Adjust(stock, OverbredName, 62, 750, 3150, 300, 2350, 1.00, 3400, revLimitRpm: 5000),
+        ];
+    });
+
+    private static readonly Lazy<IReadOnlyList<TuneMap>> N54 = new(() =>
+    {
+        var stock = VehicleCatalog.E90Sedan335i.StockTune;
+        return
+        [
+            stock,
+            Adjust(stock, Stage1Name, 13, 240, 2060, 0, 200, 0.86, 2350),
+            Adjust(stock, Stage2Name, 25, 460, 2260, 10, 210, 0.83, 2550),
+            Adjust(stock, OverbredName, 62, 1150, 2950, 50, 260, 0.97, 3200, revLimitRpm: 7400),
+        ];
+    });
+
+    private static readonly Lazy<IReadOnlyList<TuneMap>> Cczb = new(() =>
+    {
+        var stock = VehicleCatalog.Golf6Gti.StockTune;
+        return
+        [
+            stock,
+            Adjust(stock, Stage1Name, 15, 280, 2220, 0, 150, 0.86, 2450),
+            Adjust(stock, Stage2Name, 25, 480, 2420, 10, 160, 0.83, 2650),
+            Adjust(stock, OverbredName, 55, 1100, 3000, 50, 210, 0.97, 3300, revLimitRpm: 7200),
         ];
     });
 
@@ -131,10 +200,11 @@ public static class TunePresets
         double? revLimitRpm = null)
     {
         ArgumentNullException.ThrowIfNull(baseline);
-        var axis = TuneMap.RpmAxis;
-        // Menge: Grundaufschlag über alles, dazu ein Aufschlag "oben", der ab 2500 1/min einsetzt und ab 4000 1/min voll wirkt.
+        var axis = baseline.Axis;
+        // Menge: Grundaufschlag über alles, dazu ein Aufschlag "oben": Diesel ab 2500 bis 4000 1/min einsetzend, Benziner ab 4000 bis 6000 1/min.
+        var (topFrom, topRange) = axis[^1] > 6000 ? (4000.0, 2000.0) : (2500.0, 1500.0);
         var torque = baseline.TorqueLimiter.Values
-            .Select((v, i) => v * (1 + (torquePercent / 100) + (torqueTopPercent / 100 * Math.Clamp((axis[i] - 2500) / 1500.0, 0, 1))))
+            .Select((v, i) => v * (1 + (torquePercent / 100) + (torqueTopPercent / 100 * Math.Clamp((axis[i] - topFrom) / topRange, 0, 1))))
             .ToArray();
         // Anheben um den Aufschlag, gedeckelt auf die Obergrenze – aber nie unter den Ausgangswert.
         var boost = baseline.BoostTarget.Values

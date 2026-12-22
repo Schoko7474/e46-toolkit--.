@@ -167,7 +167,7 @@ public sealed class MainWindowTests
 
         vm.LiveData.SelectAllCommand.Execute(null);
         await Ui.WaitAsync(TimeSpan.FromMilliseconds(100));
-        Assert.Equal(11, view.ChartCount); // 7 Fahrzeug + 4 Simulator (Abgas, Moment, Leistung, Rauch)
+        Assert.Equal(13, view.ChartCount); // 9 Fahrzeug (mit Mengenkorrektur und Laufruhe) + 4 Simulator (Abgas, Moment, Leistung, Rauch)
 
         // Ohne Verbindung startet keine Messung.
         await vm.LiveData.StartCommand.ExecuteAsync(null);

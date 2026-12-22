@@ -34,7 +34,7 @@ public enum TestMapVerdict
     Blocked,
 }
 
-/// <summary>Die vier mitgelieferten Test-Maps für den M47TU 150 PS (nur Simulator).</summary>
+/// <summary>Die vier mitgelieferten Test-Maps je Motor (nur Simulator); <see cref="All"/> gilt für den M47TU 150 PS.</summary>
 public static class TestMaps
 {
     public static TestMap Stock { get; } = new(
@@ -87,6 +87,11 @@ public static class TestMaps
             "M47TU" => All,
             "N47" => N47.Value,
             "N57Z" => N57.Value,
+            "M57TU" => M57.Value,
+            "N54" => N54.Value,
+            "ARL" => Arl.Value,
+            "BKD" => Bkd.Value,
+            "CCZB" => Cczb.Value,
             _ => [],
         };
     }
@@ -106,6 +111,46 @@ public static class TestMaps
         "Sauber abgestimmte Stage 1 für den N57Z: +11 % Menge, Ladedruck bis 2,4 bar, Raildruck wie Serie – unter der Getriebefreigabe des 8HP70.",
         "Sportliches File an der Belastungsgrenze: Abgastemperatur knapp unter 850 °C, Drehmoment über der Freigabe des Automatikgetriebes.",
         "Extrem überzogen (2,9 bar Ladedruck, 2250 bar Raildruck, λ 1,0): testet Schadensmodell und Schutzsperre."));
+
+    private static readonly Lazy<IReadOnlyList<TestMap>> M57 = new(() => Build(
+        VehicleCatalog.E46Sedan330d,
+        "m57tu",
+        ["ca. 205 PS / 410 Nm", "ca. 248 PS / 490 Nm", "ca. 270 PS / 540 Nm", "über 340 PS – mit Bauteilschaden"],
+        "Sauber abgestimmte Stage 1 für den M57TÜ: mehr Menge und Ladedruck, Raildruck wie Serie, Abgastemperatur mit Reserve.",
+        "Sportliches File an der Belastungsgrenze: Ladedruck und Abgastemperatur knapp unter den Grenzen, Kupplung/ZMS über der Freigabe.",
+        "Extrem überzogen (Ladedruck, Raildruck und Menge weit über den Grenzen, λ 1,0): testet Schadensmodell und Schutzsperre."));
+
+    private static readonly Lazy<IReadOnlyList<TestMap>> N54 = new(() => Build(
+        VehicleCatalog.E90Sedan335i,
+        "n54",
+        ["ca. 309 PS / 405 Nm", "ca. 343 PS / 450 Nm", "ca. 365 PS / 485 Nm", "über 520 Nm – Klopfen, Bauteilschaden, Notlauf"],
+        "Sauber abgestimmte Stage 1 für den Biturbo-Benziner: mehr Ladedruck, λ-Bauteilschutz unverändert, Klopfregelung im unauffälligen Bereich.",
+        "Sportliches File an der Belastungsgrenze: Die Klopfregelung nimmt sichtbar Zündwinkel zurück, Abgastemperatur knapp unter der Grenze.",
+        "Extrem überzogener Ladedruck: starkes Klopfen, Lader und Kolben über der Grenze – testet Schadensmodell und Schutzsperre."));
+
+    private static readonly Lazy<IReadOnlyList<TestMap>> Arl = new(() => Build(
+        VehicleCatalog.Golf4TdiArl,
+        "arl",
+        ["ca. 150 PS / 320 Nm", "ca. 180 PS / 375 Nm", "ca. 190 PS / 410 Nm", "über 240 PS – mit Bauteilschaden"],
+        "Sauber abgestimmte Stage 1 für den Pumpe-Düse-TDI: mehr Menge und Ladedruck, Rauchbegrenzung aktiv, Abgastemperatur mit Reserve.",
+        "Sportliches File an der Belastungsgrenze: Ladedruck knapp unter der Grenze, Drehmoment über der Freigabe von Kupplung und ZMS.",
+        "Extrem überzogen (Ladedruck und Menge weit über den Grenzen, λ 1,0): testet Schadensmodell und Schutzsperre."));
+
+    private static readonly Lazy<IReadOnlyList<TestMap>> Bkd = new(() => Build(
+        VehicleCatalog.Golf5TdiBkd,
+        "bkd",
+        ["ca. 142 PS / 320 Nm", "ca. 173 PS / 385 Nm", "ca. 185 PS / 420 Nm", "über 230 PS – mit Bauteilschaden"],
+        "Sauber abgestimmte Stage 1 für den 2.0 TDI 16V: mehr Menge und Ladedruck, Rauchbegrenzung aktiv, Abgastemperatur mit Reserve.",
+        "Sportliches File an der Belastungsgrenze: Ladedruck knapp unter der Grenze, Drehmoment über der Freigabe von Kupplung und ZMS.",
+        "Extrem überzogen (Ladedruck und Menge weit über den Grenzen, λ 1,0): testet Schadensmodell und Schutzsperre."));
+
+    private static readonly Lazy<IReadOnlyList<TestMap>> Cczb = new(() => Build(
+        VehicleCatalog.Golf6Gti,
+        "cczb",
+        ["ca. 215 PS / 285 Nm", "ca. 242 PS / 320 Nm", "ca. 255 PS / 340 Nm", "über 300 PS – mit Bauteilschaden"],
+        "Sauber abgestimmte Stage 1 für den 2.0 TFSI: mehr Ladedruck, λ-Bauteilschutz unverändert, Klopfregelung im unauffälligen Bereich.",
+        "Sportliches File an der Belastungsgrenze: Die Klopfregelung nimmt sichtbar Zündwinkel zurück, Abgastemperatur knapp unter der Grenze.",
+        "Extrem überzogener Ladedruck: starkes Klopfen, Lader und Kolben über der Grenze – testet Schadensmodell und Schutzsperre."));
 
     private static IReadOnlyList<TestMap> Build(VehicleSpec vehicle, string prefix, string[] expectations, string stage1, string stage2, string overbred)
     {

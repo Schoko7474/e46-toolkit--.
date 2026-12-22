@@ -18,9 +18,11 @@ public sealed class VehicleAndServiceTests
     public static TheoryData<string> VehicleIds => [.. VehicleCatalog.All.Select(v => v.Id)];
 
     [Fact]
-    public void Katalog_enthaelt_die_drei_Fahrzeuge()
+    public void Katalog_enthaelt_alle_Fahrzeuge()
     {
-        Assert.Equal(["e46-320cd", "e91-318d", "f06-640d"], VehicleCatalog.All.Select(v => v.Id));
+        Assert.Equal(
+            ["e46-320cd", "e46-330d", "e91-318d", "e90-335i", "f06-640d", "golf4-19tdi-arl", "golf5-20tdi-bkd", "golf6-gti-cczb"],
+            VehicleCatalog.All.Select(v => v.Id));
         var e46 = VehicleCatalog.Get("e46-320cd");
         Assert.Equal(("M47TU", 150, 330, 2004), (e46.Engine.Code, e46.Engine.PowerPs, e46.Engine.TorqueNm, e46.Year));
         var e91 = VehicleCatalog.Get("e91-318d");
@@ -38,9 +40,93 @@ public sealed class VehicleAndServiceTests
         Assert.True(f06.Drivetrain.Automatic);
         Assert.Equal(8, f06.Drivetrain.GearRatios.Count);
 
-        // Echtes Fahrzeug: nur der E46 über K-Line (lesend); E9x/F0x brauchen D-CAN/ENET.
-        Assert.True(e46.RealVehicleSupported);
-        Assert.False(e91.RealVehicleSupported || f06.RealVehicleSupported);
+        // Echtes Fahrzeug: nur die E46 über K-Line (lesend); alle anderen brauchen CAN, ENET oder KWP1281.
+        Assert.Equal(["e46-320cd", "e46-330d"], VehicleCatalog.All.Where(v => v.RealVehicleSupported).Select(v => v.Id));
+        Assert.All(VehicleCatalog.All.Where(v => !v.RealVehicleSupported), v => Assert.False(string.IsNullOrWhiteSpace(v.RealVehicleNote)));
+
+        // Kennungen, Fahrgestellnummern und Profile sind eindeutig.
+        Assert.Equal(VehicleCatalog.All.Count, VehicleCatalog.All.Select(v => v.SimSoftwareIdent).Distinct().Count());
+        Assert.Equal(VehicleCatalog.All.Count, VehicleCatalog.All.Select(v => v.SimulatorVin).Distinct().Count());
+        Assert.Equal(VehicleCatalog.All.Count, VehicleCatalog.All.Select(v => v.ProfileResource).Distinct().Count());
+        Assert.All(VehicleCatalog.All, v => Assert.Equal(17, v.SimulatorVin.Length));
+    }
+
+    [Theory]
+    [InlineData("e46-330d", "M57TU", 204, 410, 2004, 6, FuelKind.Diesel, InjectionSystem.CommonRail, DiagnosticLine.KLine, true)]
+    [InlineData("e90-335i", "N54", 306, 400, 2007, 6, FuelKind.Petrol, InjectionSystem.GasolineDirect, DiagnosticLine.Can, false)]
+    [InlineData("golf4-19tdi-arl", "ARL", 150, 320, 2003, 4, FuelKind.Diesel, InjectionSystem.UnitInjector, DiagnosticLine.KLine, true)]
+    [InlineData("golf5-20tdi-bkd", "BKD", 140, 320, 2006, 4, FuelKind.Diesel, InjectionSystem.UnitInjector, DiagnosticLine.Can, false)]
+    [InlineData("golf6-gti-cczb", "CCZB", 211, 280, 2010, 4, FuelKind.Petrol, InjectionSystem.GasolineDirect, DiagnosticLine.Can, false)]
+    public void Neue_Fahrzeuge_haben_die_richtigen_Eckdaten(
+        string id, string code, int ps, int nm, int year, int cylinders, FuelKind fuel, InjectionSystem injection, DiagnosticLine line, bool bridged)
+    {
+        var v = VehicleCatalog.Get(id);
+        Assert.Equal((code, ps, nm, year, cylinders), (v.Engine.Code, v.Engine.PowerPs, v.Engine.TorqueNm, v.Year, v.Engine.Cylinders));
+        Assert.Equal((fuel, injection), (v.Engine.Fuel, v.Engine.Injection));
+        Assert.Equal((line, bridged), (v.Connection.Line, v.Connection.BridgePins7And8));
+        Assert.Equal(fuel == FuelKind.Petrol, v.StockTune.Axis.Contains(7000));
+    }
+
+    [Theory]
+    [MemberData(nameof(VehicleIds))]
+    public void Reparaturhilfe_deckt_alle_Defekte_des_Fahrzeugs_ab(string id)
+    {
+        var vehicle = VehicleCatalog.Get(id);
+        var ids = ProfileLoader.Load(vehicle).Measurements.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        var knowledge = E46.Core.Faults.DtcKnowledgeBase.LoadFor(vehicle, ids);
+        foreach (var fault in SimFaultCatalog.For(vehicle))
+        {
+            Assert.NotNull(knowledge.Find(fault.EcuId, fault.Code));
+        }
+
+        if (vehicle.Engine.EcuKind != "DDE")
+        {
+            Assert.DoesNotContain(knowledge.Entries, e => e.Meaning.Contains("DDE", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(VehicleIds))]
+    public void Jeder_Defekt_wird_von_der_Eigendiagnose_erkannt(string id)
+    {
+        var vehicle = VehicleCatalog.Get(id);
+        foreach (var fault in SimFaultCatalog.For(vehicle).Where(f => f.EcuId == "DDE"))
+        {
+            var engine = new EngineModel(
+                new SimulatorOptions { Vehicle = vehicle, InitialScenario = EngineScenario.Idle, InitialCoolant = 88 },
+                new EngineModelTests.FrozenTime())
+            {
+                Load = LoadMode.Dyno,
+                BrakeMode = DynoBrakeMode.Hold,
+                BrakeRpm = vehicle.Engine.IsPetrol ? 3500 : 2500,
+            };
+            engine.SetFault(fault.Fault, true);
+            engine.Scenario = EngineScenario.Manual;
+            engine.ManualPedal = 100;
+            engine.Advance(TimeSpan.FromSeconds(20));
+            Assert.True(
+                engine.Dtc.Entries.Any(e => E46.Core.Faults.DtcCodec.ToSae((ushort)e.Code) == fault.Code),
+                $"{fault.Fault} ({fault.Code}) nicht erkannt; gespeichert: {string.Join(", ", engine.Dtc.Entries.Select(e => E46.Core.Faults.DtcCodec.ToSae((ushort)e.Code)))}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(VehicleIds))]
+    public void Ohne_Defekt_bleibt_der_Fehlerspeicher_leer(string id)
+    {
+        var vehicle = VehicleCatalog.Get(id);
+        var engine = new EngineModel(
+            new SimulatorOptions { Vehicle = vehicle, InitialScenario = EngineScenario.Idle, InitialCoolant = 88 },
+            new EngineModelTests.FrozenTime());
+        engine.Advance(TimeSpan.FromSeconds(10));
+        engine.Scenario = EngineScenario.DynoPull;
+        engine.Advance(TimeSpan.FromSeconds(40));
+        engine.Scenario = EngineScenario.Sprint;
+        engine.Advance(TimeSpan.FromSeconds(30));
+        engine.TargetSpeedKmh = 50;
+        engine.Scenario = EngineScenario.Drive;
+        engine.Advance(TimeSpan.FromSeconds(30));
+        Assert.Empty(engine.Dtc.Entries);
     }
 
     [Theory]

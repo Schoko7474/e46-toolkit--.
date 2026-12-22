@@ -42,7 +42,7 @@
             </Border>
             <Border Classes="notice warn" IsVisible="{Binding ShowUnverifiedWarning}">
                 <TextBlock TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}"
-                           Text="Ausgewählte Messwerte sind mit „unbestätigt“ markiert: Position und Umrechnung stammen aus der Literatur und sind an deiner DDE noch nicht geprüft. Werte erst mit INPA/Prüfstand plausibilisieren." />
+                           Text="Ausgewählte Messwerte sind mit „unbestätigt“ markiert: Position und Umrechnung stammen aus der Literatur und sind an deinem Motorsteuergerät noch nicht geprüft. Werte erst mit einem zweiten Tester oder am Prüfstand vergleichen." />
             </Border>
             <Border Classes="notice danger" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" />

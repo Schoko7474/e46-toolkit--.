@@ -7,6 +7,13 @@
     <EmbeddedResource Include="Profiles\e46_m47tu.json" LogicalName="E46.Core.Profiles.e46_m47tu.json" />
     <EmbeddedResource Include="Profiles\e91_n47.json" LogicalName="E46.Core.Profiles.e91_n47.json" />
     <EmbeddedResource Include="Profiles\f06_n57.json" LogicalName="E46.Core.Profiles.f06_n57.json" />
+    <EmbeddedResource Include="Profiles\e46_m57tu.json" LogicalName="E46.Core.Profiles.e46_m57tu.json" />
+    <EmbeddedResource Include="Profiles\e90_n54.json" LogicalName="E46.Core.Profiles.e90_n54.json" />
+    <EmbeddedResource Include="Profiles\golf4_arl.json" LogicalName="E46.Core.Profiles.golf4_arl.json" />
+    <EmbeddedResource Include="Profiles\golf5_bkd.json" LogicalName="E46.Core.Profiles.golf5_bkd.json" />
+    <EmbeddedResource Include="Profiles\golf6_cczb.json" LogicalName="E46.Core.Profiles.golf6_cczb.json" />
     <EmbeddedResource Include="Faults\dtc_m47tu.json" LogicalName="E46.Core.Faults.dtc_m47tu.json" />
+    <EmbeddedResource Include="Faults\dtc_petrol.json" LogicalName="E46.Core.Faults.dtc_petrol.json" />
+    <EmbeddedResource Include="Faults\dtc_pd.json" LogicalName="E46.Core.Faults.dtc_pd.json" />
   </ItemGroup>
 </Project>

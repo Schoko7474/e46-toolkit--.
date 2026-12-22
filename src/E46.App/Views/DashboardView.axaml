@@ -117,7 +117,7 @@
                             <ListBox ItemsSource="{Binding GearOptions}" SelectedItem="{Binding Gear}">
                                 <ListBox.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <UniformGrid Columns="5" />
+                                        <UniformGrid Rows="1" />
                                     </ItemsPanelTemplate>
                                 </ListBox.ItemsPanel>
                             </ListBox>
@@ -130,7 +130,7 @@
                             <ComboBox ItemsSource="{Binding BrakeOptions}" SelectedItem="{Binding SelectedBrake}" HorizontalAlignment="Stretch" />
                             <StackPanel Spacing="4" IsVisible="{Binding IsHoldBrake}">
                                 <TextBlock Classes="muted" FontSize="12" Text="{Binding BrakeRpm, StringFormat='Bremse hält {0:0} 1/min'}" />
-                                <Slider Minimum="1000" Maximum="4750" Value="{Binding BrakeRpm}" />
+                                <Slider Minimum="1000" Maximum="{Binding BrakeRpmMaximum}" Value="{Binding BrakeRpm}" />
                             </StackPanel>
                         </StackPanel>
 
@@ -151,7 +151,7 @@
                     <StackPanel Spacing="6">
                         <TextBlock Text="So testest du Volllast" Classes="caption" />
                         <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
-                                   Text="1. Last „Prüfstand“ wählen, Bremse „Drehzahl halten“. 2. Vollgas. 3. Bremsdrehzahl langsam von 1500 auf 4500 schieben und Ladedruck, Rail und Abgastemperatur beobachten." />
+                                   Text="{Binding FullLoadHint}" />
                         <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
                                    Text="Eigene Datenstände (.bin) und die automatische Volllastmessung mit Schadensmodell findest du unter „Prüfstand“." />
                     </StackPanel>

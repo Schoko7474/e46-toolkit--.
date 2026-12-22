@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:E46.App.ViewModels"
+             xmlns:controls="using:E46.App.Controls"
              xmlns:sys="using:System"
              x:Class="E46.App.Views.ServiceView"
              x:DataType="vm:ServiceViewModel">
@@ -65,108 +66,169 @@
 
             <Grid ColumnDefinitions="3*,2*" ColumnSpacing="16">
 
-                <!-- Gebrauchtwagen-Check -->
-                <Border Classes="card" VerticalAlignment="Top">
-                    <StackPanel Spacing="12">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="Gebrauchtwagen-Check" Classes="caption" />
-                            <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="13"
-                                       Text="Liest Kilometerstand und Fahrgestellnummer aus jedem Steuergerät, das sie speichert, und vergleicht sie. Ein zurückgedrehter Tacho oder ein getauschtes Steuergerät fällt so sofort auf." />
-                        </StackPanel>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBox x:Name="ReferenceVinBox" Text="{Binding ReferenceVin}" MaxLength="17"
-                                     PlaceholderText="FIN laut Fahrzeugschein (optional)" FontFamily="{StaticResource MonoFont}" />
-                            <Button x:Name="RunCheckButton" Grid.Column="1" Classes="accent" Content="Abgleich starten" Command="{Binding RunCheckCommand}" />
-                        </Grid>
+                <StackPanel Spacing="16">
 
-                        <StackPanel Spacing="6" IsVisible="{Binding HasCheck}">
-                            <TextBlock Text="Kilometerstände" Classes="h2" Margin="0,4,0,0" />
-                            <Border Classes="notice" Classes.ok="{Binding OdometerOk}" Classes.warn="{Binding OdometerHint}" Classes.danger="{Binding OdometerAlarm}">
-                                <StackPanel Spacing="4">
-                                    <TextBlock x:Name="OdometerHeadline" Text="{Binding OdometerHeadline}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                    <ItemsControl ItemsSource="{Binding OdometerFindings}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="sys:String">
-                                                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,1" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </Border>
-                            <ItemsControl x:Name="OdometerList" ItemsSource="{Binding OdometerRows}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Spacing="4" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:CheckRow">
-                                        <Border Classes="row" Classes.deviating="{Binding IsDeviating}" Classes.missing="{Binding !HasValue}">
-                                            <Grid ColumnDefinitions="92,*,Auto">
-                                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Name}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding Note}" FontSize="11" Classes="muted" TextWrapping="Wrap"
-                                                               IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                </StackPanel>
-                                                <TextBlock Grid.Column="2" Classes="value" Text="{Binding Value}" FontFamily="{StaticResource DisplayFont}"
-                                                           FontSize="18" FontWeight="SemiBold" FontFeatures="+tnum" VerticalAlignment="Center" Margin="12,0,0,0" />
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <TextBlock Text="Fahrgestellnummer (FIN)" Classes="h2" Margin="0,10,0,0" />
-                            <Border Classes="notice" Classes.ok="{Binding VinOk}" Classes.warn="{Binding VinHint}" Classes.danger="{Binding VinAlarm}">
-                                <StackPanel Spacing="4">
-                                    <TextBlock x:Name="VinHeadline" Text="{Binding VinHeadline}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                    <ItemsControl ItemsSource="{Binding VinFindings}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="sys:String">
-                                                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,1" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </Border>
-                            <ItemsControl x:Name="VinList" ItemsSource="{Binding VinRows}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Spacing="4" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:CheckRow">
-                                        <Border Classes="row" Classes.deviating="{Binding IsDeviating}" Classes.missing="{Binding !HasValue}">
-                                            <Grid ColumnDefinitions="92,*,Auto">
-                                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Name}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding Note}" FontSize="11" Classes="muted" TextWrapping="Wrap"
-                                                               IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                </StackPanel>
-                                                <TextBlock Grid.Column="2" Classes="value" Text="{Binding Value}" FontFamily="{StaticResource MonoFont}"
-                                                           FontSize="13" VerticalAlignment="Center" Margin="12,0,0,0" />
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-
-                        <Border Classes="panel" IsVisible="{Binding !IsLiveVehicle}" Margin="0,4,0,0">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Testfall im Simulator" FontWeight="SemiBold" />
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                    <ComboBox x:Name="ScenarioBox" ItemsSource="{Binding Scenarios}" SelectedItem="{Binding SelectedScenario}" HorizontalAlignment="Stretch" />
-                                    <Button x:Name="ApplyScenarioButton" Grid.Column="1" Content="Einspielen und prüfen" Command="{Binding ApplyScenarioCommand}" />
-                                </Grid>
-                                <TextBlock Text="{Binding SelectedScenario.Description}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                    <!-- Injektoren und Laufruhe: Abgleich je Zylinder, live -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="12">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Injektoren und Laufruhe" Classes="caption" />
+                                <TextBlock Text="{Binding InjectorNote}" Classes="muted" TextWrapping="Wrap" FontSize="13" />
                             </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </Border>
+                            <Border x:Name="InjectorBanner" Classes="notice" Classes.info="{Binding InjectorsUnknown}" Classes.ok="{Binding InjectorsOk}"
+                                    Classes.warn="{Binding InjectorsObserve}" Classes.danger="{Binding InjectorsWorn}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock x:Name="InjectorHeadline" Text="{Binding Injectors.Headline}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Injectors.Detail}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding CorrectionTitle}" FontWeight="SemiBold" FontSize="13" />
+                                    <controls:CylinderBars x:Name="CorrectionChart" Height="210" Bars="{Binding CorrectionBars}" Range="{Binding CorrectionRange}"
+                                                           OkLimit="{Binding InjectorLimits.Observe}" WornLimit="{Binding InjectorLimits.Worn}" ValueFormat="{Binding CorrectionFormat}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="Laufruhe [1/min]" FontWeight="SemiBold" FontSize="13" />
+                                    <controls:CylinderBars x:Name="SmoothnessChart" Height="210" Bars="{Binding SmoothnessBars}" Range="40"
+                                                           OkLimit="{Binding InjectorLimits.Smoothness}" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Spacing="4" IsVisible="{Binding HasSwitchTime}">
+                                <TextBlock Text="Schaltzeitabweichung der PD-Elemente [µs]" FontWeight="SemiBold" FontSize="13" />
+                                <controls:CylinderBars Height="180" Bars="{Binding SwitchTimeBars}" Range="130" WornLimit="{Binding InjectorLimits.SwitchTime}" ValueFormat="+0;-0;0" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding InjectorLegend}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                            <StackPanel Spacing="2" IsVisible="{Binding HasInjectorHints}">
+                                <TextBlock Text="Gegenprobe" FontWeight="SemiBold" />
+                                <ItemsControl ItemsSource="{Binding Injectors.Hints}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="sys:String">
+                                            <TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" FontSize="13" Margin="0,2" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <Border Classes="panel" IsVisible="{Binding !IsLiveVehicle}">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Im Simulator ausprobieren" FontWeight="SemiBold" />
+                                    <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                        <Button x:Name="WarmIdleButton" Content="Warmer Leerlauf" Command="{Binding SimWarmIdleCommand}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Zylinder" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                            <ComboBox x:Name="CylinderBox" ItemsSource="{Binding CylinderOptions}" SelectedItem="{Binding SelectedCylinder}" Width="70" />
+                                        </StackPanel>
+                                        <Button x:Name="WearInjectorButton" Content="Verschleiß einbauen" Command="{Binding SimWearInjectorCommand}" />
+                                        <Button Content="Neuzustand" Command="{Binding SimResetInjectorsCommand}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Gebrauchtwagen-Check -->
+                    <Border Classes="card" VerticalAlignment="Top">
+                        <StackPanel Spacing="12">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Gebrauchtwagen-Check" Classes="caption" />
+                                <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="13"
+                                           Text="Liest Kilometerstand und Fahrgestellnummer aus jedem Steuergerät, das sie speichert, und vergleicht sie. Ein zurückgedrehter Tacho oder ein getauschtes Steuergerät fällt so sofort auf." />
+                            </StackPanel>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBox x:Name="ReferenceVinBox" Text="{Binding ReferenceVin}" MaxLength="17"
+                                         PlaceholderText="FIN laut Fahrzeugschein (optional)" FontFamily="{StaticResource MonoFont}" />
+                                <Button x:Name="RunCheckButton" Grid.Column="1" Classes="accent" Content="Abgleich starten" Command="{Binding RunCheckCommand}" />
+                            </Grid>
+
+                            <StackPanel Spacing="6" IsVisible="{Binding HasCheck}">
+                                <TextBlock Text="Kilometerstände" Classes="h2" Margin="0,4,0,0" />
+                                <Border Classes="notice" Classes.ok="{Binding OdometerOk}" Classes.warn="{Binding OdometerHint}" Classes.danger="{Binding OdometerAlarm}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock x:Name="OdometerHeadline" Text="{Binding OdometerHeadline}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <ItemsControl ItemsSource="{Binding OdometerFindings}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="sys:String">
+                                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,1" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                                <ItemsControl x:Name="OdometerList" ItemsSource="{Binding OdometerRows}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Spacing="4" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:CheckRow">
+                                            <Border Classes="row" Classes.deviating="{Binding IsDeviating}" Classes.missing="{Binding !HasValue}">
+                                                <Grid ColumnDefinitions="92,*,Auto">
+                                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Note}" FontSize="11" Classes="muted" TextWrapping="Wrap"
+                                                                   IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="2" Classes="value" Text="{Binding Value}" FontFamily="{StaticResource DisplayFont}"
+                                                               FontSize="18" FontWeight="SemiBold" FontFeatures="+tnum" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="Fahrgestellnummer (FIN)" Classes="h2" Margin="0,10,0,0" />
+                                <Border Classes="notice" Classes.ok="{Binding VinOk}" Classes.warn="{Binding VinHint}" Classes.danger="{Binding VinAlarm}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock x:Name="VinHeadline" Text="{Binding VinHeadline}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <ItemsControl ItemsSource="{Binding VinFindings}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="sys:String">
+                                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,1" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                                <ItemsControl x:Name="VinList" ItemsSource="{Binding VinRows}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Spacing="4" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:CheckRow">
+                                            <Border Classes="row" Classes.deviating="{Binding IsDeviating}" Classes.missing="{Binding !HasValue}">
+                                                <Grid ColumnDefinitions="92,*,Auto">
+                                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Note}" FontSize="11" Classes="muted" TextWrapping="Wrap"
+                                                                   IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="2" Classes="value" Text="{Binding Value}" FontFamily="{StaticResource MonoFont}"
+                                                               FontSize="13" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <Border Classes="panel" IsVisible="{Binding !IsLiveVehicle}" Margin="0,4,0,0">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Testfall im Simulator" FontWeight="SemiBold" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <ComboBox x:Name="ScenarioBox" ItemsSource="{Binding Scenarios}" SelectedItem="{Binding SelectedScenario}" HorizontalAlignment="Stretch" />
+                                        <Button x:Name="ApplyScenarioButton" Grid.Column="1" Content="Einspielen und prüfen" Command="{Binding ApplyScenarioCommand}" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding SelectedScenario.Description}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
                 <StackPanel Grid.Column="1" Spacing="16">
 

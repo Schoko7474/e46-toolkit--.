@@ -68,7 +68,7 @@ public sealed class ServiceAndVehicleTests
         var (window, vm) = Ui.OpenMainWindow(Fast);
         Assert.Equal(VehicleCatalog.Default, vm.SelectedVehicle);
         var selector = window.FindControl<ComboBox>("VehicleSelector")!;
-        Assert.Equal(3, selector.ItemCount);
+        Assert.Equal(VehicleCatalog.All.Count, selector.ItemCount);
         await vm.Connection.ConnectCommand.ExecuteAsync(null);
         window.Navigate(vm.Dyno);
         Ui.Pump();
@@ -146,6 +146,101 @@ public sealed class ServiceAndVehicleTests
 
         await vm.SwitchVehicleAsync(VehicleCatalog.Default);
         Assert.Equal("e46-m47tu", vm.State.Profile.Id);
+        await vm.Connection.DisconnectCommand.ExecuteAsync(null);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("e46-330d", "m57tu_", 6000, "Fehler: Raildruck")]
+    [InlineData("e90-335i", "n54_", 7500, "Fehler: Zündspule")]
+    [InlineData("golf4-19tdi-arl", "arl_", 6000, "Fehler: PD-Element")]
+    [InlineData("golf5-20tdi-bkd", "bkd_", 6000, "Fehler: PD-Element")]
+    [InlineData("golf6-gti-cczb", "cczb_", 7500, "Fehler: Zündspule")]
+    public async Task Neue_Fahrzeuge_passen_alle_Seiten_an(string id, string mapPrefix, double tachMax, string trigger)
+    {
+        var vehicle = VehicleCatalog.Get(id);
+        var (window, vm) = Ui.OpenMainWindow(Fast);
+        await vm.SwitchVehicleAsync(vehicle);
+        Ui.Pump();
+
+        // Tacho: Skalen, Gänge und Messwerte des Fahrzeugs.
+        window.Navigate(vm.Dashboard);
+        Ui.Pump();
+        Assert.Equal(tachMax, vm.Dashboard.Gauges[0].Maximum);
+        Assert.Equal(vehicle.Drivetrain.GearRatios.Count, vm.Dashboard.GearOptions.Count);
+        Assert.All(vm.Dashboard.Gauges, g => Assert.NotNull(g.Definition));
+        await vm.Connection.ConnectCommand.ExecuteAsync(null);
+        vm.Dashboard.StartEngineCommand.Execute(null);
+        vm.Dashboard.Pedal = 60;
+        await Ui.WaitUntilAsync(() => vm.Dashboard.Gauges.All(g => g.Value is not null), TimeSpan.FromSeconds(10), "Tachowerte");
+        Ui.Pump();
+        Ui.Screenshot(window, $"20_{id}_tacho.png");
+        vm.Dashboard.Pedal = 0;
+
+        // Kombi in den Farben und Skalen des Fahrzeugs, VAG-Begriffe in der Codierung.
+        window.Navigate(vm.Coding);
+        vm.Coding.PreviewCluster = true;
+        Ui.Pump();
+        Assert.Equal(tachMax, vm.Coding.ClusterStyle.TachMaxRpm);
+        Assert.Equal(!vehicle.Engine.IsPetrol, vm.Coding.ClusterStyle.HasGlowLamp);
+        var names = vm.Coding.Ecus.SelectMany(e => e.Parameters).Select(p => p.Parameter.Name).ToList();
+        Assert.Equal(vehicle.IsVag, names.Contains("Coming Home"));
+        Assert.Equal(!vehicle.IsVag, names.Any(n => n.Contains("Angel Eyes", StringComparison.Ordinal)));
+        Ui.Screenshot(window, $"21_{id}_kombi.png");
+
+        // Fehlerspeicher: Auslöser passen zum Motor, Code landet im Steuergerät.
+        var item = vm.Faults.FaultTriggers.Single(t => t.Label == trigger);
+        await vm.Faults.TriggerFaultCommand.ExecuteAsync(item);
+        await vm.Faults.ReadAllCommand.ExecuteAsync(null);
+        var entry = vm.Faults.Groups.SelectMany(g => g.Entries).First(e => e.Entry.Code == item.Code);
+        Assert.NotNull(entry.Entry.Knowledge);
+
+        // Prüfstand: vier Test-Maps, Serienmessung ohne Schaden, Diagramme bis zur Höchstdrehzahl.
+        window.Navigate(vm.Dyno);
+        Ui.Pump();
+        vm.Dyno.AnimateRun = false;
+        Assert.Equal(4, vm.Dyno.TestMapItems.Count);
+        Assert.All(vm.Dyno.TestMapItems, m => Assert.StartsWith(mapPrefix, m.FileName, StringComparison.Ordinal));
+        Assert.StartsWith(mapPrefix, vm.Dyno.SuggestedFileName, StringComparison.Ordinal);
+        await vm.Dyno.RunCommand.ExecuteAsync(null);
+        Assert.False(vm.Dyno.Result!.HasDamage, vm.Dyno.Result.Summary);
+        Assert.InRange(vm.Dyno.Result.Points[^1].Rpm, Math.Min(E46.Tuning.DynoRunner.EndRpm(vehicle), vehicle.StockTune.RevLimitRpm) - 250, E46.Tuning.DynoRunner.EndRpm(vehicle));
+        Ui.Pump();
+        Ui.Screenshot(window, $"22_{id}_pruefstand.png");
+
+        await vm.Connection.DisconnectCommand.ExecuteAsync(null);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("e46-320cd", 4)]
+    [InlineData("e46-330d", 6)]
+    [InlineData("golf4-19tdi-arl", 4)]
+    public async Task Injektor_Abgleich_zeigt_Balken_und_warnt_bei_Verschleiss(string id, int cylinders)
+    {
+        var (window, vm) = Ui.OpenMainWindow(Fast);
+        await vm.SwitchVehicleAsync(VehicleCatalog.Get(id));
+        Ui.Pump();
+        await vm.Connection.ConnectCommand.ExecuteAsync(null);
+        window.Navigate(vm.Service);
+        Ui.Pump();
+        var service = vm.Service;
+        Assert.Equal(cylinders, service.CylinderOptions.Count);
+
+        await service.SimWarmIdleCommand.ExecuteAsync(null);
+        await Ui.WaitUntilAsync(() => service.InjectorsOk, TimeSpan.FromSeconds(15), "Alle Zylinder unauffällig");
+        Assert.Equal(cylinders, service.CorrectionBars.Count(b => b.Value is not null));
+
+        service.SelectedCylinder = cylinders;
+        await service.SimWearInjectorCommand.ExecuteAsync(null);
+        await Ui.WaitUntilAsync(() => service.InjectorsWorn, TimeSpan.FromSeconds(20), "Warnung Verschleiß");
+        await Ui.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Contains($"Zylinder {cylinders}", service.Injectors!.Headline, StringComparison.Ordinal);
+        Assert.Equal(CylinderVerdict.Worn, service.CorrectionBars[^1].Verdict);
+        Assert.Equal(service.HasSwitchTime ? 4 : 0, service.SwitchTimeBars.Count);
+        Ui.Pump();
+        Ui.Screenshot(window, $"16_injektoren_{id}.png");
+
+        await service.SimResetInjectorsCommand.ExecuteAsync(null);
+        await Ui.WaitUntilAsync(() => !service.InjectorsWorn, TimeSpan.FromSeconds(20), "Warnung verschwindet");
         await vm.Connection.DisconnectCommand.ExecuteAsync(null);
     }
 

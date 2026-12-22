@@ -41,7 +41,7 @@ public sealed record DamageEvent(DamageLimit Limit, double Peak, double AtRpm, d
         Limit.Signal switch
         {
             DamageLimits.BoostRelSignal => "0.00",
-            EngineModel.Soot => "0.0",
+            EngineModel.Soot or EngineModel.KnockRetard => "0.0",
             _ => "0",
         },
         CultureInfo.GetCultureInfo("de-DE"));
@@ -74,6 +74,12 @@ public sealed record DamageLimits
     /// <summary>Auslegungsdruck der Einspritzanlage (für die Erklärtexte).</summary>
     public double RailDesignBar { get; init; } = 1600;
 
+    /// <summary>Warnung Klopfregelung (Benziner): Zündwinkelrücknahme in °KW.</summary>
+    public double KnockDegrees { get; init; } = 6;
+
+    /// <summary>Fahrzeug, für das die Grenzen gelten (Bauteilnamen und Erklärtexte).</summary>
+    public VehicleSpec Vehicle { get; init; } = VehicleCatalog.Default;
+
     /// <summary>Lader-Bezeichnung (für die Erklärtexte).</summary>
     public string ChargerText { get; init; } = "Der VNT-Lader";
 
@@ -82,44 +88,59 @@ public sealed record DamageLimits
     {
         ArgumentNullException.ThrowIfNull(vehicle);
         var engine = vehicle.Engine;
-        return vehicle.Engine.Code switch
+        if (engine.Code == "M47TU")
         {
-            "M47TU" => new DamageLimits(),
-            "N47" => new DamageLimits
-            {
-                BoostRelBar = 1.75,
-                RailBar = engine.RailDesignBar + 100,
-                TorqueNm = vehicle.Drivetrain.ClutchTorqueNm,
-                EngineCode = engine.Code,
-                RailDesignBar = engine.RailDesignBar,
-            },
-            _ => new DamageLimits
-            {
-                BoostRelBar = 2.65,
-                RailBar = engine.RailDesignBar + 100,
-                TorqueNm = vehicle.Drivetrain.ClutchTorqueNm,
-                EngineCode = engine.Code,
-                RailDesignBar = engine.RailDesignBar,
-                ChargerText = "Die zweistufige Aufladung",
-            },
+            return new DamageLimits();
+        }
+
+        var limits = new DamageLimits
+        {
+            Vehicle = vehicle,
+            EngineCode = engine.Code,
+            RailDesignBar = engine.RailDesignBar,
+            RailBar = engine.RailDesignBar + (engine.IsPetrol ? 20 : 100),
+            EgtC = engine.ExhaustLimitC,
+            TorqueNm = vehicle.Drivetrain.ClutchTorqueNm,
+        };
+        return engine.Code switch
+        {
+            "N57Z" => limits with { BoostRelBar = 2.65, ChargerText = "Die zweistufige Aufladung" },
+            "M57TU" => limits with { BoostRelBar = 1.80 },
+            "N54" => limits with { BoostRelBar = 1.30, ChargerText = "Die beiden kleinen Turbolader" },
+            "CCZB" => limits with { BoostRelBar = 1.45, ChargerText = "Der K03-Lader" },
+            _ => limits,
         };
     }
 
-    public IReadOnlyList<DamageLimit> ToList() =>
-    [
-        new("turbo", BoostRelSignal, "Ladedruck", "bar", BoostRelBar, DamageSeverity.Damage, "Turbolader",
-            $"{ChargerText} arbeitet außerhalb des Kennfelds: Die Laderdrehzahl übersteigt die Freigabe – Lagerschaden, Verdichter- oder Turbinenrad kann bersten."),
-        new("rail", EngineModel.RailActual, "Raildruck", "bar", RailBar, DamageSeverity.Damage, "Injektoren / Hochdruckpumpe",
-            string.Create(CultureInfo.GetCultureInfo("de-DE"), $"Injektoren und Hochdruckpumpe des {EngineCode} sind für ca. {RailDesignBar:0} bar ausgelegt. Darüber drohen undichte Düsen, Nadelverschleiß und Pumpenschaden – Späne zerstören dann die ganze Einspritzanlage.")),
-        new("egt", EngineModel.ExhaustTemperature, "Abgastemperatur", "°C", EgtC, DamageSeverity.Damage, "Kolben",
-            "Zu viel Kraftstoff für die vorhandene Luft: Die Verbrennung läuft lange nach, Kolbenboden und Ringstege überhitzen und schmelzen an; auch die Turbine wird thermisch überlastet."),
-        new("torque", EngineModel.Torque, "Drehmoment", "Nm", TorqueNm, DamageSeverity.Warning, EngineCode == "N57Z" ? "Automatikgetriebe (8HP70)" : "Kupplung / Zweimassenschwungrad",
-            EngineCode == "N57Z"
-                ? "Das 8HP70 ist für ca. 700 Nm freigegeben. Darüber rutschen die Kupplungen im Getriebe, Wandlerüberbrückung und Lamellen verschleißen schnell."
-                : "Serienkupplung und ZMS sind für das Seriendrehmoment ausgelegt. Deutlich mehr führt zu Rutschen und ZMS-Schäden."),
-        new("soot", EngineModel.Soot, "Rauchtrübung", "1/m", SootK, DamageSeverity.Warning, "Rauchbegrenzer",
-            "Sichtbarer Schwarzrauch: Der Rauchbegrenzer lässt zu wenig Luftüberschuss zu. Folge: Verkokung von AGR und Ansaugtrakt, hohe Abgastemperatur."),
-    ];
+    public IReadOnlyList<DamageLimit> ToList()
+    {
+        var petrol = Vehicle.Engine.IsPetrol;
+        var pd = Vehicle.Engine.IsUnitInjector;
+        var automatic = Vehicle.Drivetrain.Automatic;
+        return
+        [
+            new("turbo", BoostRelSignal, "Ladedruck", "bar", BoostRelBar, DamageSeverity.Damage, "Turbolader",
+                $"{ChargerText} arbeitet außerhalb des Kennfelds: Die Laderdrehzahl übersteigt die Freigabe – Lagerschaden, Verdichter- oder Turbinenrad kann bersten."),
+            new("rail", EngineModel.RailActual, pd ? "PD-Einspritzdruck" : "Raildruck", "bar", RailBar, DamageSeverity.Damage,
+                pd ? "PD-Elemente / Nockenwelle" : "Injektoren / Hochdruckpumpe",
+                pd
+                    ? string.Create(CultureInfo.GetCultureInfo("de-DE"), $"Die Pumpe-Düse-Elemente des {EngineCode} sind für ca. {RailDesignBar:0} bar ausgelegt. Darüber laufen Nocken und Rollenkipphebel ein und die Elementdichtungen versagen.")
+                    : string.Create(CultureInfo.GetCultureInfo("de-DE"), $"Injektoren und Hochdruckpumpe des {EngineCode} sind für ca. {RailDesignBar:0} bar ausgelegt. Darüber drohen undichte Düsen, Nadelverschleiß und Pumpenschaden – Späne zerstören dann die ganze Einspritzanlage.")),
+            new("egt", EngineModel.ExhaustTemperature, "Abgastemperatur", "°C", EgtC, DamageSeverity.Damage, petrol ? "Kolben / Turbine" : "Kolben",
+                petrol
+                    ? "Zu mageres Gemisch und zu späte Zündung bei hohem Ladedruck: Kolbenböden und Ringstege brennen durch, das Turbinengehäuse reißt."
+                    : "Zu viel Kraftstoff für die vorhandene Luft: Die Verbrennung läuft lange nach, Kolbenboden und Ringstege überhitzen und schmelzen an; auch die Turbine wird thermisch überlastet."),
+            new("torque", EngineModel.Torque, "Drehmoment", "Nm", TorqueNm, DamageSeverity.Warning, automatic ? "Automatikgetriebe (8HP70)" : "Kupplung / Zweimassenschwungrad",
+                automatic
+                    ? "Das 8HP70 ist für ca. 700 Nm freigegeben. Darüber rutschen die Kupplungen im Getriebe, Wandlerüberbrückung und Lamellen verschleißen schnell."
+                    : "Serienkupplung und ZMS sind für das Seriendrehmoment ausgelegt. Deutlich mehr führt zu Rutschen und ZMS-Schäden."),
+            petrol
+                ? new("knock", EngineModel.KnockRetard, "Zündwinkelrücknahme", "°KW", KnockDegrees, DamageSeverity.Warning, "Klopfregelung",
+                    "Der Motor klopft und die Klopfregelung nimmt den Zündwinkel weit zurück: Leistung sinkt, die Abgastemperatur steigt. Mehr Ladedruck bringt hier nichts mehr.")
+                : new("soot", EngineModel.Soot, "Rauchtrübung", "1/m", SootK, DamageSeverity.Warning, "Rauchbegrenzer",
+                    "Sichtbarer Schwarzrauch: Der Rauchbegrenzer lässt zu wenig Luftüberschuss zu. Folge: Verkokung von AGR und Ansaugtrakt, hohe Abgastemperatur."),
+        ];
+    }
 }
 
 /// <summary>
@@ -224,7 +245,8 @@ public sealed record DynoPoint(
     double RailBar,
     double EgtC,
     double SootK,
-    double Lambda);
+    double Lambda,
+    double KnockDegrees = 0);
 
 /// <summary>Ergebnis einer Prüfstandsmessung.</summary>
 public sealed record DynoResult(
@@ -253,8 +275,14 @@ public sealed record DynoResult(
 public static class DynoRunner
 {
     public const double StartRpm = 1500;
-    public const double EndRpm = 5000;
     public const double StepRpm = 250;
+
+    /// <summary>Höchste Messdrehzahl: Diesel 5000 1/min, Benziner 7000 1/min.</summary>
+    public static double EndRpm(VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        return vehicle.Engine.IsPetrol ? 7000 : 5000;
+    }
 
     public static DynoResult Run(
         TuneMap tune,
@@ -288,8 +316,8 @@ public static class DynoRunner
         engine.Advance(TimeSpan.FromSeconds(3)); // Anfahren der ersten Stufe
         time += 3;
 
-        // Gemessen wird bis 5000 1/min oder bis zur Abregeldrehzahl des Datenstands (Serie: 4750 1/min).
-        var lastRpm = Math.Min(EndRpm, tune.RevLimitRpm);
+        // Gemessen wird bis zur Enddrehzahl oder bis zur Abregeldrehzahl des Datenstands (M47TU Serie: 4750 1/min).
+        var lastRpm = Math.Min(EndRpm(vehicle), tune.RevLimitRpm);
         for (var rpm = StartRpm; rpm <= lastRpm + 1; rpm += StepRpm)
         {
             engine.BrakeRpm = rpm;
@@ -326,7 +354,8 @@ public static class DynoRunner
             Avg(EngineModel.RailActual),
             Avg(EngineModel.ExhaustTemperature),
             Avg(EngineModel.Soot),
-            Avg(EngineModel.Lambda));
+            Avg(EngineModel.Lambda),
+            Avg(EngineModel.KnockRetard));
     }
 
     private sealed class FrozenClock : TimeProvider

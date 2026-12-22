@@ -1,0 +1,163 @@
+// Reparaturhilfe für die Pumpe-Düse-Motoren im Fahrzeugkatalog (ARL, BKD).
+// Ergänzt bzw. ersetzt Einträge aus dtc_m47tu.json; Zuordnung im Simulator nachgebildet ("verified": false).
+// Zahlen sind Richtwerte und ersetzen keine Werkstattunterlagen.
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "ecu": "DDE",
+      "code": "P0269",
+      "title": "Zylinder 3 – Mengenabweichung (PD-Element)",
+      "meaning": "Zylinder 3 weicht im Leerlauf von den anderen ab. Die Leerlaufruheregelung (Messwertblock 013) muss stark ausgleichen.",
+      "symptoms": [
+        "Unrunder Leerlauf, Schütteln",
+        "Nageln",
+        "Kraftstoff im Motoröl bei undichten Elementdichtungen"
+      ],
+      "causes": [
+        {
+          "part": "PD-Element Zylinder 3 (Magnetventil)",
+          "likelihood": "Hoch",
+          "why": "Schaltzeit weicht ab: Beginn und Menge der Einspritzung stimmen nicht mehr (Messwertblock 023)."
+        },
+        {
+          "part": "Nockenwelle / Rollenkipphebel eingelaufen",
+          "likelihood": "Hoch",
+          "why": "Beim PD-Motor treibt die Nockenwelle die Elemente an. Verschleiß durch falsches Öl ist typisch."
+        },
+        {
+          "part": "Kabelbaum im Zylinderkopf",
+          "likelihood": "Mittel",
+          "why": "Übergangswiderstände am Stecker der PD-Elemente."
+        },
+        {
+          "part": "Dichtringe des PD-Elements",
+          "likelihood": "Mittel",
+          "why": "Kraftstoff läuft in den Rücklauf oder ins Öl."
+        },
+        {
+          "part": "Kompression",
+          "likelihood": "Gering",
+          "why": "Undichte Ventile oder Kolbenringe."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Messwertblock 013 ablesen",
+          "how": "Motor warm (über 80 °C), Leerlauf, Verbraucher aus.",
+          "expected": "Alle Zylinder innerhalb ±2 mg/Hub, Grenze ±2,8 mg/Hub.",
+          "liveData": [
+            "inj_corr_1",
+            "inj_corr_2",
+            "inj_corr_3",
+            "inj_corr_4"
+          ]
+        },
+        {
+          "title": "Schaltzeitabweichung vergleichen",
+          "how": "Messwertblock 023 im Leerlauf ablesen.",
+          "expected": "Alle vier Werte ähnlich.",
+          "liveData": [
+            "pd_dev_1",
+            "pd_dev_2",
+            "pd_dev_3",
+            "pd_dev_4"
+          ]
+        },
+        {
+          "title": "Synchronwinkel prüfen",
+          "how": "Messwertblock 004 im Leerlauf.",
+          "expected": "Zwischen −1 und +1 °KW.",
+          "liveData": [
+            "sync_angle"
+          ]
+        },
+        {
+          "title": "Nockenwelle ansehen",
+          "how": "Ventildeckel abnehmen, Nocken und Kipphebelrollen von Zylinder 3 mit den anderen vergleichen.",
+          "expected": "Keine Laufspuren oder Kantenbildung."
+        }
+      ],
+      "beforeClear": [
+        "Nur Öl nach VW 505.01 bzw. 507.00 verwenden.",
+        "Nach dem Tausch eines PD-Elements die Grundeinstellung nach Werkstattdaten durchführen."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DDE",
+      "code": "P0299",
+      "title": "Ladedruck zu niedrig (Regelabweichung)",
+      "meaning": "Der Ladedruck bleibt unter Last deutlich unter dem Sollwert (Messwertblock 011). Das Motorsteuergerät geht in den Notlauf.",
+      "symptoms": [
+        "Kein Durchzug ab ca. 2000 1/min",
+        "Notlauf bis zum Neustart",
+        "Pfeifen oder Zischen"
+      ],
+      "causes": [
+        {
+          "part": "Unterdruckschläuche zum Magnetventil N75 und zur VNT-Dose",
+          "likelihood": "Hoch",
+          "why": "Die Schläuche werden porös oder scheuern durch."
+        },
+        {
+          "part": "Ladeluftschläuche / Ladeluftkühler",
+          "likelihood": "Hoch",
+          "why": "Steckverbindungen mit O-Ring und Klammer lösen sich, Schlauch unten am Kühler reißt."
+        },
+        {
+          "part": "Magnetventil N75",
+          "likelihood": "Mittel",
+          "why": "Ventil hängt oder ist undicht."
+        },
+        {
+          "part": "Leitschaufeln verkokt / VNT-Dose undicht",
+          "likelihood": "Mittel",
+          "why": "Verstellung folgt nicht mehr."
+        },
+        {
+          "part": "Tandempumpe (Unterdruck)",
+          "likelihood": "Gering",
+          "why": "Zu wenig Unterdruck im ganzen System."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Messwertblock 011 unter Volllast",
+          "how": "Auf dem Prüfstand oder abgesperrtem Gelände im 3. Gang von 1500 bis 4000 1/min Vollgas.",
+          "expected": "Ist folgt Soll (höchstens ca. 150 mbar Abweichung).",
+          "liveData": [
+            "boost_set",
+            "boost_act",
+            "boost_duty",
+            "rpm"
+          ]
+        },
+        {
+          "title": "Unterdruckschläuche prüfen",
+          "how": "Schläuche an N75, VNT-Dose und Vakuumbehälter biegen und auf Risse prüfen.",
+          "expected": "Keine Risse, fester Sitz."
+        },
+        {
+          "title": "VNT-Dose mit Handvakuumpumpe testen",
+          "how": "Ca. 600 mbar anlegen und Gestänge beobachten.",
+          "expected": "Bewegt sich gleichmäßig, Unterdruck bleibt stehen."
+        },
+        {
+          "title": "Drucksensor plausibilisieren",
+          "how": "Zündung an, Motor aus: Ladedruck und Atmosphärendruck vergleichen.",
+          "expected": "Innerhalb ca. ±30 mbar.",
+          "liveData": [
+            "boost_act",
+            "patm"
+          ]
+        }
+      ],
+      "beforeClear": [
+        "Ursache beheben, sonst kommt der Fehler bei der nächsten Volllast wieder.",
+        "Nach dem Löschen Messwertblock 011 erneut unter Last prüfen."
+      ],
+      "verified": false
+    }
+  ]
+}

@@ -1,8 +1,9 @@
 using E46.Core.Faults;
+using E46.Core.Vehicles;
 
 namespace E46.Simulator;
 
-/// <summary>Typische M47TU-Defekte, die der Simulator gezielt auslösen kann.</summary>
+/// <summary>Typische Defekte, die der Simulator gezielt auslösen kann (Auswahl je Fahrzeug: <see cref="SimFaultCatalog.For"/>).</summary>
 public enum SimFault
 {
     VntVacuumLeak,
@@ -19,6 +20,12 @@ public enum SimFault
     ThermostatStuckOpen,
     AlternatorWeak,
     LowBeamLeft,
+
+    // Nur Benziner
+    IgnitionCoilCylinder2,
+    KnockSensor,
+    CamshaftTiming,
+    CrankcaseVentLeak,
 }
 
 /// <summary>Beschreibung eines simulierbaren Defekts (für die Knöpfe im Simulator).</summary>
@@ -72,7 +79,88 @@ public static class SimFaultCatalog
             "LSZ", "21", "Kontrollleuchte Lampendefekt, Abblendlicht links aus"),
     ];
 
+    /// <summary>Beschreibung für den M47TU (E46 320cd).</summary>
     public static SimFaultInfo Get(SimFault fault) => All.Single(f => f.Fault == fault);
+
+    /// <summary>Beschreibung passend zum Fahrzeug.</summary>
+    public static SimFaultInfo Get(SimFault fault, VehicleSpec vehicle) => For(vehicle).Single(f => f.Fault == fault);
+
+    /// <summary>Defekte, die es an einem Fahrzeug gibt – mit den dort üblichen Bauteilen und Fehlercodes.</summary>
+    public static IReadOnlyList<SimFaultInfo> For(VehicleSpec vehicle)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        var engine = vehicle.Engine;
+        var lamp = Get(SimFault.LowBeamLeft) with
+        {
+            Description = $"Glühlampe Abblendlicht links durchgebrannt (Lampenüberwachung {vehicle.LightModuleName}).",
+        };
+        if (engine.IsPetrol)
+        {
+            return [.. Petrol(vehicle), Get(SimFault.ThermostatStuckOpen), Get(SimFault.AlternatorWeak), lamp];
+        }
+
+        if (engine.IsUnitInjector)
+        {
+            return [.. All.Where(f => f.Fault is not (SimFault.FuelFilterClogged or SimFault.RailRegulator or SimFault.SwirlFlapActuator
+                    or SimFault.InjectorCylinder3 or SimFault.LowBeamLeft or SimFault.MafDrift)),
+                new(SimFault.MafDrift, "Luftmassenmesser (G70) verschmutzt",
+                    "Der LMM misst zu wenig Luft. Das Motorsteuergerät begrenzt dadurch die Einspritzmenge (Rauchbegrenzung, MWB 003/008).",
+                    "DDE", "P0101", "Zäher Motor, deutlich weniger Leistung"),
+                new(SimFault.InjectorCylinder3, "PD-Element Zylinder 3 verschlissen",
+                    "Magnetventil oder Pumpenelement der Pumpe-Düse-Einheit arbeitet ungleichmäßig: Mengenabweichung in MWB 013, Schaltzeitabweichung in MWB 023.",
+                    "DDE", "P0269", "Unrunder Leerlauf, Nageln, Motor schüttelt"),
+                lamp];
+        }
+
+        return [.. All.Where(f => f.Fault != SimFault.LowBeamLeft), lamp];
+    }
+
+    private static IEnumerable<SimFaultInfo> Petrol(VehicleSpec vehicle)
+    {
+        var twin = vehicle.Engine.Cylinders > 4;
+        yield return new(SimFault.VntVacuumLeak,
+            twin ? "Wastegate-Steller undicht (Lader rasseln)" : "Ladedruckregelventil N75 defekt",
+            twin
+                ? "Unterdruckversorgung oder Gestänge der Wastegates hat Spiel: Die Klappen schließen nicht, der Ladedruck fehlt."
+                : "Das Magnetventil für die Ladedruckbegrenzung lässt das Wastegate offen: kein Ladedruck.",
+            "DDE", "P0299", "Kein Ladedruck unter Last, Notlauf, Leistungsverlust");
+        yield return new(SimFault.VntSticking, "Wastegate klemmt geschlossen",
+            "Das Wastegate öffnet nicht: Der Ladedruck läuft über den Sollwert.",
+            "DDE", "P0234", "Ladedruck schießt über Sollwert, danach Notlauf");
+        yield return new(SimFault.ChargePipeLeak,
+            twin ? "Ladeluftrohr abgerutscht" : "Schubumluftventil N249 undicht",
+            twin
+                ? "Das Kunststoffrohr zwischen Ladeluftkühler und Drosselklappe ist gerissen oder abgesprungen."
+                : "Die Membran des Schubumluftventils ist gerissen: Ladeluft strömt vor den Verdichter zurück.",
+            "DDE", "P0299", "Zischen, kein Ladedruck, Notlauf");
+        yield return new(SimFault.MafDrift, "Luftmasse unplausibel",
+            "Gemessene Luftmasse zu klein (Sensor verschmutzt oder Falschluft): Das Gemisch wird über die Lambdasonde nachgeregelt.",
+            "DDE", "P0101", "Zäher Motor, Gemischkorrektur hoch");
+        yield return new(SimFault.FuelFilterClogged, "Kraftstoff-Hochdruckpumpe verschlissen",
+            "Die Hochdruckpumpe hält den Raildruck unter Last nicht" + (vehicle.Engine.Code == "CCZB" ? " (Rollenstößel und Nocken prüfen)." : " (bekannte Schwachstelle der frühen Pumpen)."),
+            "DDE", "P0087", "Lange Startzeit, Ruckeln, Notlauf bei Volllast");
+        yield return new(SimFault.RailRegulator, "Mengensteuerventil der Hochdruckpumpe defekt",
+            "Das Ventil regelt den Raildruck nicht sauber: zu hoch und schwankend.",
+            "DDE", "P0088", "Ruckeln, Notlauf");
+        yield return new(SimFault.InjectorCylinder3, "Injektor Zylinder 3 verschlissen",
+            "Der Hochdruckinjektor spritzt zu wenig oder tropft nach: Verbrennungsaussetzer.",
+            "DDE", "P0303", "Unrunder Leerlauf, Ruckeln, Kraftstoffgeruch");
+        yield return new(SimFault.IgnitionCoilCylinder2, "Zündspule Zylinder 2 defekt",
+            "Die Stabzündspule liefert keinen sicheren Funken.",
+            "DDE", "P0302", "Motor schüttelt, Aussetzer unter Last");
+        yield return new(SimFault.KnockSensor, "Klopfsensor ohne Signal",
+            "Ohne Klopfsignal fährt das Steuergerät einen späten Sicherheitszündwinkel.",
+            "DDE", "P0327", "Weniger Leistung, höhere Abgastemperatur");
+        yield return new(SimFault.CamshaftTiming,
+            twin ? "VANOS-Verstellung träge" : "Steuerkette gelängt",
+            twin
+                ? "Magnetventil oder Verstelleinheit der Einlassnockenwelle verschmutzt: Istwinkel folgt dem Sollwert nicht."
+                : "Kettenspanner und Steuerkette haben Spiel: Nockenwelle steht nicht mehr passend zur Kurbelwelle.",
+            "DDE", "P0016", twin ? "Unrunder Leerlauf, wenig Drehmoment unten" : "Rasseln beim Kaltstart – Motor nicht weiterfahren!");
+        yield return new(SimFault.CrankcaseVentLeak, "Kurbelgehäuseentlüftung undicht",
+            "Die Membran der Entlüftung ist gerissen: Falschluft, das Gemisch magert ab.",
+            "DDE", "P0171", "Pfeifen im Leerlauf, Gemischkorrektur hoch");
+    }
 
     /// <summary>2-Byte-Rohcode für die DDE (SAE J2012) bzw. 1-Byte-Code für DS2.</summary>
     public static ushort RawCode(SimFaultInfo info) =>

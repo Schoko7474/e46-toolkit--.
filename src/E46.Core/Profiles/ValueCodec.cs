@@ -14,6 +14,7 @@ public static class ValueCodec
         RawType.U8 or RawType.S8 => 1,
         RawType.U16BE or RawType.U16LE or RawType.S16BE or RawType.S16LE => 2,
         RawType.U32BE or RawType.U32LE => 4,
+        RawType.Vag => VagFormula.Size,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 
@@ -92,6 +93,17 @@ public static class ValueCodec
     public static double Decode(ReadOnlySpan<byte> blockData, MeasurementDefinition measurement)
     {
         ArgumentNullException.ThrowIfNull(measurement);
+        if (measurement.Type == RawType.Vag)
+        {
+            if (measurement.Offset + VagFormula.Size > blockData.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(blockData), $"Messwert '{measurement.Id}' liegt außerhalb der Antwort ({blockData.Length} Byte).");
+            }
+
+            // Die Formelnummer kommt vom Steuergerät, nicht aus dem Profil.
+            return VagFormula.Decode(blockData[measurement.Offset], blockData[measurement.Offset + 1], blockData[measurement.Offset + 2]);
+        }
+
         var raw = ReadRaw(blockData, measurement.Offset, measurement.Type);
         return (raw * measurement.Factor) + measurement.Add;
     }
@@ -100,6 +112,15 @@ public static class ValueCodec
     public static void Encode(Span<byte> blockData, MeasurementDefinition measurement, double physical)
     {
         ArgumentNullException.ThrowIfNull(measurement);
+        if (measurement.Type == RawType.Vag)
+        {
+            var (a, b) = VagFormula.Encode(measurement.Formula, physical);
+            blockData[measurement.Offset] = (byte)measurement.Formula;
+            blockData[measurement.Offset + 1] = a;
+            blockData[measurement.Offset + 2] = b;
+            return;
+        }
+
         var raw = (long)Math.Round((physical - measurement.Add) / measurement.Factor, MidpointRounding.AwayFromZero);
         WriteRaw(blockData, measurement.Offset, measurement.Type, raw);
     }

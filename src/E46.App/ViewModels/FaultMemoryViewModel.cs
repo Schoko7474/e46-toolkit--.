@@ -208,23 +208,41 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
             Groups.Add(new EcuFaultGroupViewModel(ecu));
         }
 
-        SimFaults = [.. SimFaultCatalog.All.Select(info => new SimFaultToggleViewModel(info, ApplySimFault))];
+        SimFaults = [.. SimFaultCatalog.For(state.Vehicle).Select(info => new SimFaultToggleViewModel(info, ApplySimFault))];
         FaultTriggers =
         [
             Trigger("Fehler auslösen: LMM", SimFault.MafDrift),
             Trigger("Fehler: Ladedruck", SimFault.VntVacuumLeak),
-            Trigger("Fehler: Glühkerze", SimFault.GlowPlugCylinder2),
-            Trigger("Fehler: AGR-Ventil", SimFault.EgrStuckOpen),
-            Trigger("Fehler: Raildruck", SimFault.FuelFilterClogged),
+            .. state.Vehicle.Engine switch
+            {
+                { IsPetrol: true } => new[]
+                {
+                    Trigger("Fehler: Zündspule", SimFault.IgnitionCoilCylinder2),
+                    Trigger("Fehler: Klopfsensor", SimFault.KnockSensor),
+                    Trigger("Fehler: Raildruck", SimFault.FuelFilterClogged),
+                },
+                { IsUnitInjector: true } =>
+                [
+                    Trigger("Fehler: Glühkerze", SimFault.GlowPlugCylinder2),
+                    Trigger("Fehler: AGR-Ventil", SimFault.EgrStuckOpen),
+                    Trigger("Fehler: PD-Element", SimFault.InjectorCylinder3),
+                ],
+                _ =>
+                [
+                    Trigger("Fehler: Glühkerze", SimFault.GlowPlugCylinder2),
+                    Trigger("Fehler: AGR-Ventil", SimFault.EgrStuckOpen),
+                    Trigger("Fehler: Raildruck", SimFault.FuelFilterClogged),
+                ],
+            },
             Trigger("Fehler: Abblendlicht links", SimFault.LowBeamLeft),
         ];
-        RandomFaultTrigger = new($"Zufälligen {state.Vehicle.Engine.Code}-Fehler erzeugen", "DDE", null, IsRandom: true);
+        RandomFaultTrigger = new($"Zufälligen {state.Vehicle.Engine.Code}-Fehler erzeugen", state.Vehicle.Engine.EcuKind, null, IsRandom: true);
         _state.PropertyChanged += OnStateChanged;
     }
 
     private FaultTriggerItem Trigger(string label, SimFault fault)
     {
-        var info = SimFaultCatalog.Get(fault);
+        var info = SimFaultCatalog.Get(fault, _state.Vehicle);
         var ecu = _state.Profile.Ecus.FirstOrDefault(e => e.Id == info.EcuId)?.Label ?? info.EcuId;
         return new FaultTriggerItem(label, info.EcuId == "DDE" ? info.Code : $"{ecu} {info.Code}", fault);
     }
@@ -278,7 +296,7 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
 
     private SimFault PickRandomFault(EngineModel engine)
     {
-        var candidates = SimFaultCatalog.All.Where(f => f.EcuId == "DDE").Select(f => f.Fault).ToList();
+        var candidates = SimFaultCatalog.For(_state.Vehicle).Where(f => f.EcuId == "DDE").Select(f => f.Fault).ToList();
         var fresh = candidates.Where(f => !engine.IsFaultActive(f)).ToList();
         var pool = fresh.Count > 0 ? fresh : candidates;
         return pool[Random.Shared.Next(pool.Count)];
@@ -519,7 +537,7 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
     {
         var de = CultureInfo.GetCultureInfo("de-DE");
         var sb = new StringBuilder();
-        sb.AppendLine(CultureInfo.InvariantCulture, $"E46 Toolkit – Fehlerspeicher {label}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Fluxbolt – Fehlerspeicher {label}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"{DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", de)} · {(_state.IsSimulation ? "Simulator" : "Fahrzeug")}");
         sb.AppendLine("Hinweis: Code-Zuordnung am echten Fahrzeug noch unbestätigt.");
         sb.AppendLine();
@@ -587,7 +605,7 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
         }
 
         sim.Engine.SetFault(fault, active);
-        var info = SimFaultCatalog.Get(fault);
+        var info = SimFaultCatalog.Get(fault, _state.Vehicle);
         StatusMessage = active
             ? $"Simulator: Defekt eingebaut – {info.Title}. Symptom: {info.Symptom}."
             : $"Simulator: {info.Title} repariert. Der gespeicherte Fehler bleibt bis zum Löschen.";

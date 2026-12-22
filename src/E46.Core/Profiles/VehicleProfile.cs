@@ -22,6 +22,9 @@ public enum RawType
     S16LE,
     U32BE,
     U32LE,
+
+    /// <summary>VAG-Messwertblock: Formelnummer, a, b (<see cref="VagFormula"/>).</summary>
+    Vag,
 }
 
 public enum IdentEncoding
@@ -169,6 +172,9 @@ public sealed record MeasurementDefinition
     public double Factor { get; init; } = 1.0;
 
     public double Add { get; init; }
+
+    /// <summary>VAG-Messwertformel (nur bei <see cref="RawType.Vag"/>).</summary>
+    public int Formula { get; init; }
 
     public int Decimals { get; init; }
 

@@ -5,12 +5,14 @@ namespace E46.Core.Tuning;
 /// <summary>Eine Kennlinie über der Drehzahl (lineare Interpolation, außen konstant).</summary>
 public sealed class RpmCurve
 {
-    public RpmCurve(string id, string name, string unit, IReadOnlyList<double> values)
+    /// <param name="axis">Drehzahlachse (Standard: <see cref="TuneMap.RpmAxis"/>, Diesel).</param>
+    public RpmCurve(string id, string name, string unit, IReadOnlyList<double> values, IReadOnlyList<double>? axis = null)
     {
         ArgumentNullException.ThrowIfNull(values);
-        if (values.Count != TuneMap.RpmAxis.Count)
+        Axis = axis ?? TuneMap.RpmAxis;
+        if (values.Count != Axis.Count)
         {
-            throw new ArgumentException($"Kennlinie '{id}' braucht {TuneMap.RpmAxis.Count} Stützstellen, hat {values.Count}.", nameof(values));
+            throw new ArgumentException($"Kennlinie '{id}' braucht {Axis.Count} Stützstellen, hat {values.Count}.", nameof(values));
         }
 
         Id = id;
@@ -27,11 +29,14 @@ public sealed class RpmCurve
 
     public IReadOnlyList<double> Values { get; }
 
+    /// <summary>Drehzahlen der Stützstellen [1/min].</summary>
+    public IReadOnlyList<double> Axis { get; }
+
     public double Max => Values.Max();
 
     public double At(double rpm)
     {
-        var axis = TuneMap.RpmAxis;
+        var axis = Axis;
         if (rpm <= axis[0])
         {
             return Values[0];
@@ -49,7 +54,7 @@ public sealed class RpmCurve
         return Values[^1];
     }
 
-    public RpmCurve With(IReadOnlyList<double> values) => new(Id, Name, Unit, values);
+    public RpmCurve With(IReadOnlyList<double> values) => new(Id, Name, Unit, values, Axis);
 
     public RpmCurve Scale(double factor) => With([.. Values.Select(v => v * factor)]);
 
@@ -65,8 +70,11 @@ public sealed class RpmCurve
 /// </summary>
 public sealed class TuneMap
 {
-    /// <summary>Gemeinsame Drehzahlachse aller Kennlinien [1/min].</summary>
+    /// <summary>Drehzahlachse der Diesel-Kennlinien [1/min] (Standard).</summary>
     public static IReadOnlyList<double> RpmAxis { get; } = [1000, 1250, 1500, 1750, 2000, 2500, 3000, 3500, 4000, 4500, 4750];
+
+    /// <summary>Drehzahlachse der Benziner-Kennlinien [1/min] (gleich viele Stützstellen, bis 7000).</summary>
+    public static IReadOnlyList<double> PetrolRpmAxis { get; } = [1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000, 6500, 7000];
 
     public TuneMap(
         string name,
@@ -77,6 +85,14 @@ public sealed class TuneMap
         double boostLimitHpa,
         double revLimitRpm)
     {
+        ArgumentNullException.ThrowIfNull(torqueLimiter);
+        ArgumentNullException.ThrowIfNull(boostTarget);
+        ArgumentNullException.ThrowIfNull(railTarget);
+        if (!torqueLimiter.Axis.SequenceEqual(boostTarget.Axis) || !torqueLimiter.Axis.SequenceEqual(railTarget.Axis))
+        {
+            throw new ArgumentException("Alle Kennlinien eines Datenstands brauchen dieselbe Drehzahlachse.", nameof(boostTarget));
+        }
+
         Name = name;
         TorqueLimiter = torqueLimiter;
         BoostTarget = boostTarget;
@@ -97,6 +113,9 @@ public sealed class TuneMap
         revLimitRpm: 4750);
 
     public string Name { get; }
+
+    /// <summary>Drehzahlachse dieses Datenstands [1/min].</summary>
+    public IReadOnlyList<double> Axis => TorqueLimiter.Axis;
 
     /// <summary>Maximale Einspritzmenge je Drehzahl (bestimmt das Drehmoment).</summary>
     public RpmCurve TorqueLimiter { get; }
