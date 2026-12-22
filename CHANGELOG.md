@@ -1,5 +1,30 @@
 # Änderungen
 
+## 0.8.0 – 2026-12-22: Vom Kennfeld bis zur Testfahrt
+
+Download: `TrackCore-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken;
+eine vorhandene Installation aktualisiert `UPDATE.bat`.
+
+### Neu
+- **Kennfeld-Werkstatt, EDC16C1-Vorlage:** Beim E46 320cd ist die Definition schon gewählt. Sie sucht Ladedruck, Raildruck, Fahrerwunsch und Drehmomentbegrenzer in deinem Original, damit der Motorschutz-Check ohne `.xdf` arbeitet. Gefundene Adressen heißen „vermutet“ und lassen sich als `.csv` speichern.
+- **Kennfeld-Werkstatt, Schritt 4 „Fertige Flash-Datei exportieren“:** legt die Datei mit neu gerechneten Prüfsummen und Prüfbericht in `Dokumente\TrackCore\ReadyToFlash` ab. Das Original wird beim Laden schreibgeschützt nach `Dokumente\TrackCore\Backups` kopiert (der alte Ordner `Original-Dateien` wird umbenannt).
+- **Stage-Check** (Gruppe „Tuning“): Testfahrt nach dem Flashen mit Soll gegen Ist bei Ladedruck, Raildruck und Luftmasse, dazu Einspritzmenge und Kühlmittel. Warnt sofort, wenn der Lader den Druck nicht hält, der Raildruck einbricht oder das Steuergerät in den Notlauf geht. Am Ende steht ein klares Urteil, Messwerte und Auswertung liegen in `Dokumente\TrackCore\Logs`. Auch im Simulator.
+- **Echte Live-Werte der DDE 5.0:** Kennungen und Umrechnung stammen jetzt aus veröffentlichten BMW-Diagnosebeschreibungen statt aus Platzhaltern. Dazu spricht TrackCore KWP2000*, das BMW-eigene Format der E46-Steuergeräte.
+
+### Geändert
+- Der Nur-Lesen-Schutz lässt zusätzlich `2C 10` durch, die BMW-Abfrage für Messwerte. Alle anderen Varianten dieses Dienstes bleiben gesperrt.
+- Batteriespannung und Zylinderwerte der DDE gibt es beim E46 320cd nur noch im Simulator, weil ihre Kennung je nach DDE-Variante verschieden ist.
+
+### Behoben
+- Simulator: Nach einem Volllastlauf blieb beim Aufstellen der Ladedruck stehen, das Steuergerät meldete dann Überladung.
+
+### Grenzen
+- Auslesen und Schreiben des Steuergeräts bleibt Sache deines Flash-Kabels und seines Programms.
+- Lässt sich das Prüfsummen-Verfahren am Original nicht nachweisen, steht `PRUEFSUMME-OFFEN` im Dateinamen. Dann muss das Flash-Programm die Prüfsummen korrigieren.
+- Vorlage und Export sind mit nachgebauten Dateien getestet, die Live-Werte gegen ein nachgebildetes Steuergerät. Am echten 320cd ist beides noch nicht bestätigt. Vor der ersten Testfahrt die Werte im Leerlauf ansehen.
+
+Getestet: 478 Kern-Tests, 108 UI-Tests und der Starttest auf Windows in der CI.
+
 ## 0.7.0 – 2026-12-22: Fluxbolt heißt jetzt TrackCore
 
 Download: `TrackCore-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken.

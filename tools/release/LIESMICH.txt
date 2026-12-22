@@ -1,4 +1,4 @@
-TrackCore 0.7.0 - Diagnose, Codierung, Pruefstand und Kennfeld-Werkstatt
+TrackCore 0.8.0 - Diagnose, Codierung, Pruefstand und Kennfeld-Werkstatt
 =========================================================================
 
 Einrichten:   ZIP ganz entpacken, dann Install-Desktop.bat doppelklicken.
@@ -22,9 +22,12 @@ Deine Daten liegen getrennt vom Programm in:
         Codierung-Backups\   Backups vor jedem Codier-Schreibvorgang
         Einstellungen\       Tacho-Layout, 3D-Ansicht, Fahrzeugwahl
         Lichtspiele\         eigene Lichtshows aus dem Lichtspiel-Editor
-        Logs\                trackcore.log (Protokoll), crash.log (Abstuerze)
+        Logs\                trackcore.log (Protokoll), crash.log (Abstuerze),
+                             stagecheck_*.txt/.csv (Testfahrten)
         Maps\                Test-Maps (.bin) und eigene Dateien
-        Original-Dateien\    Sicherungskopien geladener Original-.bin
+        Backups\             schreibgeschuetzte Kopien geladener Original-.bin
+                             (hiess bis 0.7 "Original-Dateien", wird umbenannt)
+        ReadyToFlash\        fertige Flash-Dateien mit Pruefbericht
         3D-Modelle\          importierte .glb/.obj-Modelle
         Pruefstand\          Freigabeliste (SHA-256 je Datenstand)
         Berichte\, Aufzeichnungen\, Traces\
@@ -45,8 +48,16 @@ Am Auto (nur lesen):
 
 Kennfeld-Werkstatt (nur Dateien, kein Schreiben ins Steuergeraet):
     Original-.bin und eigene .bin laden, Unterschiede ansehen, Motorschutz und
-    Pruefsummen pruefen, korrigierte Datei speichern. Auslesen und Schreiben
-    macht weiterhin ein dafuer gebautes Flash-Werkzeug.
+    Pruefsummen pruefen, "Flash-Datei exportieren". Fuer den E46 320cd ist die
+    EDC16C1-Vorlage schon gewaehlt. Auslesen und Schreiben macht weiterhin dein
+    Flash-Kabel mit seinem Programm (MPPS, KESS ...). Steht im Dateinamen
+    PRUEFSUMME-OFFEN, muss dieses Programm die Pruefsummen korrigieren.
+
+Stage-Check (Testfahrt nach dem Flashen, nur lesen):
+    K+DCAN-Kabel anstecken, verbinden, im Leerlauf unter "Live-Daten" pruefen,
+    ob die Werte plausibel sind. Dann "Stage-Check", "Testfahrt starten" und
+    zwei- bis dreimal im 3. oder 4. Gang Vollgas. Am Ende "Beenden und auswerten".
+    Nur auf abgesperrtem Gelaende, den Laptop bedient eine zweite Person.
 
 Privates Repository: UPDATE.bat braucht dann die GitHub CLI ("gh auth login")
 oder die Umgebungsvariable TRACKCORE_GITHUB_TOKEN.

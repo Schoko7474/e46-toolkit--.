@@ -8,11 +8,13 @@ namespace E46.Core.Profiles;
 /// <param name="ModernBmw">BMW mit UDS (F-/G-Serie), sonst KWP2000 (E-Serie). Nur für D-CAN und ENET.</param>
 /// <param name="ObdAddress">Adresse, unter der genormte OBD-Messwerte antworten (null = keine).</param>
 /// <param name="ObdPids">Unterstützte Messwerte (Dienst 01).</param>
+/// <param name="EngineIsKwpStar">Motorsteuergerät spricht KWP2000* (9600 Baud, ohne Reizung). Nur für BMW an der K-Line.</param>
 public sealed record LiveCapabilities(
     bool EngineIsKwp = false,
     bool ModernBmw = false,
     byte? ObdAddress = null,
-    IReadOnlySet<byte>? ObdPids = null);
+    IReadOnlySet<byte>? ObdPids = null,
+    bool EngineIsKwpStar = false);
 
 /// <summary>
 /// Profile für das echte Fahrzeug: Steuergeräteadressen und Lesedienste je Diagnoseleitung. Enthalten sind nur
@@ -27,6 +29,7 @@ public static class LiveProfiles
     private const string LineId = "live";
     private const string Ds2Line = "ds2";
     private const string KwpLine = "kwp";
+    private const string KwpStarLine = "kwp*";
 
     private sealed record Module(string Id, byte Address, string ShortName, string Name);
 
@@ -124,12 +127,53 @@ public static class LiveProfiles
         {
             [Ds2Line] = new() { Id = Ds2Line, BaudRate = 9600, Parity = SerialParity.Even, ResponseTimeoutMs = 700 },
             [KwpLine] = new() { Id = KwpLine, BaudRate = 10400, Wakeup = WakeupMode.FastInit },
+            [KwpStarLine] = KwpStar,
         },
         LiveLink.BmwDcan => Single(new LineSettings { Id = LineId, BaudRate = 115200, Sessionless = true, ResponseTimeoutMs = 700, MinRequestGapMs = 10 }),
         LiveLink.BmwEnet => Single(new LineSettings { Id = LineId, BaudRate = 115200, Sessionless = true, ResponseTimeoutMs = 1000, InterByteTimeoutMs = 100, MinRequestGapMs = 5 }),
         LiveLink.VagKwp1281 => Single(new LineSettings { Id = LineId, BaudRate = 10400, Sessionless = true, ResponseTimeoutMs = 1500, InterByteTimeoutMs = 100, MinRequestGapMs = 5 }),
         _ => Single(new LineSettings { Id = LineId, BaudRate = 115200, Sessionless = true, ResponseTimeoutMs = 800, InterByteTimeoutMs = 100, MinRequestGapMs = 5 }),
     };
+
+    /// <summary>KWP2000*: 9600 Baud wie DS2. Die Baudrate ist überliefert, nicht am Fahrzeug bestätigt.</summary>
+    private static LineSettings KwpStar { get; } = new()
+    {
+        Id = KwpStarLine,
+        BaudRate = 9600,
+        Parity = SerialParity.Even,
+        Framing = KwpFraming.BmwStar,
+        Sessionless = true,
+        ResponseTimeoutMs = 700,
+        MinRequestGapMs = 10,
+    };
+
+    /// <summary>
+    /// Stellt das Motorsteuergerät eines Fahrzeugprofils auf KWP2000* um. Fehlercodes sind auf diesem Weg
+    /// BMW-Nummern (z. B. 4B90), keine P-Codes.
+    /// </summary>
+    public static VehicleProfile OverKwpStar(VehicleProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        var lines = new Dictionary<string, LineSettings>(StringComparer.Ordinal);
+        foreach (var (id, line) in profile.Lines)
+        {
+            lines[id] = line;
+        }
+
+        lines[KwpStarLine] = KwpStar;
+        return new VehicleProfile
+        {
+            Id = profile.Id,
+            Name = profile.Name,
+            Description = profile.Description,
+            Disclaimer = profile.Disclaimer,
+            Link = profile.Link,
+            Lines = lines,
+            Measurements = profile.Measurements,
+            Charts = profile.Charts,
+            Ecus = [.. profile.Ecus.Select(e => e.Id == EngineId ? e with { LineId = KwpStarLine, Faults = Kwp([0xFF, 0xFF], DtcFormat.BmwHex2) } : e)],
+        };
+    }
 
     private static Dictionary<string, LineSettings> Single(LineSettings line) => new(StringComparer.Ordinal) { [line.Id] = line };
 
@@ -210,11 +254,13 @@ public static class LiveProfiles
 
     private static EcuDefinition Define(Module module, LiveLink link, LiveCapabilities capabilities)
     {
-        var ds2 = link == LiveLink.BmwKLine && !(module.Id == EngineId && capabilities.EngineIsKwp);
+        var star = link == LiveLink.BmwKLine && module.Id == EngineId && capabilities.EngineIsKwpStar;
+        var ds2 = link == LiveLink.BmwKLine && !star && !(module.Id == EngineId && capabilities.EngineIsKwp);
         var engine = module.Id is EngineId or "EGS";
         var (ident, vin, faults) = link switch
         {
             LiveLink.BmwKLine when ds2 => (Ident([0x00], 0), null, new FaultMemoryDefinition([0x04], [0x05], null, DtcFormat.Byte1StatusCount, false)),
+            LiveLink.BmwKLine when star => (Ident([0x1A, 0x80], 1), Vin([0x1A, 0x90], 1), Kwp([0xFF, 0xFF], DtcFormat.BmwHex2)),
             LiveLink.BmwKLine => (Ident([0x1A, 0x80], 1), Vin([0x1A, 0x90], 1), Kwp([0xFF, 0x00], DtcFormat.Sae2Status)),
             LiveLink.BmwDcan or LiveLink.BmwEnet when capabilities.ModernBmw => (Ident([0x22, 0xF1, 0x50], 2), Vin([0x22, 0xF1, 0x90], 2), Uds(DtcFormat.BmwUds)),
             LiveLink.BmwDcan or LiveLink.BmwEnet => (Ident([0x1A, 0x80], 1), Vin([0x1A, 0x90], 1), Kwp([0xFF, 0xFF], DtcFormat.BmwHex2)),
@@ -228,7 +274,7 @@ public static class LiveProfiles
             ShortName = module.ShortName,
             Protocol = ds2 ? EcuProtocol.Ds2 : EcuProtocol.Kwp2000,
             Address = module.Address,
-            LineId = link == LiveLink.BmwKLine ? ds2 ? Ds2Line : KwpLine : LineId,
+            LineId = link == LiveLink.BmwKLine ? ds2 ? Ds2Line : star ? KwpStarLine : KwpLine : LineId,
             Ident = ident,
             Vin = module.Id is EngineId or "KOMBI" or "EWS" or "GATEWAY" or "ZGW" ? vin : null,
             Faults = faults,

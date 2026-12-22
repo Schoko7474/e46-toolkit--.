@@ -358,6 +358,9 @@ public sealed partial class EcuFileViewModel : PageViewModel
     }
 
     [RelayCommand]
+    private void OpenStageCheck() => _state.RequestNavigation<StageCheckViewModel>();
+
+    [RelayCommand]
     private static void OpenExportFolder() => SystemTools.OpenFolder(AppFolders.Get(AppFolders.ReadyToFlash));
 
     /// <summary>Korrigierte Datei zum Speichern (null: nicht möglich, die Meldung erklärt warum).</summary>

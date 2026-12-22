@@ -33,9 +33,13 @@ public sealed record DetectionResult(
     public VehicleProfile ProfileFor(VehicleSpec vehicle)
     {
         ArgumentNullException.ThrowIfNull(vehicle);
-        return Route.Link == LiveLink.BmwKLine && vehicle.RealVehicleSupported
-            ? ProfileLoader.Load(vehicle)
-            : LiveProfiles.Create(vehicle, Route.Link, Capabilities);
+        if (Route.Link != LiveLink.BmwKLine || !vehicle.RealVehicleSupported)
+        {
+            return LiveProfiles.Create(vehicle, Route.Link, Capabilities);
+        }
+
+        var profile = ProfileLoader.Load(vehicle);
+        return Capabilities.EngineIsKwpStar ? LiveProfiles.OverKwpStar(profile) : profile;
     }
 }
 
@@ -86,7 +90,7 @@ public sealed partial class VehicleDetector(KnownVehicles known, ITraceSink? tra
         {
             LiveLink.BmwDcan => [new(ModernBmw: true), new()],
             LiveLink.BmwEnet => [new(ModernBmw: true)],
-            LiveLink.BmwKLine => [new(EngineIsKwp: true), new()],
+            LiveLink.BmwKLine => [new(EngineIsKwp: true), new(EngineIsKwpStar: true), new()],
             _ => [new()],
         };
         var transport = route.Open();
@@ -135,7 +139,7 @@ public sealed partial class VehicleDetector(KnownVehicles known, ITraceSink? tra
     private static bool Confirms(LiveCapabilities variant, LiveLink link, ICollection<string> found) => link switch
     {
         LiveLink.BmwDcan or LiveLink.BmwEnet when variant.ModernBmw => found.Contains("ZGW"),
-        LiveLink.BmwKLine when variant.EngineIsKwp => found.Contains(LiveProfiles.EngineId),
+        LiveLink.BmwKLine when variant.EngineIsKwp || variant.EngineIsKwpStar => found.Contains(LiveProfiles.EngineId),
         _ => true,
     };
 
@@ -147,7 +151,7 @@ public sealed partial class VehicleDetector(KnownVehicles known, ITraceSink? tra
         {
             LiveLink.BmwDcan or LiveLink.BmwEnet when variant.ModernBmw => (["ZGW", LiveProfiles.EngineId, "EWS", "KOMBI"], 1),
             LiveLink.BmwDcan or LiveLink.BmwEnet => ([LiveProfiles.EngineId, "EWS", "KOMBI", "GM5"], 3),
-            LiveLink.BmwKLine when variant.EngineIsKwp => ([LiveProfiles.EngineId, "KOMBI", "LSZ", "EWS", "GM5"], 1),
+            LiveLink.BmwKLine when variant.EngineIsKwp || variant.EngineIsKwpStar => ([LiveProfiles.EngineId, "KOMBI", "LSZ", "EWS", "GM5"], 1),
             LiveLink.BmwKLine => (["KOMBI", LiveProfiles.EngineId, "GM5", "LSZ", "EWS"], 3),
             LiveLink.VagKwp1281 => ([LiveProfiles.EngineId, "KOMBI"], 2),
             _ => ([LiveProfiles.EngineId, "GATEWAY", "KOMBI"], 2),

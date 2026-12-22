@@ -38,6 +38,7 @@ public sealed class ViewLocator : IDataTemplate
             PerformanceViewModel => new PerformanceView(),
             TraceViewModel => new TraceView(),
             EcuFileViewModel => new EcuFileView(),
+            StageCheckViewModel => new StageCheckView(),
             TuningLockedViewModel => new TuningLockedView(),
             _ => new TextBlock { Text = "Keine Ansicht für " + param.GetType().Name },
         };

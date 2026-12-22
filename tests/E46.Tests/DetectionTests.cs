@@ -177,6 +177,97 @@ public sealed class DetectionTests
         Assert.Equal(DetectionConfidence.Uncertain, result.Match.Confidence); // Motor hat nicht geantwortet
     }
 
+    /// <summary>
+    /// E46 320cd, dessen DDE nur auf KWP2000* antwortet. Kennungen und Faktoren stehen hier unabhängig vom Profil,
+    /// so wie in der Diagnosebeschreibung.
+    /// </summary>
+    private static ScriptedTransport StarCar(ConcurrentBag<byte[]> log)
+    {
+        var raw = new Dictionary<int, double>
+        {
+            [0x000C] = 3000 / 0.25, [0x008A] = 2300 / 0.125002, [0x000B] = 2280 / 10.002401, [0x00C3] = 1500 / 0.030518, [0x00C2] = 1490 / 0.030518,
+            [0x0088] = (800 + 1599.971484) / 0.048829, [0x0050] = (790 + 1599.971484) / 0.048829, [0x0055] = (52 + 99.998993) / 0.003052,
+            [0x0005] = (88 + 41.084307) / 1.00024, [0x0066] = 100 / 0.003052, [0x006E] = 1000 / 0.125002, [0x000D] = 90 / 0.999001,
+            [0x000F] = (35 + 41.084307) / 1.00024, [0x005B] = (40 + 50.13844) / 0.016787,
+        };
+        var car = new ScriptedTransport { Simulated = false };
+        car.Responder = frame =>
+        {
+            if (car.CurrentSettings is not { BaudRate: 9600, Parity: SerialParity.Even })
+            {
+                return null;
+            }
+
+            if (frame[0] == 0x80 && frame.Length == 4)
+            {
+                return Ds2(0x80, [0xA0, .. "6906993"u8]);
+            }
+
+            if (frame[0] != 0xB8 || frame[1] != 0x12)
+            {
+                return null;
+            }
+
+            var request = frame[4..^1];
+            log.Add(request);
+            byte[]? data = request switch
+            {
+                [0x1A, 0x80] => Ecus.Ascii("7794623028101141410373723450000", 0x5A, 0x80),
+                [0x1A, 0x90] => Ecus.Ascii("WBABW51060JZ46320", 0x5A, 0x90),
+                [0x18, 0x02, 0xFF, 0xFF] => [0x58, 0x01, 0x3F, 0x00, 0x24],
+                [0x2C, 0x10, ..] => [0x6C, 0x10, .. request[2..].Chunk(2).SelectMany(id => Word(raw[(id[0] << 8) | id[1]]))],
+                _ => Ecus.Reject(request),
+            };
+            byte[] answer = [0xB8, 0xF1, 0x12, (byte)data.Length, .. data];
+            return [.. answer, answer.Aggregate((a, b) => (byte)(a ^ b))];
+        };
+        return car;
+
+        static byte[] Word(double value) => [(byte)((int)Math.Round(value) >> 8), (byte)(int)Math.Round(value)];
+
+        static byte[] Ds2(byte address, byte[] data)
+        {
+            byte[] frame = [address, (byte)(data.Length + 3), .. data];
+            return [.. frame, frame.Aggregate((a, b) => (byte)(a ^ b))];
+        }
+    }
+
+    [Fact]
+    public async Task E46_320cd_mit_Kwp2000Stern_liefert_die_dokumentierten_Messwerte()
+    {
+        var vehicle = VehicleCatalog.Get("e46-320cd");
+        var log = new ConcurrentBag<byte[]>();
+        var result = await DetectAsync([new DetectionRoute(LiveLink.BmwKLine, "COM5", () => StarCar(log), EchoMode.Auto)], vehicle);
+        Assert.NotNull(result);
+        Assert.Equal((false, true), (result.Capabilities.EngineIsKwp, result.Capabilities.EngineIsKwpStar));
+        Assert.Equal("WBABW51060JZ46320", result.Vin);
+        Assert.Contains(result.Ecus, e => e.Address == 0x12 && e.Ident.Contains("7794623", StringComparison.Ordinal));
+        Assert.Contains(result.Ecus, e => e.Address == 0x80);
+        Assert.Equal(vehicle.Id, result.Match.Vehicle.Id);
+
+        var profile = result.ProfileFor(vehicle);
+        var transport = StarCar(log);
+        await using var bus = new DiagnosticBus(transport, profile, options: new BusOptions { EchoMode = EchoMode.Auto, Retries = 0, SafeRead = true });
+        await bus.ConnectAsync(Ct);
+        var expected = new Dictionary<string, double>
+        {
+            ["rpm"] = 3000, ["boost_set"] = 2300, ["boost_act"] = 2280, ["rail_set"] = 1500, ["rail_act"] = 1490, ["maf_set"] = 800, ["maf_act"] = 790,
+            ["injq"] = 52, ["coolant"] = 88, ["pedal"] = 100, ["patm"] = 1000, ["speed_dde"] = 90, ["iat"] = 35, ["fuel_temp"] = 40,
+        };
+        await foreach (var sample in new LiveDataService(bus).RunAsync([.. expected.Keys.Append("ubatt").Select(profile.GetMeasurement)], TimeSpan.Zero, Ct))
+        {
+            Assert.All(expected, e => Assert.InRange(sample.Values[e.Key], e.Value - 5.1, e.Value + 5.1));
+            Assert.Equal("nur im Simulator", sample.Errors["ubatt"]);
+            break;
+        }
+
+        // Fehlercodes sind auf diesem Weg BMW-Nummern, keine P-Codes.
+        var faults = await new FaultMemoryService(bus, DtcKnowledgeBase.LoadFor(vehicle)).ReadAsync(profile.GetEcu("DDE"), Ct);
+        Assert.Equal("3F00", Assert.Single(faults.Entries).Code);
+        Assert.Equal(0, transport.Wakeups);
+        Assert.All(log, r => Assert.Contains(r[0], ReadServices.Append((byte)0x2C)));
+    }
+
     [Fact]
     public async Task E46_Diesel_an_der_KLine_behaelt_das_volle_Profil()
     {

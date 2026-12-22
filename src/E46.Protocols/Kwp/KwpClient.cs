@@ -69,7 +69,8 @@ public sealed class KwpClient(KLineLink link, ITraceSink trace)
         }
 
         var sid = request.Span[0];
-        var frame = KwpFrame.Encode(target, tester, request.Span);
+        var star = line.Framing == KwpFraming.BmwStar;
+        var frame = star ? KwpFrame.EncodeStar(target, tester, request.Span) : KwpFrame.Encode(target, tester, request.Span);
         await link.SendAsync(frame, channel, line, cancellationToken).ConfigureAwait(false);
 
         var timeout = TimeSpan.FromMilliseconds(line.ResponseTimeoutMs);
@@ -78,7 +79,7 @@ public sealed class KwpClient(KLineLink link, ITraceSink trace)
         while (true)
         {
             var raw = await link.ReadKwpFrameAsync(channel, line, timeout, cancellationToken).ConfigureAwait(false);
-            var message = KwpFrame.Decode(raw);
+            var message = star ? KwpFrame.DecodeStar(raw) : KwpFrame.Decode(raw);
 
             if ((message.Target is { } t && t != tester) || (message.Source is { } s && s != target))
             {

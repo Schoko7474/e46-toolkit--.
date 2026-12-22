@@ -21,6 +21,19 @@ public enum WakeupMode
     FiveBaud,
 }
 
+/// <summary>Rahmen der KWP2000-Telegramme.</summary>
+public enum KwpFraming
+{
+    /// <summary>ISO 14230: Länge im Formatbyte, Summe als Prüfbyte.</summary>
+    Iso14230,
+
+    /// <summary>
+    /// KWP2000* von BMW: festes Formatbyte 0xB8, eigenes Längenbyte, XOR als Prüfbyte. Ohne Reizung und ohne
+    /// StartCommunication, auf derselben Leitung wie DS2.
+    /// </summary>
+    BmwStar,
+}
+
 /// <summary>
 /// Physikalische Leitungsparameter und Protokoll-Timing für eine K-Line-Verbindung.
 /// Alle Zeiten in Millisekunden. Werte stammen aus dem Fahrzeugprofil.
@@ -38,6 +51,8 @@ public sealed record LineSettings
     public int StopBits { get; init; } = 1;
 
     public WakeupMode Wakeup { get; init; } = WakeupMode.None;
+
+    public KwpFraming Framing { get; init; } = KwpFraming.Iso14230;
 
     /// <summary>Fast-Init: Dauer des Low-Pegels (TiniL).</summary>
     public int WakeupLowMs { get; init; } = 25;
@@ -86,5 +101,5 @@ public sealed record LineSettings
 
     public string Describe() =>
         $"{BaudRate} Baud, {DataBits}{Parity.ToString()[0]}{StopBits}" +
-        (Wakeup == WakeupMode.None ? string.Empty : $", {Wakeup}");
+        (Wakeup == WakeupMode.None ? string.Empty : $", {Wakeup}") + (Framing == KwpFraming.BmwStar ? ", KWP2000*" : string.Empty);
 }

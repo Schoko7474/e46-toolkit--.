@@ -25,7 +25,7 @@ Es fehlen V8- und V10-Motoren (auch in M-Modellen) sowie die M2/M3/M4 der F-Baur
 Bauzeiten stammen aus allgemeinem Wissen, nicht aus einer BMW-Datenbank; einzelne Werte können abweichen.
 
 **Alle Fahrzeuge** haben Diagnose, Codierung und Service & Check. **Tuning** (Prüfstand, Performance-Timer,
-Kennfeld-Werkstatt) gibt es für **alle BMW der E- und F-Baureihen** und drei VW. Bei allen anderen ist der
+Kennfeld-Werkstatt, Stage-Check) gibt es für **alle BMW der E- und F-Baureihen** und drei VW. Bei allen anderen ist der
 Bereich gesperrt. Neun Referenzfahrzeuge haben ein von Hand abgestimmtes Motormodell, bei den übrigen wird es
 aus Hubraum, Leistung und Drehmoment gerechnet:
 
@@ -70,6 +70,14 @@ Ein K+DCAN-Kabel kann das CAN-Protokoll der VAG-Fahrzeuge nicht. Die App sagt da
 | Kennfeld-Werkstatt: Befunde, Motorschutz, Prüfsummen | Hex-Vergleich mit dem Original |
 |---|---|
 | ![Kennfeld-Werkstatt](docs/img/29_kennfeld_werkstatt.png) | ![Hex-Vergleich](docs/img/30_hex_vergleich.png) |
+
+| Flash-Datei exportieren (Schritt 4) | Stage-Check: Auswertung der Testfahrt |
+|---|---|
+| ![Flash-Export](docs/img/31_flash_export.png) | ![Stage-Check](docs/img/33_stage_check_ergebnis.png) |
+
+| Stage-Check während der Fahrt | Stage-Check: Notlauf erkannt |
+|---|---|
+| ![Testfahrt](docs/img/32_stage_check_fahrt.png) | ![Notlauf](docs/img/34_stage_check_abweichung.png) |
 
 | Hardware-Setup im Performance-Timer (nur Simulator) | Fahrzeug ohne Tuning-Freigabe |
 |---|---|
@@ -171,9 +179,10 @@ Alles, was du erzeugst, liegt **getrennt vom Programm** in `Dokumente\TrackCore\
 | `Codierung-Backups\` | Backup (JSON + SHA-256) vor jedem Codier-Schreibvorgang |
 | `Einstellungen\` | Tacho-Layout je Fahrzeug (`tacho.json`, `tacho_<fahrzeug>.json`), 3D-Modell-Wahl (`3d-modell.json`), Fahrzeugwahl (`fahrzeug.json`), bestätigte Fahrzeuge zu Fahrgestellnummern (`fahrgestellnummern.json`, nur lokal) |
 | `Lichtspiele\` | eigene Lichtshows (JSON) aus dem Lichtspiel-Editor |
-| `Logs\` | `trackcore.log` – Fehlerprotokoll der App, `crash.log` – Abstürze mit Ursache |
+| `Logs\` | `trackcore.log` – Fehlerprotokoll der App, `crash.log` – Abstürze mit Ursache, `stagecheck_*.txt` und `.csv` – Auswertung und Messwerte der Testfahrten |
 | `Maps\` | Test-Maps als .bin und eigene Dateien |
-| `Original-Dateien\` | Sicherungskopie jeder in der Kennfeld-Werkstatt geladenen Originaldatei |
+| `Backups\` | schreibgeschützte Kopie jeder in der Kennfeld-Werkstatt geladenen Originaldatei (hieß bis 0.7 `Original-Dateien\`, wird umbenannt) |
+| `ReadyToFlash\` | fertige Flash-Dateien aus der Kennfeld-Werkstatt, jeweils mit Prüfbericht |
 | `3D-Modelle\` | importierte .glb/.gltf/.obj (mit .mtl/.bin/Texturen) |
 | `Pruefstand\` | Freigabeliste (SHA-256 je gemessenem Datenstand, Sperren) |
 | `Traces\` | Raw-Traces der Verbindungen und Telegramm-Exporte (hieß bis 0.3.0 `Mitschnitte\`, wird umbenannt) |
@@ -196,7 +205,8 @@ Daten aus dem früheren Ordner `Dokumente\E46Toolkit` werden beim ersten Start �
 | Prüfstand | **Test-Maps** je Fahrzeug (vier, bei Saugmotoren zwei) oder eigene .bin, Prüfung und Checksummen-Korrektur, Hex-Vergleich mit Serie. **Volllastmessung** im Prüfstandsgang: großes Diagramm PS und Nm über Drehzahl, gestrichelte Serienkurve, die Kurve entsteht während der Messung, das Auto dreht dazu in 3D in der Prüfstandshalle (oder fährt auf der Straße). Schadensmodell je Motor (Lader, Rail, Abgas, Kupplung). Ein Schaden sperrt die Datei (SHA-256). Live-Betrieb mit Fahrpedal. **Hardware-Setup** (siehe unten). Nur für die freigegebenen Fahrzeuge | – | ja |
 | Performance-Timer | Beschleunigungslauf auf der virtuellen Straße: 0–100, 80–120, 100–200 km/h und Viertelmeile, immer mit einem Vergleichslauf auf dem Serienstand. Tempo-Kurve, Streckenbild und Ergebniskarten mit der Differenz zur Serie. Mit Hardware-Setup. Nur für die freigegebenen Fahrzeuge | – | ja |
 | Telegramme | Jeder Rahmen mit Zeitstempel, Filter, Export | ja | ja |
-| Kennfeld-Werkstatt | Echte .bin-Dateien vergleichen, geänderte Kennfelder finden, Motorschutz und Prüfsummen prüfen, korrigierte Datei speichern (siehe unten) | nur Dateien | nur Dateien |
+| Kennfeld-Werkstatt | Echte .bin-Dateien vergleichen, geänderte Kennfelder finden, Motorschutz und Prüfsummen prüfen, Flash-Datei mit Prüfbericht exportieren (siehe unten) | nur Dateien | nur Dateien |
+| Stage-Check | Testfahrt nach dem Flashen: Soll gegen Ist bei Ladedruck, Raildruck und Luftmasse, dazu Einspritzmenge und Kühlmittel. Warnt sofort, urteilt am Ende und speichert ein Log (siehe unten) | lesen | ja |
 
 ### Kennfeld-Werkstatt (echte .bin-Dateien)
 
@@ -206,16 +216,21 @@ Für BMW E- und F-Modelle, die als reine Rennstrecken- und Driftfahrzeuge laufen
    Softwarenummer und legt eine Sicherungskopie an. Das Original wird nie überschrieben.
 2. **Eigene Datei laden.** Die Befunde nennen falsche Größe, andere Hardware oder Software, verschlüsselte oder leere
    Dateien. Ist ein Fahrzeug verbunden, werden dessen Kennungen mit der Datei verglichen.
-3. **Definition laden** (optional, `.xdf` von TunerPro oder `.csv`). Damit haben die geänderten Bereiche Namen und der
-   **Motorschutz-Check** bewertet Ladedruck, Raildruck und Begrenzer gegen dein Original. Ohne Definition steht dort
-   „nicht prüfbar“, nie „in Ordnung“.
-4. **Hex-Vergleich** Original gegen eigene Datei, jeder geänderte Bereich mit Adresse zum Anklicken.
-5. **Prüfsummen korrigieren und speichern.** TrackCore sucht das Verfahren im Original und rechnet nur Prüfsummen neu,
-   die sich dort nachweisen lassen. Findet es keine, sagt es das und ändert nichts.
+3. **Definition.** Beim E46 320cd ist die eingebaute **EDC16C1-Vorlage** schon gewählt. Sie sucht Ladedruck-Sollwert,
+   Raildruck-Sollwert, Fahrerwunsch und Drehmomentbegrenzer am Aufbau (Achsen, Wertebereich, Verlauf) in deinem Original.
+   Feste Adressen wären je Softwarestand anders. Treffer heißen deshalb „vermutet“, und was nicht gefunden wird, bleibt
+   „nicht prüfbar“, nie „in Ordnung“. Die gefundene Liste lässt sich als `.csv` speichern und anpassen. Eine eigene
+   Definition (`.xdf` von TunerPro oder `.csv`) hat Vorrang. Der **Motorschutz-Check** bewertet damit gegen dein Original.
+4. **Fertige Flash-Datei exportieren.** Ein Klick rechnet die Prüfsummen neu und legt die Datei mit Fahrzeug,
+   Softwarenummer und Datum im Namen samt Prüfbericht in `ReadyToFlash\` ab, bereit für MPPS, KESS und ähnliche
+   Werkzeuge. TrackCore rechnet nur Prüfsummen neu, deren Verfahren sich am Original nachweisen lässt. Gelingt das nicht,
+   steht `PRUEFSUMME-OFFEN` im Dateinamen: Dann muss dein Flash-Programm die Prüfsummen korrigieren.
+
+Dazu gibt es einen **Hex-Vergleich** Original gegen eigene Datei, jeder geänderte Bereich mit Adresse zum Anklicken.
 
 Kein Kennfeldinhalt wird gesperrt, auch keine Werte über den Motorschutz-Grenzen.
 
-CSV-Aufbau (`art`: ladedruck, raildruck, begrenzer oder leer):
+CSV-Aufbau (`art`: ladedruck, raildruck, begrenzer, fahrerwunsch oder leer):
 
 ```
 name;art;adresse;zeilen;spalten;typ;faktor;offset;einheit
@@ -227,6 +242,34 @@ der Zugang zum Programmiermodus und ein am echten Gerät erprobter Ablauf; ein F
 unbrauchbar. EDC17 und MEVD17 prüfen zusätzlich eine Signatur, dort genügen richtige Prüfsummen nicht. Zum Lesen und
 Schreiben braucht es weiter ein dafür gebautes Flash-Werkzeug. Die Werkstatt ist bisher nur mit nachgebauten Dateien
 getestet, noch nicht mit einem echten Datenstand.
+
+### Stage-Check (Testfahrt nach dem Flashen)
+
+Prüft über das K+DCAN-Kabel, ob der Motor den Sollwerten der Stage folgt. Am Fahrzeug wird nur gelesen.
+
+1. Zündung an, verbinden und im Leerlauf unter „Live-Daten“ nachsehen, ob die Werte plausibel sind.
+2. Motor warm fahren, „Testfahrt starten“. TrackCore liest vorher und nachher den Fehlerspeicher der DDE.
+3. Zwei- bis dreimal im 3. oder 4. Gang Vollgas geben und einige Sekunden halten. Bei „Vom Gas gehen“ sofort abbrechen.
+4. „Beenden und auswerten“: „Stage läuft sauber“, „Abweichung bei Ladedruck erkannt“, „Notlauf …“ oder ausdrücklich
+   kein Urteil, wenn zu wenig Volllast gemessen wurde oder Werte fehlen. Messwerte (`.csv`) und Auswertung (`.txt`)
+   landen in `Logs\`.
+
+| Gemeldet wird | Grenze |
+|---|---|
+| Ladedruck wird nicht gehalten | 1 s lang mehr als 150 hPa bzw. 8 % unter Soll, nachdem der Lader Zeit zum Aufbau hatte |
+| Überladung | 0,5 s lang mehr als 200 hPa über Soll |
+| Raildruck bricht ein | 0,5 s lang mehr als 100 bar (Benziner 25 bar) bzw. 8 % unter Soll |
+| Notlauf, Leistungsbegrenzung | 2 s Vollgas, aber der Ladedruck-Sollwert liegt weit unter der Serie |
+| Kühlmittel | Hinweis ab 105 °C, „sofort vom Gas“ ab 110 °C |
+| Luftmasse | nur Hinweis, wenn sie 1,5 s lang mehr als 15 % unter Soll liegt |
+
+Bewertet wird ab 70 % Fahrpedal, 35 % der Höchstdrehzahl und 70 °C Kühlmittel. Die Grenzen sind Faustwerte und ersetzen
+keinen Leistungsprüfstand. Ohne Fahrzeug zeigt „Im Simulator ausprobieren“ denselben Ablauf.
+
+Die Messwert-Kennungen der DDE 5.0 stammen aus veröffentlichten BMW-Diagnosebeschreibungen und sind **am Fahrzeug noch
+nicht bestätigt**. Andere Fahrzeuge liefern über OBD oft keine Sollwerte; die Seite sagt dann, was nicht prüfbar ist.
+
+> Nur auf der Rennstrecke oder abgesperrtem Gelände. Den Laptop bedient eine zweite Person.
 
 ### Automatische Erkennung
 
@@ -344,10 +387,10 @@ dotnet run --project src/E46.Cli -- scan --port COM3 --trace scan.txt
 dotnet test E46Toolkit.slnx
 ```
 
-428 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
+478 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
 Fahrzeugkatalog, Sicherheits-Policy, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher,
 Codierliste mit Wirkung, Lichtspiel, Service-Funktionen, Injektor-Abgleich, Performance-Timer, Bin-Prüfung,
-Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt) und 100 App-Tests (alle Seiten, Start mit jedem Fahrzeug
+Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt, Stage-Check) und 108 App-Tests (alle Seiten, Start mit jedem Fahrzeug
 und mit beschädigten Einstellungen, Kabel-Assistent und
 Nur-Lesen-Schutz, Fahrzeugauswahl, gesperrte Fahrzeuge,
 Tacho-Tab nach vielen Wechseln, Fehler-Knöpfe bis zum Löschen, Prüfstand, Fahrzeugwechsel,
@@ -359,7 +402,7 @@ laufen ohne Bildschirm und erzeugen Screenshots (`E46_SCREENSHOT_DIR`).
 ```
 src/E46.Core          Fahrzeuge und Profile (JSON), Fehlercode-Wissen, Codier-Katalog,
                       Kennlinien, Lichtspiel, Service-Telegramme
-src/E46.Protocols     DS2, KWP2000, KWP1281, D-CAN, ENET, TP2.0, UDS, DiagnosticBus mit Nur-Lese-Policy
+src/E46.Protocols     DS2, KWP2000, KWP2000*, KWP1281, D-CAN, ENET, TP2.0, UDS, DiagnosticBus mit Nur-Lese-Policy
 src/E46.Transport     Serielles K-Line-Kabel (FTDI), Port-Erkennung
 src/E46.Simulator     Virtuelle Fahrzeuge: Motormodelle, Steuergeräte, Karosserie, Service, Defekte
 src/E46.Diagnostics   Automatische Erkennung, Suche, Live-Daten, Fehlerspeicher, Codierung (Backup), Service, Injektor-Abgleich, CSV

@@ -114,11 +114,11 @@ public sealed class ProfileTests
     [Fact]
     public void ValueCodec_AppliesFactorAndOffset()
     {
-        var coolant = ProfileLoader.LoadDefault().GetMeasurement("coolant"); // U8, add -40
-        var data = new byte[9];
-        ValueCodec.Encode(data, coolant, 89.6);
-        Assert.Equal(130, data[coolant.Offset]);
-        Assert.Equal(90, ValueCodec.Decode(data, coolant));
+        var oil = ProfileLoader.LoadDefault().GetMeasurement("oil_temp"); // U8, add -40
+        var data = new byte[13];
+        ValueCodec.Encode(data, oil, 89.6);
+        Assert.Equal(130, data[oil.Offset]);
+        Assert.Equal(90, ValueCodec.Decode(data, oil));
     }
 
     [Fact]

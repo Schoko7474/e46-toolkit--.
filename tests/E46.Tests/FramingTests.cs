@@ -63,6 +63,26 @@ public sealed class FramingTests
     }
 
     [Fact]
+    public void KwpStar_hat_festes_Formatbyte_Laengenbyte_und_Xor()
+    {
+        // Anfang des Telegramms wie in den BMW-Diagnosebeschreibungen der DDE 5.0: B8 12 F1 04 2C 10 <Kennung>.
+        var frame = KwpFrame.EncodeStar(0x12, 0xF1, Hex.Parse("2C 10 00 0C"));
+        Assert.Equal("B8 12 F1 04 2C 10 00 0C 6F", Hex.Format(frame));
+        Assert.Equal(0, frame.Aggregate((a, b) => (byte)(a ^ b)));
+
+        var answer = KwpFrame.DecodeStar(KwpFrame.EncodeStar(0xF1, 0x12, Hex.Parse("6C 10 0C 80")));
+        Assert.Equal(((byte)0xF1, (byte)0x12, "6C 10 0C 80"), (answer.Target!.Value, answer.Source!.Value, Hex.Format(answer.Data)));
+    }
+
+    [Theory]
+    [InlineData("B8 12 F1 04 2C 10 00 0C 6E")] // Prüfbyte falsch
+    [InlineData("B8 12 F1 05 2C 10 00 0C 6E")] // Länge falsch
+    [InlineData("84 12 F1 04 2C 10 00 0C 53")] // anderes Formatbyte
+    [InlineData("B8 12 F1 00 5B")] // ohne Daten
+    public void KwpStar_lehnt_fehlerhafte_Telegramme_ab(string frame) =>
+        Assert.ThrowsAny<DiagnosticException>(() => KwpFrame.DecodeStar(Hex.Parse(frame)));
+
+    [Fact]
     public void Kwp_LongFrame_UsesLengthByte()
     {
         var data = Enumerable.Range(0, 70).Select(i => (byte)i).ToArray();

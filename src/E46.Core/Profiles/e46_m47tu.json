@@ -49,7 +49,7 @@
       "tester": "0xF1",
       "line": "kwp",
       "verified": false,
-      "source": "0x12 ist die übliche BMW-Adresse des Motorsteuergeräts. Ob die DDE 5.0 KWP2000 oder DS2 spricht, prüft das Probe-Werkzeug am Fahrzeug.",
+      "source": "Adresse 0x12 und Messwert-Kennungen aus den BMW-Diagnosebeschreibungen der DDE 5.0. Diese nennen Telegramme im Format KWP2000*; die Erkennung probiert am Fahrzeug KWP2000, KWP2000* und DS2.",
       "ident": {
         "request": "1A 80",
         "echoLength": 1,
@@ -64,10 +64,15 @@
         ]
       },
       "blocks": [
-        { "id": "MWB_MOTOR", "request": "21 01", "responseLength": 9,  "verified": false },
-        { "id": "MWB_LUFT",  "request": "21 02", "responseLength": 10, "verified": false },
-        { "id": "MWB_RAIL",  "request": "21 03", "responseLength": 4,  "verified": false },
-        { "id": "MWB_INJ", "request": "21 05", "responseLength": 16, "verified": false },
+        // Messwerte über „2C 10 <Kennung> …“ (BMW-Diagnosebeschreibungen D50M47A, D50M47B1 und D50M47A0 der DDE 5.0,
+        // veröffentlicht in github.com/emdzej/ediabasx-docs-sgbd). Hier stehen nur Kennungen, die dort in allen drei
+        // Varianten gleich sind. Kennungen in MWB_LAST: 000C 008A 000B 00C3 00C2 0088 0050 0055 0005 0066,
+        // in MWB_UMGEBUNG: 006E 000D 000F 005B.
+        { "id": "MWB_LAST",     "request": "2C 10 00 0C 00 8A 00 0B 00 C3 00 C2 00 88 00 50 00 55 00 05 00 66", "responseLength": 20, "verified": false },
+        { "id": "MWB_UMGEBUNG", "request": "2C 10 00 6E 00 0D 00 0F 00 5B", "responseLength": 8, "verified": false },
+
+        // Batteriespannung und Zylinderwerte: Kennung je nach DDE-Variante verschieden, deshalb nur im Simulator.
+        { "id": "MWB_INJ",   "request": "21 05", "responseLength": 17, "verified": false, "simulatorOnly": true },
         { "id": "MWB_SIM",   "request": "21 F0", "responseLength": 13, "verified": false, "simulatorOnly": true }
       ],
       "faults": { "read": "18 02 FF 00", "clear": "14 FF 00", "environment": "17", "format": "Sae2Status", "verified": false },
@@ -257,22 +262,23 @@
   ],
 
   "measurements": [
-    { "id": "rpm",          "name": "Motordrehzahl",        "group": "Motor",     "chart": "rpm",   "unit": "1/min",  "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 0, "type": "U16BE", "factor": 1,    "decimals": 0, "min": 0,   "max": 5000, "sim": "rpm" },
-    { "id": "injq",         "name": "Einspritzmenge",       "group": "Motor",     "chart": "inj",   "unit": "mg/Hub", "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 2, "type": "U16BE", "factor": 0.01, "decimals": 1, "min": 0,   "max": 80,   "sim": "injq" },
-    { "id": "pedal",        "name": "Fahrpedal",            "group": "Motor",     "chart": "pedal", "unit": "%",      "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 4, "type": "U8",    "factor": 0.4,  "decimals": 0, "min": 0,   "max": 100,  "sim": "pedal" },
-    { "id": "coolant",      "name": "Kühlmitteltemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 5, "type": "U8",    "factor": 1, "add": -40, "decimals": 0, "min": -40, "max": 130, "sim": "coolant" },
-    { "id": "iat",          "name": "Ansauglufttemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 6, "type": "U8",    "factor": 1, "add": -40, "decimals": 0, "min": -40, "max": 130, "sim": "iat" },
-    { "id": "fuel_temp",    "name": "Kraftstofftemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 7, "type": "U8",    "factor": 1, "add": -40, "decimals": 0, "min": -40, "max": 130, "sim": "fuel_temp" },
-    { "id": "ubatt",        "name": "Batteriespannung",     "group": "Elektrik",                    "unit": "V",      "ecu": "DDE",   "block": "MWB_MOTOR", "offset": 8, "type": "U8",    "factor": 0.1,  "decimals": 1, "min": 8,   "max": 16,   "sim": "ubatt" },
+    { "id": "rpm",          "name": "Motordrehzahl",        "group": "Motor",     "chart": "rpm",   "unit": "1/min",  "ecu": "DDE",   "block": "MWB_LAST", "offset": 0,  "type": "U16BE", "factor": 0.25,      "decimals": 0, "min": 0,   "max": 5000, "sim": "rpm" },
+    { "id": "injq",         "name": "Einspritzmenge",       "group": "Motor",     "chart": "inj",   "unit": "mg/Hub", "ecu": "DDE",   "block": "MWB_LAST", "offset": 14, "type": "U16BE", "factor": 0.003052, "add": -99.998993, "decimals": 1, "min": 0, "max": 80, "sim": "injq" },
+    { "id": "pedal",        "name": "Fahrpedal",            "group": "Motor",     "chart": "pedal", "unit": "%",      "ecu": "DDE",   "block": "MWB_LAST", "offset": 18, "type": "U16BE", "factor": 0.003052,  "decimals": 0, "min": 0,   "max": 100,  "sim": "pedal" },
+    { "id": "coolant",      "name": "Kühlmitteltemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_LAST", "offset": 16, "type": "U16BE", "factor": 1.00024, "add": -41.084307, "decimals": 0, "min": -40, "max": 130, "sim": "coolant" },
+    { "id": "iat",          "name": "Ansauglufttemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_UMGEBUNG", "offset": 4, "type": "U16BE", "factor": 1.00024, "add": -41.084307, "decimals": 0, "min": -40, "max": 130, "sim": "iat" },
+    { "id": "fuel_temp",    "name": "Kraftstofftemperatur", "group": "Temperatur", "chart": "temp", "unit": "°C",     "ecu": "DDE",   "block": "MWB_UMGEBUNG", "offset": 6, "type": "U16BE", "factor": 0.016787, "add": -50.13844, "decimals": 0, "min": -40, "max": 130, "sim": "fuel_temp" },
+    { "id": "ubatt",        "name": "Batteriespannung",     "group": "Elektrik",                    "unit": "V",      "ecu": "DDE",   "block": "MWB_INJ",   "offset": 16, "type": "U8",   "factor": 0.1,  "decimals": 1, "min": 8,   "max": 16,   "sim": "ubatt" },
 
-    { "id": "boost_set",    "name": "Ladedruck Soll",       "group": "Luft",      "chart": "boost", "unit": "hPa",    "ecu": "DDE",   "block": "MWB_LUFT",  "offset": 0, "type": "U16BE", "factor": 1,    "decimals": 0, "min": 900, "max": 2800, "sim": "boost_set" },
-    { "id": "boost_act",    "name": "Ladedruck Ist",        "group": "Luft",      "chart": "boost", "unit": "hPa",    "ecu": "DDE",   "block": "MWB_LUFT",  "offset": 2, "type": "U16BE", "factor": 1,    "decimals": 0, "min": 900, "max": 2800, "sim": "boost_act" },
-    { "id": "maf_set",      "name": "Luftmasse Soll",       "group": "Luft",      "chart": "maf",   "unit": "mg/Hub", "ecu": "DDE",   "block": "MWB_LUFT",  "offset": 4, "type": "U16BE", "factor": 0.1,  "decimals": 0, "min": 0,   "max": 1400, "sim": "maf_set" },
-    { "id": "maf_act",      "name": "Luftmasse Ist",        "group": "Luft",      "chart": "maf",   "unit": "mg/Hub", "ecu": "DDE",   "block": "MWB_LUFT",  "offset": 6, "type": "U16BE", "factor": 0.1,  "decimals": 0, "min": 0,   "max": 1400, "sim": "maf_act" },
-    { "id": "patm",         "name": "Atmosphärendruck",     "group": "Luft",                        "unit": "hPa",    "ecu": "DDE",   "block": "MWB_LUFT",  "offset": 8, "type": "U16BE", "factor": 1,    "decimals": 0, "min": 700, "max": 1100, "sim": "patm" },
+    { "id": "boost_set",    "name": "Ladedruck Soll",       "group": "Luft",      "chart": "boost", "unit": "hPa",    "ecu": "DDE",   "block": "MWB_LAST", "offset": 2,  "type": "U16BE", "factor": 0.125002,  "decimals": 0, "min": 900, "max": 2800, "sim": "boost_set" },
+    { "id": "boost_act",    "name": "Ladedruck Ist",        "group": "Luft",      "chart": "boost", "unit": "hPa",    "ecu": "DDE",   "block": "MWB_LAST", "offset": 4,  "type": "U16BE", "factor": 10.002401, "decimals": 0, "min": 900, "max": 2800, "sim": "boost_act" },
+    { "id": "maf_set",      "name": "Luftmasse Soll",       "group": "Luft",      "chart": "maf",   "unit": "mg/Hub", "ecu": "DDE",   "block": "MWB_LAST", "offset": 10, "type": "U16BE", "factor": 0.048829, "add": -1599.971484, "decimals": 0, "min": 0, "max": 1400, "sim": "maf_set" },
+    { "id": "maf_act",      "name": "Luftmasse Ist",        "group": "Luft",      "chart": "maf",   "unit": "mg/Hub", "ecu": "DDE",   "block": "MWB_LAST", "offset": 12, "type": "U16BE", "factor": 0.048829, "add": -1599.971484, "decimals": 0, "min": 0, "max": 1400, "sim": "maf_act" },
+    { "id": "patm",         "name": "Atmosphärendruck",     "group": "Luft",                        "unit": "hPa",    "ecu": "DDE",   "block": "MWB_UMGEBUNG", "offset": 0, "type": "U16BE", "factor": 0.125002, "decimals": 0, "min": 700, "max": 1100, "sim": "patm" },
 
-    { "id": "rail_set",     "name": "Raildruck Soll",       "group": "Kraftstoff", "chart": "rail", "unit": "bar",    "ecu": "DDE",   "block": "MWB_RAIL",  "offset": 0, "type": "U16BE", "factor": 0.1,  "decimals": 0, "min": 0,   "max": 1800, "sim": "rail_set" },
-    { "id": "rail_act",     "name": "Raildruck Ist",        "group": "Kraftstoff", "chart": "rail", "unit": "bar",    "ecu": "DDE",   "block": "MWB_RAIL",  "offset": 2, "type": "U16BE", "factor": 0.1,  "decimals": 0, "min": 0,   "max": 1800, "sim": "rail_act" },
+    { "id": "rail_set",     "name": "Raildruck Soll",       "group": "Kraftstoff", "chart": "rail", "unit": "bar",    "ecu": "DDE",   "block": "MWB_LAST", "offset": 6,  "type": "U16BE", "factor": 0.030518,  "decimals": 0, "min": 0,   "max": 1800, "sim": "rail_set" },
+    { "id": "rail_act",     "name": "Raildruck Ist",        "group": "Kraftstoff", "chart": "rail", "unit": "bar",    "ecu": "DDE",   "block": "MWB_LAST", "offset": 8,  "type": "U16BE", "factor": 0.030518,  "decimals": 0, "min": 0,   "max": 1800, "sim": "rail_act" },
+    { "id": "speed_dde",    "name": "Geschwindigkeit (DDE)", "group": "Motor",                      "unit": "km/h",   "ecu": "DDE",   "block": "MWB_UMGEBUNG", "offset": 2, "type": "U16BE", "factor": 0.999001, "decimals": 0, "min": 0,  "max": 260,  "sim": "speed" },
 
     { "id": "speed",        "name": "Geschwindigkeit",      "group": "Kombi",                       "unit": "km/h",   "ecu": "KOMBI", "block": "STATUS",    "offset": 0, "type": "U16BE", "factor": 1,    "decimals": 0, "min": 0,   "max": 260,  "sim": "speed" },
     { "id": "outside_temp", "name": "Außentemperatur",      "group": "Kombi",     "chart": "temp",  "unit": "°C",     "ecu": "KOMBI", "block": "STATUS",    "offset": 2, "type": "S8",    "factor": 1,    "decimals": 0, "min": -40, "max": 60,   "sim": "outside_temp" },

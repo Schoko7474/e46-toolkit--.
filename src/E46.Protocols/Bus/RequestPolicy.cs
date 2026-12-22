@@ -45,6 +45,7 @@ public sealed class RequestPolicy
             KwpCodes.ReadEcuIdentification,
             KwpCodes.ReadDataByLocalIdentifier,
             KwpCodes.ReadDataByCommonIdentifier,
+            KwpCodes.DynamicallyDefineLocalIdentifier, // nur Messwerte lesen (2C 10), siehe IsAllowed
             KwpCodes.ReadDtcByStatus,
             KwpCodes.ReadStatusOfDtc,
             KwpCodes.ReadDtcInformation, // UDS
@@ -131,6 +132,15 @@ public sealed class RequestPolicy
                 {
                     var session = request.Length < 2 ? "ohne Angabe" : Hex.Byte(request[1]);
                     reason = $"Diagnosesitzung {session} ist im Modus '{Name}' nicht freigegeben";
+                    return false;
+                }
+
+                // BMW liest mit „2C 10 <Kennung> …“ Messwerte direkt aus. Alle anderen Unterfunktionen legen im
+                // Steuergerät etwas an oder löschen es und bleiben gesperrt.
+                if (command == KwpCodes.DynamicallyDefineLocalIdentifier &&
+                    (request.Length < 4 || request.Length % 2 != 0 || request.Length > 2 + (2 * KwpCodes.MaxIdentifiersPerRead) || request[1] != KwpCodes.ReadByIdentifierList))
+                {
+                    reason = $"KWP-Dienst {Hex.Byte(command)} ist im Modus '{Name}' nur zum Lesen von Messwerten freigegeben ({Hex.Byte(command)} {Hex.Byte(KwpCodes.ReadByIdentifierList)} und 1 bis {KwpCodes.MaxIdentifiersPerRead} Kennungen)";
                     return false;
                 }
 

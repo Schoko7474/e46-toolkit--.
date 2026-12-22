@@ -88,6 +88,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private EcuFileViewModel? _workshop;
 
+    /// <summary>Stage-Check nach dem Flashen; nur bei freigeschalteten Fahrzeugen vorhanden.</summary>
+    public StageCheckViewModel StageCheck => _stageCheck ?? throw new InvalidOperationException(VehicleSpec.TuningLockedNote);
+
+    private StageCheckViewModel? _stageCheck;
+
     public bool HasTuning => _dyno is not null;
 
     public ObservableCollection<PageViewModel> Pages { get; } = [];
@@ -268,9 +273,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _dyno = state.Vehicle.TuningUnlocked ? new DynoViewModel(state) : null;
         _performance = state.Vehicle.TuningUnlocked ? new PerformanceViewModel(state) : null;
         _workshop = state.Vehicle.TuningUnlocked ? new EcuFileViewModel(state, _workshop) : null;
+        _stageCheck = state.Vehicle.TuningUnlocked ? new StageCheckViewModel(state) : null;
         Trace = new TraceViewModel(state);
-        PageViewModel[] tuning = _dyno is not null && _performance is not null && _workshop is not null
-            ? [_dyno, _performance, _workshop]
+        PageViewModel[] tuning = _dyno is not null && _performance is not null && _workshop is not null && _stageCheck is not null
+            ? [_dyno, _performance, _workshop, _stageCheck]
             : [new TuningLockedViewModel(state.Vehicle, () => IsPickerOpen = true)];
         Pages.Clear();
         foreach (var page in (PageViewModel[])[Connection, Dashboard, LiveData, Faults, Coding, Service, .. tuning, Trace])
@@ -306,7 +312,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(ModeInk));
         RaiseSafeRead();
         // Prüfstand offen und das neue Fahrzeug hat keinen: die Hinweisseite an derselben Stelle zeigen.
-        var wasTuning = selectType is not null && (selectType == typeof(DynoViewModel) || selectType == typeof(PerformanceViewModel) || selectType == typeof(EcuFileViewModel) || selectType == typeof(TuningLockedViewModel));
+        var wasTuning = selectType is not null && (selectType == typeof(DynoViewModel) || selectType == typeof(PerformanceViewModel) || selectType == typeof(EcuFileViewModel) || selectType == typeof(StageCheckViewModel) || selectType == typeof(TuningLockedViewModel));
         SelectedPage = (selectType is null ? null : Pages.FirstOrDefault(selectType.IsInstanceOfType)) ?? (wasTuning ? tuning[0] : Connection);
         SafeSetActive(SelectedPage, true);
         foreach (var group in NavGroups)

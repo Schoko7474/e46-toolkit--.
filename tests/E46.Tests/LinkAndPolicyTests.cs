@@ -81,6 +81,8 @@ public sealed class LinkAndPolicyTests
     [InlineData("21 01")]
     [InlineData("22 10 01")]
     [InlineData("18 00 FF 00")]
+    [InlineData("2C 10 00 0C")] // Messwerte lesen, eine bis zehn Kennungen
+    [InlineData("2C 10 00 0C 00 8A 00 0B 00 C3 00 C2 00 88 00 50 00 55 00 05 00 66")]
     public void ReadOnlyPolicy_AllowsReadingServices(string request)
     {
         Assert.True(RequestPolicy.ReadOnly.IsAllowed(EcuProtocol.Kwp2000, Hex.Parse(request), out _));
@@ -92,6 +94,14 @@ public sealed class LinkAndPolicyTests
     [InlineData("11 01")] // ECU-Reset
     [InlineData("14 FF 00")] // Fehlerspeicher löschen (erst Phase 2)
     [InlineData("27 01")] // Security Access
+    [InlineData("2C")] // 2C nur als reine Messwertabfrage
+    [InlineData("2C 10")]
+    [InlineData("2C 10 00")]
+    [InlineData("2C 10 00 0C 00")]
+    [InlineData("2C 01 00 0C")] // Kennung im Steuergerät anlegen
+    [InlineData("2C F0 01 00 0C 02")]
+    [InlineData("2C F0 04")] // angelegte Kennung löschen
+    [InlineData("2C 10 00 01 00 02 00 03 00 04 00 05 00 06 00 07 00 08 00 09 00 0A 00 0B")] // elf Kennungen
     [InlineData("2E 10 01 00")] // Schreiben
     [InlineData("30 01 07")] // Stellglied ansteuern
     [InlineData("31 01")] // Routine starten

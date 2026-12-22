@@ -58,6 +58,7 @@
                         <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
                             <Button x:Name="ExportButton" Content="{Binding ExportLabel}" Classes="accent" Command="{Binding ExportCommand}" IsEnabled="{Binding CanExport}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                             <Button Content="Ordner öffnen" Command="{Binding OpenExportFolderCommand}" IsVisible="{x:Static vm:EcuFileViewModel.CanOpenFolders}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button x:Name="StageCheckButton" Content="Nach dem Flashen: Stage-Check" Command="{Binding OpenStageCheckCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                         </StackPanel>
                     </Grid>
                     <Border x:Name="ExportWarning" Classes="notice danger" IsVisible="{Binding HasExportConcerns}">

@@ -663,6 +663,11 @@ public sealed class EngineModel
         _vehicleSpeed = 0;
         _shiftTimer = 0;
         _rpm = _idleRpm;
+
+        // Auch der Lader steht wieder im Leerlauf. Sonst bliebe nach einem Lauf der volle Ladedruck stehen und das
+        // Steuergerät meldete Überladung (P0234).
+        _boostAct = _boostSet = _petrol ? Math.Min(_boostAct, 330) : Math.Min(_boostAct, _patm + 15);
+        _railAct = _railSet = _petrol ? 50 : 280;
     });
 
     /// <summary>Simulationszeit gezielt vorspulen (für Tests und Prüfstand, unabhängig von der Uhr).</summary>

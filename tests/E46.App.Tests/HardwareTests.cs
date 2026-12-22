@@ -237,6 +237,46 @@ public sealed class HardwareTests
     }
 
     [AvaloniaFact]
+    public async Task Stage_Check_am_echten_Kabel_liest_nur_und_speichert_das_Log()
+    {
+        var (window, vm) = Ui.OpenMainWindow(Fast);
+        CableTransport? cable = null;
+        var profile = vm.State.Profile;
+        vm.State.TransportFactory = (_, _) => cable = new CableTransport(SimulatedVehicle.Create(profile, Fast));
+        vm.State.EnetDiscovery = _ => Task.FromResult<IReadOnlyList<EnetVehicle>>([]);
+        var connection = vm.Connection;
+        connection.PortSource = () => [Ftdi1];
+        connection.UseSimulator = false;
+        connection.RefreshPorts();
+        await connection.ConnectCommand.ExecuteAsync(null);
+        Assert.True(vm.State.IsLiveVehicle, vm.Connection.ErrorMessage);
+        Ui.Pump();
+        window.Navigate(vm.StageCheck);
+        Ui.Pump();
+        var page = vm.StageCheck;
+        Assert.True(page.ShowLiveStart);
+        Assert.False(page.ShowDemoStart || page.ShowConnect);
+        Assert.False(page.HasCoverageNote, page.CoverageNote);
+        var before = cable!.Written;
+        await page.StartCommand.ExecuteAsync(null);
+        await Ui.WaitUntilAsync(() => page.Points.Count >= 5, TimeSpan.FromSeconds(20), "Messwerte über das Kabel");
+        Assert.All(page.PairTiles, t => Assert.NotEqual("–", t.SetText));
+        Assert.NotEqual("–", page.CoolantText);
+        await page.StopCommand.ExecuteAsync(null);
+        Assert.Equal("Zu wenig Volllast für ein Urteil", page.Headline);
+        Assert.Contains("Kein neuer Eintrag", page.FaultNote, StringComparison.Ordinal);
+        Assert.StartsWith("stagecheck_fzg_", Path.GetFileName(page.LogPath), StringComparison.Ordinal);
+        Assert.Contains("COM5", await File.ReadAllTextAsync(page.ReportPath!, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+
+        // Auf der Leitung: nur Sitzung, Messwerte (2C 10, 21) und Fehlercodes (18, 17), nichts Schreibendes.
+        byte[] reading = [0x81, 0x82, 0x3E, 0x10, 0x1A, 0x21, 0x2C, 0x18, 0x17];
+        var services = cable.Frames.Skip(before).Select(f => f[(f[0] & 0x3F) == 0 ? 4 : 3]).Distinct().ToList();
+        Assert.Contains((byte)0x2C, services);
+        Assert.All(services, s => Assert.Contains(s, reading));
+        await vm.Connection.DisconnectCommand.ExecuteAsync(null);
+    }
+
+    [AvaloniaFact]
     public void Alter_Trace_Ordner_wird_umbenannt()
     {
         AppFolders.RootOverride = Path.Combine(Path.GetTempPath(), "e46-app-tests", Guid.NewGuid().ToString("N"));

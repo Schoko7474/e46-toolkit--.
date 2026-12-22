@@ -82,6 +82,11 @@ public sealed class KLineLink
     public async Task<byte[]> ReadKwpFrameAsync(string channel, LineSettings line, TimeSpan firstByteTimeout, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(line);
+        if (line.Framing == KwpFraming.BmwStar)
+        {
+            return await ReadKwpStarFrameAsync(channel, line, firstByteTimeout, cancellationToken).ConfigureAwait(false);
+        }
+
         var interByte = TimeSpan.FromMilliseconds(line.InterByteTimeoutMs);
         var format = await ReadExactAsync(1, firstByteTimeout, interByte, [], cancellationToken).ConfigureAwait(false);
         var headerRest = KwpFrame.HeaderBytesAfterFormat(format[0]);
@@ -96,6 +101,21 @@ public sealed class KLineLink
         var total = KwpFrame.TotalLength(header);
         var rest = await ReadExactAsync(total - header.Length, interByte, interByte, header, cancellationToken).ConfigureAwait(false);
         var frame = Concat(header, rest);
+        _trace.Write(TraceKind.Rx, channel, frame);
+        return frame;
+    }
+
+    private async Task<byte[]> ReadKwpStarFrameAsync(string channel, LineSettings line, TimeSpan firstByteTimeout, CancellationToken cancellationToken)
+    {
+        var interByte = TimeSpan.FromMilliseconds(line.InterByteTimeoutMs);
+        var header = await ReadExactAsync(KwpFrame.StarHeaderLength, firstByteTimeout, interByte, [], cancellationToken).ConfigureAwait(false);
+        if (header[0] != KwpFrame.StarFormat || header[3] == 0)
+        {
+            _trace.Write(TraceKind.Error, channel, header, "kein KWP2000*-Telegramm");
+            throw new FrameFormatException($"Kein KWP2000*-Telegramm: Formatbyte 0x{header[0]:X2}, Länge {header[3]}.");
+        }
+
+        var frame = Concat(header, await ReadExactAsync(header[3] + 1, interByte, interByte, header, cancellationToken).ConfigureAwait(false));
         _trace.Write(TraceKind.Rx, channel, frame);
         return frame;
     }

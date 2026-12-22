@@ -21,6 +21,12 @@ public static class KwpCodes
     public const byte ReadMemoryByAddress = 0x23;
     public const byte SecurityAccess = 0x27;
     public const byte DynamicallyDefineLocalIdentifier = 0x2C;
+
+    /// <summary>BMW: Unterfunktion von 0x2C, die Messwerte zu einer Liste von Kennungen sofort zurückgibt (reines Lesen).</summary>
+    public const byte ReadByIdentifierList = 0x10;
+
+    /// <summary>So viele Kennungen nimmt eine Anfrage „2C 10“ auf.</summary>
+    public const int MaxIdentifiersPerRead = 10;
     public const byte WriteDataByCommonIdentifier = 0x2E;
     public const byte InputOutputControlByLocalIdentifier = 0x30;
     public const byte StartRoutineByLocalIdentifier = 0x31;

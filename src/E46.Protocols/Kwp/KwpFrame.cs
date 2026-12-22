@@ -101,6 +101,50 @@ public static class KwpFrame
         return frame;
     }
 
+    /// <summary>Formatbyte und Kopflänge bei KWP2000*: [B8][Ziel][Quelle][Länge][Daten…][XOR].</summary>
+    public const byte StarFormat = 0xB8;
+    public const int StarHeaderLength = 4;
+
+    /// <summary>Baut ein KWP2000*-Telegramm, z. B. „B8 12 F1 04 2C 10 00 0C …“.</summary>
+    public static byte[] EncodeStar(byte target, byte source, ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty || data.Length > byte.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(data), "KWP2000* erlaubt 1 bis 255 Datenbytes.");
+        }
+
+        byte[] frame = [StarFormat, target, source, (byte)data.Length, .. data, 0];
+        frame[^1] = Xor(frame.AsSpan(0, frame.Length - 1));
+        return frame;
+    }
+
+    public static KwpMessage DecodeStar(ReadOnlySpan<byte> frame)
+    {
+        if (frame.Length < StarHeaderLength + 2 || frame[0] != StarFormat || frame[3] != frame.Length - StarHeaderLength - 1)
+        {
+            throw new FrameFormatException($"Kein gültiges KWP2000*-Telegramm ({frame.Length} Byte).");
+        }
+
+        var expected = Xor(frame[..^1]);
+        if (expected != frame[^1])
+        {
+            throw new ChecksumException(frame.ToArray(), expected, frame[^1]);
+        }
+
+        return new KwpMessage(frame[0], frame[1], frame[2], frame[StarHeaderLength..^1].ToArray());
+    }
+
+    private static byte Xor(ReadOnlySpan<byte> bytes)
+    {
+        byte result = 0;
+        foreach (var b in bytes)
+        {
+            result ^= b;
+        }
+
+        return result;
+    }
+
     public static KwpMessage Decode(ReadOnlySpan<byte> frame)
     {
         if (frame.Length < 3)
