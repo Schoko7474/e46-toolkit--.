@@ -1,0 +1,200 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:E46.App.ViewModels"
+             xmlns:controls="using:E46.App.Controls"
+             x:Class="E46.App.Views.PerformanceView"
+             x:DataType="vm:PerformanceViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Button.mapTile">
+            <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+        <Style Selector="Button.mapTile.selected">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+        </Style>
+        <Style Selector="TextBlock.cell">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontFeatures" Value="+tnum" />
+        </Style>
+        <Style Selector="TextBlock.head">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="PerformanceRowTemplate" x:DataType="vm:PerformanceRow">
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,7">
+                <Grid ColumnDefinitions="*,76,76,76,104">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="cell" Text="{Binding ZeroTo100}" />
+                    <TextBlock Grid.Column="2" Classes="cell" Text="{Binding Rolling80}" />
+                    <TextBlock Grid.Column="3" Classes="cell" Text="{Binding Rolling100}" />
+                    <TextBlock Grid.Column="4" Classes="cell" Text="{Binding QuarterMile}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid ColumnDefinitions="340,*" Margin="24,20,24,20">
+
+        <!-- Datenstand und Start -->
+        <ScrollViewer Grid.Column="0">
+            <StackPanel Spacing="12" Margin="0,0,12,0">
+                <StackPanel Spacing="2" Margin="0,0,0,4">
+                    <TextBlock Text="Performance-Timer" Classes="h1" />
+                    <TextBlock Text="{Binding Intro}" Classes="muted" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Border Classes="card">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Datenstand" Classes="caption" />
+                        <ItemsControl x:Name="PerformanceMapList" ItemsSource="{Binding MapItems}" IsHitTestVisible="{Binding CanChoose}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TestMapItemViewModel">
+                                    <Button Classes="mapTile" Classes.selected="{Binding IsSelected}"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            Command="{Binding $parent[ItemsControl].((vm:PerformanceViewModel)DataContext).SelectMapCommand}"
+                                            CommandParameter="{Binding}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Expectation}" Classes="muted" FontSize="12" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Lauf" Classes="caption" />
+                        <StackPanel Spacing="4" IsEnabled="{Binding CanChoose}">
+                            <TextBlock Text="Volllast bis [km/h]" Classes="muted" FontSize="12" />
+                            <StackPanel Orientation="Horizontal" Spacing="22">
+                                <RadioButton GroupName="PerfTarget" Content="100" IsChecked="{Binding TargetIs100}" />
+                                <RadioButton GroupName="PerfTarget" Content="120" IsChecked="{Binding TargetIs120}" />
+                                <RadioButton GroupName="PerfTarget" Content="200" IsChecked="{Binding TargetIs200}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <CheckBox x:Name="RolloutCheck" IsChecked="{Binding UseRollout}">
+                            <TextBlock Text="Mit 1 Fuß Anrollweg messen (wie auf der Dragstrip, 0–100 wird kürzer)" TextWrapping="Wrap" />
+                        </CheckBox>
+                        <Panel>
+                            <Button x:Name="StartRunButton" Classes="accent" Content="Lauf starten" Command="{Binding StartRunCommand}"
+                                    IsVisible="{Binding !IsBusy}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,10" />
+                            <Button x:Name="StopRunButton" Content="Lauf abbrechen" Command="{Binding StopRunCommand}"
+                                    IsVisible="{Binding IsBusy}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,10" />
+                        </Panel>
+                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                   Text="Der Lauf fährt nur im Simulator. Danach läuft der Motor wieder mit dem vorherigen Datenstand." />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="notice warn" IsVisible="{Binding IsLiveVehicle}">
+                    <TextBlock Text="Ein echtes Fahrzeug ist verbunden. Der Timer misst nur die simulierte Straße, zum Starten die Verbindung trennen." TextWrapping="Wrap" />
+                </Border>
+                <Border Classes="notice" Classes.warn="{Binding MessageIsWarning}" IsVisible="{Binding HasMessage}">
+                    <TextBlock x:Name="PerformanceMessage" Text="{Binding Message}" TextWrapping="Wrap" />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Straße, Zeiten, Verlauf -->
+        <ScrollViewer Grid.Column="1">
+            <StackPanel Spacing="12" Margin="4,0,12,0">
+                <Border Classes="card" Padding="0" ClipToBounds="True" Height="320">
+                    <Grid>
+                        <controls:CarViewport x:Name="PerformanceScene" Scene="Road" SpeedKmh="{Binding SpeedKmh}"
+                                              DrivingLights="True" Model="{Binding CarModels.Current}" />
+                        <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="12" Padding="16,8" CornerRadius="6" Background="#CC0F1115">
+                            <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="28">
+                                <StackPanel MinWidth="120">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock x:Name="SpeedReadout" Text="{Binding SpeedText}" Classes="readout" FontSize="44" />
+                                        <TextBlock Text="km/h" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,9" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" MinWidth="130">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock x:Name="ClockReadout" Text="{Binding ClockText}" Classes="readout" FontSize="44" />
+                                        <TextBlock Text="s" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,9" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border VerticalAlignment="Top" HorizontalAlignment="Right" Margin="12" Padding="10,5" CornerRadius="6" Background="#CC0F1115">
+                            <TextBlock Text="{Binding SceneText}" FontSize="12" FontWeight="SemiBold" />
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <ItemsControl x:Name="SplitTiles" ItemsSource="{Binding Tiles}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1" ColumnSpacing="8" UseLayoutRounding="False" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SplitTileViewModel">
+                            <Border Classes="card" Padding="12,10" UseLayoutRounding="True">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding Label}" Classes="muted" FontSize="12" />
+                                    <TextBlock Text="{Binding ValueText}" Classes="readout" />
+                                    <TextBlock Text="{Binding ReferenceText}" Classes="muted" FontSize="12" MinHeight="16" />
+                                    <TextBlock Text="{Binding DifferenceText}" Classes.ok="{Binding IsFaster}" FontSize="12" MinHeight="16" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Border Classes="card" Padding="14,14,14,8">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Geschwindigkeit über der Zeit" Classes="caption" />
+                        <ContentControl x:Name="ChartLegend" />
+                        <TextBlock x:Name="ChartReadout" FontSize="12" Classes="muted" Text="Maus über das Diagramm: Geschwindigkeit zum Zeitpunkt" />
+                        <ContentControl x:Name="ChartHost" Height="270" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                    <StackPanel>
+                        <Grid ColumnDefinitions="*,76,76,76,104" Margin="0,0,0,6">
+                            <TextBlock Text="Vergleich (berechnet)" Classes="caption" />
+                            <TextBlock Grid.Column="1" Classes="head" VerticalAlignment="Bottom" Text="0–100 [s]" />
+                            <TextBlock Grid.Column="2" Classes="head" VerticalAlignment="Bottom" Text="80–120 [s]" />
+                            <TextBlock Grid.Column="3" Classes="head" VerticalAlignment="Bottom" Text="100–200 [s]" />
+                            <TextBlock Grid.Column="4" Classes="head" VerticalAlignment="Bottom" Text="402 m [s @ km/h]" />
+                        </Grid>
+                        <ItemsControl x:Name="ComparisonTable" ItemsSource="{Binding Comparison}" ItemTemplate="{StaticResource PerformanceRowTemplate}" />
+                        <StackPanel IsVisible="{Binding HasRuns}" Margin="0,18,0,0">
+                            <TextBlock Text="Gefahrene Läufe" Classes="caption" Margin="0,0,0,6" />
+                            <ItemsControl x:Name="RunTable" ItemsSource="{Binding Runs}" ItemTemplate="{StaticResource PerformanceRowTemplate}" />
+                        </StackPanel>
+                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
+                                   Text="Modellwerte aus dem Simulator (Schaltzeiten, Reifenhaftung und Luftwiderstand des Fahrzeugs eingerechnet). Echte Messungen weichen je nach Beladung, Wetter und Straße ab." />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

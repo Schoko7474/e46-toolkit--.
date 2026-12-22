@@ -35,6 +35,7 @@ public sealed class ViewLocator : IDataTemplate
             CodingViewModel => new CodingView(),
             ServiceViewModel => new ServiceView(),
             DynoViewModel => new DynoView(),
+            PerformanceViewModel => new PerformanceView(),
             TraceViewModel => new TraceView(),
             PlaceholderViewModel => new PlaceholderView(),
             _ => new TextBlock { Text = "Keine Ansicht für " + param.GetType().Name },

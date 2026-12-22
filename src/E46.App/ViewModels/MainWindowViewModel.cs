@@ -77,6 +77,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public DynoViewModel Dyno { get; private set; } = null!;
 
+    public PerformanceViewModel Performance { get; private set; } = null!;
+
     public ObservableCollection<PageViewModel> Pages { get; } = [];
 
     /// <summary>Navigation in Gruppen.</summary>
@@ -201,6 +203,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Coding = new CodingViewModel(state);
         Service = new ServiceViewModel(state);
         Dyno = new DynoViewModel(state);
+        Performance = new PerformanceViewModel(state);
         Trace = new TraceViewModel(state);
         var flasher = new PlaceholderViewModel(
             "ECU-Flasher",
@@ -214,7 +217,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 "Zustandsautomat mit Journal und Recovery – zuerst gegen den Simulator",
             ]);
         Pages.Clear();
-        foreach (var page in new PageViewModel[] { Connection, Dashboard, LiveData, Faults, Coding, Service, Dyno, flasher, Trace })
+        foreach (var page in new PageViewModel[] { Connection, Dashboard, LiveData, Faults, Coding, Service, Dyno, Performance, flasher, Trace })
         {
             Pages.Add(page);
         }
@@ -222,7 +225,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         NavGroups.Clear();
         NavGroups.Add(new NavGroupViewModel(this, "Diagnose", [Connection, Dashboard, LiveData, Faults]));
         NavGroups.Add(new NavGroupViewModel(this, "Fahrzeug", [Coding, Service]));
-        NavGroups.Add(new NavGroupViewModel(this, "Tuning", [Dyno, flasher]));
+        NavGroups.Add(new NavGroupViewModel(this, "Tuning", [Dyno, Performance, flasher]));
         NavGroups.Add(new NavGroupViewModel(this, "Protokoll", [Trace]));
 
         State.PropertyChanged += OnStateChanged;
@@ -236,6 +239,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(Coding));
         OnPropertyChanged(nameof(Service));
         OnPropertyChanged(nameof(Dyno));
+        OnPropertyChanged(nameof(Performance));
         OnPropertyChanged(nameof(Trace));
         OnPropertyChanged(nameof(SelectedVehicle));
         OnPropertyChanged(nameof(VehicleText));

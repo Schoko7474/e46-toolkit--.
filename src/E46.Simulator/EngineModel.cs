@@ -612,6 +612,32 @@ public sealed class EngineModel
             ? value
             : throw new KeyNotFoundException($"Unbekanntes Simulator-Signal '{signal}'.");
 
+    /// <summary>
+    /// Simulationszeit [s], Geschwindigkeit [km/h] und Gang im selben Augenblick und ohne Messrauschen –
+    /// für die Zeitmessung (Performance-Timer).
+    /// </summary>
+    public (double Time, double SpeedKmh, int Gear) Motion()
+    {
+        lock (_gate)
+        {
+            CatchUp();
+            return (_simTime, _vehicleSpeed * 3.6, _scenario is EngineScenario.Drive or EngineScenario.Sprint ? _autoGear : _gear);
+        }
+    }
+
+    /// <summary>Fahrzeug steht sofort (Startaufstellung für den Performance-Timer), Motor im Leerlauf.</summary>
+    public void PlaceAtStandstill() => Write(() =>
+    {
+        _scenario = EngineScenario.Idle;
+        _scenarioTime = 0;
+        _loadMode = LoadMode.Neutral;
+        _manualPedal = 0;
+        _targetSpeed = null;
+        _vehicleSpeed = 0;
+        _shiftTimer = 0;
+        _rpm = _idleRpm;
+    });
+
     /// <summary>Simulationszeit gezielt vorspulen (für Tests und Prüfstand, unabhängig von der Uhr).</summary>
     public void Advance(TimeSpan duration)
     {
