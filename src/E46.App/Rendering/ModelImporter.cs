@@ -117,9 +117,31 @@ public static partial class ModelImporter
             }
         }
 
+        SplitIndicators(parts);
         var model = new Model3D(name, parts, isBuiltIn: false);
         Detect(model);
         return model;
+    }
+
+    /// <summary>
+    /// Enthält ein Blinkerteil beide Fahrzeugseiten (oft bei Exporten), wird es in links (+x) und rechts (−x)
+    /// geteilt – sonst würde es als Ganzes einer Seite zugeordnet und auf der falschen Seite mitleuchten.
+    /// </summary>
+    private static void SplitIndicators(List<MeshPart> parts)
+    {
+        for (var i = parts.Count - 1; i >= 0; i--)
+        {
+            var part = parts[i];
+            var (min, max) = part.Bounds();
+            if (LampFromName(part.Name) != LampKind.IndicatorLeft || min.X > -0.05f || max.X < 0.05f)
+            {
+                continue;
+            }
+
+            var halves = new[] { part.Subset(c => c.X >= 0), part.Subset(c => c.X < 0) }.OfType<MeshPart>().ToList();
+            parts.RemoveAt(i);
+            parts.InsertRange(i, halves);
+        }
     }
 
     private static bool FacesBackwards(List<MeshPart> parts)

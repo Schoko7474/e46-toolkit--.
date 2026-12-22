@@ -715,15 +715,14 @@ public static class E46CoupeModel
             FrontRing(rings, lowX, LampY, 0.050f, 0.060f, 0.011f);
             FrontRing(rings, highX, LampY, 0.048f, 0.058f, 0.011f);
 
-            // Blinker im Scheinwerfer außen unten (Facelift: weißes Glas, gelbes Leuchtmittel).
-            Vector2[] indicatorOutline = [new(0.705f, 0.632f), new(0.755f, 0.638f), new(0.788f, 0.640f), new(0.782f, 0.618f), new(0.71f, 0.613f)];
-            var indicator = SurfacePolygon(side > 0 ? indLeft : indRight, Mirror(Spline(indicatorOutline, 24), side), 0.008f, front: true);
+            // Blinker (Facelift ab 2003): eigenes Glas außen neben dem Abblendlicht, um die Fahrzeugecke gezogen.
+            var indicator = CornerLens(side > 0 ? indLeft : indRight, side, 2.152f, 1.955f, 0.622f, 0.694f, 0.646f, 0.684f, 0.009f);
 
-            lamps.Add(new LampSpot(lowCenter.Position + (lowCenter.Normal * 0.03f), lowCenter.Normal, LampKind.LowBeam, 0.55f));
-            lamps.Add(new LampSpot(highCenter.Position + (highCenter.Normal * 0.03f), highCenter.Normal, LampKind.HighBeam, 0.55f));
-            lamps.Add(new LampSpot(lowCenter.Position + (lowCenter.Normal * 0.035f), lowCenter.Normal, LampKind.AngelEye, 0.17f));
-            lamps.Add(new LampSpot(highCenter.Position + (highCenter.Normal * 0.035f), highCenter.Normal, LampKind.AngelEye, 0.16f));
-            lamps.Add(new LampSpot(indicator.Position + (indicator.Normal * 0.03f), indicator.Normal, side > 0 ? LampKind.IndicatorLeft : LampKind.IndicatorRight, 0.30f));
+            lamps.Add(new LampSpot(lowCenter.Position + (lowCenter.Normal * LampGap), lowCenter.Normal, LampKind.LowBeam, 0.55f));
+            lamps.Add(new LampSpot(highCenter.Position + (highCenter.Normal * LampGap), highCenter.Normal, LampKind.HighBeam, 0.55f));
+            lamps.Add(new LampSpot(lowCenter.Position + (lowCenter.Normal * LampGap), lowCenter.Normal, LampKind.AngelEye, 0.17f));
+            lamps.Add(new LampSpot(highCenter.Position + (highCenter.Normal * LampGap), highCenter.Normal, LampKind.AngelEye, 0.16f));
+            lamps.Add(new LampSpot(indicator.Position + (indicator.Normal * LampGap), indicator.Normal, side > 0 ? LampKind.IndicatorLeft : LampKind.IndicatorRight, 0.24f));
 
             // Niere: oben an der Haubenkante, innen gerade, außen rund; Chromrahmen, Stäbe.
             Vector2[] kidney =
@@ -749,7 +748,7 @@ public static class E46CoupeModel
             SurfacePolygon(black, Mirror(Spline(fogBay, 32), side), 0.004f, front: true);
             var fogCenter = FrontBlob(fog, side * 0.635f, 0.322f, 0.046f, 0.046f, 0.008f, 2);
             FrontRing(chrome, side * 0.635f, 0.322f, 0.046f, 0.052f, 0.009f);
-            lamps.Add(new LampSpot(fogCenter.Position + (fogCenter.Normal * 0.03f), fogCenter.Normal, LampKind.Fog, 0.35f));
+            lamps.Add(new LampSpot(fogCenter.Position + (fogCenter.Normal * LampGap), fogCenter.Normal, LampKind.Fog, 0.35f));
         }
 
         // Großer mittlerer Lufteinlass mit Wabengitter-Andeutung, Kennzeichen darüber.
@@ -819,11 +818,11 @@ public static class E46CoupeModel
             Vector2[] reverseBox = [new(0.30f, 0.846f), new(0.428f, 0.846f), new(0.428f, 0.815f), new(0.30f, 0.828f)];
             var reverseCenter = SurfacePolygon(reverse, Mirror(Spline(reverseBox, 20), side), 0.008f, front: false);
 
-            lamps.Add(new LampSpot(brakeCenter.Position + (brakeCenter.Normal * 0.03f), brakeCenter.Normal, LampKind.Brake, 0.42f));
-            lamps.Add(new LampSpot(brakeCenter.Position + (brakeCenter.Normal * 0.03f), brakeCenter.Normal, LampKind.Tail, 0.26f));
-            lamps.Add(new LampSpot(tailCenter.Position + (tailCenter.Normal * 0.03f), tailCenter.Normal, LampKind.Tail, 0.22f));
-            lamps.Add(new LampSpot(indCenter.Position + (indCenter.Normal * 0.03f), indCenter.Normal, side > 0 ? LampKind.IndicatorLeft : LampKind.IndicatorRight, 0.32f));
-            lamps.Add(new LampSpot(reverseCenter.Position + (reverseCenter.Normal * 0.03f), reverseCenter.Normal, LampKind.Reverse, 0.25f));
+            lamps.Add(new LampSpot(brakeCenter.Position + (brakeCenter.Normal * LampGap), brakeCenter.Normal, LampKind.Brake, 0.42f));
+            lamps.Add(new LampSpot(brakeCenter.Position + (brakeCenter.Normal * LampGap), brakeCenter.Normal, LampKind.Tail, 0.26f));
+            lamps.Add(new LampSpot(tailCenter.Position + (tailCenter.Normal * LampGap), tailCenter.Normal, LampKind.Tail, 0.22f));
+            lamps.Add(new LampSpot(indCenter.Position + (indCenter.Normal * LampGap), indCenter.Normal, side > 0 ? LampKind.IndicatorLeft : LampKind.IndicatorRight, 0.32f));
+            lamps.Add(new LampSpot(reverseCenter.Position + (reverseCenter.Normal * LampGap), reverseCenter.Normal, LampKind.Reverse, 0.25f));
 
             // Kofferraumfuge seitlich, Rückstrahler im Stoßfänger.
             SurfaceQuad(gaps, side * 0.443f, 0.712f, side * 0.449f, 0.806f, 0.003f, front: false);
@@ -1014,7 +1013,7 @@ public static class E46CoupeModel
             var repZ = FrontAxleZ - ArchRadius - 0.075f;
             var repY = CreaseY(repZ) - 0.02f;
             var rep = SidePanel(side > 0 ? repLeft : repRight, side, repZ - 0.035f, repZ + 0.035f, repY - 0.011f, repY + 0.011f, 0.005f, 4, 2);
-            lamps.Add(new LampSpot(rep.Position + (rep.Normal * 0.02f), rep.Normal, side > 0 ? LampKind.IndicatorLeft : LampKind.IndicatorRight, 0.14f));
+            lamps.Add(new LampSpot(rep.Position + (rep.Normal * LampGap), rep.Normal, side > 0 ? LampKind.IndicatorLeft : LampKind.IndicatorRight, 0.14f));
 
             // Schwellerkante: schmaler dunkler Streifen.
             SidePanel(sills, side, RearAxleZ + ArchRadius + 0.02f, FrontAxleZ - ArchRadius - 0.02f, 0.20f, 0.235f, 0.002f, 24, 2);
@@ -1120,6 +1119,9 @@ public static class E46CoupeModel
 
     private readonly record struct Anchor(Vector3 Position, Vector3 Normal);
 
+    /// <summary>Abstand des Leuchtpunkts vor dem Glas (knapp davor, damit er nicht neben der Karosserie schwebt).</summary>
+    private const float LampGap = 0.010f;
+
     /// <summary>Fläche auf der Bugschürze (folgt der Außenhaut), Umriss als Superellipse.</summary>
     private static Anchor FrontBlob(MeshBuilder builder, float cx, float cy, float rx, float ry, float offset, float n) =>
         SurfaceBlob(builder, cx, cy, rx, ry, offset, n, front: true);
@@ -1129,8 +1131,8 @@ public static class E46CoupeModel
 
     private static Vector3 SurfacePoint(float x, float y, bool front, float offset)
     {
-        // Nicht über die Seitenwand hinaus (sonst landet der Punkt auf dem Dach oder der Haube).
-        var maxX = SideX(y, front ? 1.3f : -1.4f) - 0.004f;
+        // Nicht über die Seitenwand hinaus (sonst landet der Punkt auf dem Dach, der Haube oder mitten auf der Flanke).
+        var maxX = SideX(y, front ? 1.93f : -1.93f) - 0.004f;
         x = Math.Clamp(x, -maxX, maxX);
         var z = front ? FrontZ(x, y) : RearZ(x, y);
         var normal = SurfaceNormal(x, y, front);
@@ -1305,18 +1307,7 @@ public static class E46CoupeModel
     {
         const int Rings = 3;
         var c = Centroid(outline);
-        var center = builder.Add(SurfacePoint(c.X, c.Y, front, offset));
-        var first = builder.VertexCount;
         var n = outline.Length;
-        for (var r = 1; r <= Rings; r++)
-        {
-            var scale = r / (float)Rings;
-            foreach (var p in outline)
-            {
-                var q = c + ((p - c) * scale);
-                builder.Add(SurfacePoint(q.X, q.Y, front, offset));
-            }
-        }
 
         // Umlaufsinn so wählen, dass die Fläche nach außen zeigt.
         var area = 0f;
@@ -1328,36 +1319,124 @@ public static class E46CoupeModel
         }
 
         var ccw = (area > 0) == front;
-        void Tri(int a, int b, int d)
+        var vertices = new Dictionary<Vector2, int>();
+        var points = new List<Vector3>();
+        int Vertex(Vector2 q)
         {
+            if (!vertices.TryGetValue(q, out var index))
+            {
+                var point = SurfacePoint(q.X, q.Y, front, offset);
+                index = builder.Add(point);
+                vertices[q] = index;
+                points.Add(point);
+            }
+
+            return index;
+        }
+
+        var baseIndex = Vertex(c);
+        Vector3 At(Vector2 q) => points[Vertex(q) - baseIndex];
+
+        // An der Fahrzeugecke würde ein gerades Dreieck unter das Blech tauchen: Kanten teilen, bis sie der Haut folgen.
+        float Sag(Vector2 u, Vector2 v) => Vector3.Distance(SurfacePoint((u.X + v.X) / 2, (u.Y + v.Y) / 2, front, offset), (At(u) + At(v)) / 2);
+
+        void Tri(Vector2 u, Vector2 v, Vector2 w, int depth)
+        {
+            if (depth < 9)
+            {
+                var (uv, vw, wu) = (Sag(u, v), Sag(v, w), Sag(w, u));
+                var worst = MathF.Max(uv, MathF.Max(vw, wu));
+                if (worst > 0.0015f)
+                {
+                    if (worst == uv)
+                    {
+                        Split(u, v, w, depth);
+                    }
+                    else if (worst == vw)
+                    {
+                        Split(v, w, u, depth);
+                    }
+                    else
+                    {
+                        Split(w, u, v, depth);
+                    }
+
+                    return;
+                }
+            }
+
             if (ccw)
             {
-                builder.Triangle(a, b, d);
+                builder.Triangle(Vertex(u), Vertex(v), Vertex(w));
             }
             else
             {
-                builder.Triangle(a, d, b);
+                builder.Triangle(Vertex(u), Vertex(w), Vertex(v));
             }
         }
 
-        for (var i = 0; i < n; i++)
+        void Split(Vector2 u, Vector2 v, Vector2 w, int depth)
         {
-            Tri(center, first + i, first + ((i + 1) % n));
+            var m = (u + v) / 2;
+            Tri(u, m, w, depth + 1);
+            Tri(m, v, w, depth + 1);
         }
 
-        for (var r = 0; r < Rings - 1; r++)
+        Vector2 Ring(int r, int i) => r == Rings ? outline[i % n] : c + ((outline[i % n] - c) * (r / (float)Rings));
+        for (var i = 0; i < n; i++)
         {
-            var a = first + (r * n);
-            var b = first + ((r + 1) * n);
-            for (var i = 0; i < n; i++)
+            Tri(c, Ring(1, i), Ring(1, i + 1), 0);
+            for (var r = 1; r < Rings; r++)
             {
-                var i1 = (i + 1) % n;
-                Tri(a + i, b + i, b + i1);
-                Tri(a + i, b + i1, a + i1);
+                Tri(Ring(r, i), Ring(r + 1, i), Ring(r + 1, i + 1), 0);
+                Tri(Ring(r, i), Ring(r + 1, i + 1), Ring(r, i + 1), 0);
             }
         }
 
         return new Anchor(SurfacePoint(c.X, c.Y, front, offset), SurfaceNormal(c.X, c.Y, front));
+    }
+
+    /// <summary>
+    /// Glas um die vordere Fahrzeugecke: von zFront (Bug) bis zRear (Kotflügel), Höhe vorn yLo0..yHi0, hinten yLo1..yHi1.
+    /// Über die Seitenwand (y, z) aufgebaut, damit es der Rundung ohne Verzerrung folgt.
+    /// </summary>
+    private static Anchor CornerLens(MeshBuilder builder, float side, float zFront, float zRear, float yLo0, float yHi0, float yLo1, float yHi1, float offset)
+    {
+        const int Along = 28;
+        const int Up = 8;
+        (Vector3 Position, Vector3 Normal) At(float t, float v)
+        {
+            // Enden abrunden: die Höhe läuft an beiden Seiten weich zusammen.
+            var ends = MathF.Pow(1 - MathF.Pow(MathF.Abs((2 * t) - 1), 5), 0.5f);
+            var lo = yLo0 + ((yLo1 - yLo0) * t);
+            var hi = yHi0 + ((yHi1 - yHi0) * t);
+            var y = ((lo + hi) / 2) + ((hi - lo) * (v - 0.5f) * (0.35f + (0.65f * ends)));
+            var z = zFront + ((zRear - zFront) * t);
+            const float H = 0.004f;
+            var normal = Vector3.Normalize(new Vector3(side, -(SideX(y + H, z) - SideX(y - H, z)) / (2 * H), -(SideX(y, z + H) - SideX(y, z - H)) / (2 * H)));
+            return (new Vector3(side * SideX(y, z), y, z) + (normal * offset), normal);
+        }
+
+        var rows = new Vector3[Up + 1][];
+        for (var a = 0; a <= Up; a++)
+        {
+            var row = new Vector3[Along + 1];
+            for (var b = 0; b <= Along; b++)
+            {
+                row[b] = At(b / (float)Along, a / (float)Up).Position;
+            }
+
+            rows[a] = row;
+        }
+
+        // Umlaufsinn aus der ersten Zelle: Fläche muss nach außen zeigen.
+        var mid = At(0.5f, 0.5f);
+        var (p0, p1, p2) = (rows[Up / 2][Along / 2], rows[Up / 2][(Along / 2) + 1], rows[(Up / 2) + 1][Along / 2]);
+        var probe = new MeshBuilder();
+        probe.Grid([[p0, p1], [p2, p2 + p1 - p0]]);
+        var outward = Vector3.Dot(probe.Build("", Vector3.One).Normals[0], mid.Normal) > 0;
+        builder.Grid(rows, flip: !outward);
+        return new Anchor(mid.Position, mid.Normal);
     }
 
     /// <summary>Rechteck (x0..x1, y0..y1) auf Bug oder Heck, unterteilt, damit es der Wölbung folgt.</summary>

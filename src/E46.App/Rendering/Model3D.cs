@@ -97,6 +97,47 @@ public sealed class MeshPart
         Normals = ComputeNormals(positions, Indices);
     }
 
+    /// <summary>Nur die Dreiecke, deren Mitte die Bedingung erfüllt (null, wenn keins übrig bleibt).</summary>
+    public MeshPart? Subset(Func<Vector3, bool> centroid)
+    {
+        ArgumentNullException.ThrowIfNull(centroid);
+        var map = new Dictionary<int, int>();
+        var positions = new List<Vector3>();
+        var colors = Colors is null ? null : new List<Vector3>();
+        var indices = new List<int>();
+        for (var i = 0; i + 2 < Indices.Length; i += 3)
+        {
+            var (a, b, c) = (Indices[i], Indices[i + 1], Indices[i + 2]);
+            if (!centroid((Positions[a] + Positions[b] + Positions[c]) / 3))
+            {
+                continue;
+            }
+
+            foreach (var index in (ReadOnlySpan<int>)[a, b, c])
+            {
+                if (!map.TryGetValue(index, out var target))
+                {
+                    target = positions.Count;
+                    map[index] = target;
+                    positions.Add(Positions[index]);
+                    colors?.Add(Colors![index]);
+                }
+
+                indices.Add(target);
+            }
+        }
+
+        return indices.Count == 0 ? null : new MeshPart(Name, [.. positions], [.. indices], Color)
+        {
+            Colors = colors?.ToArray(),
+            Gloss = Gloss,
+            Specular = Specular,
+            Shininess = Shininess,
+            Emission = Emission,
+            LampColor = LampColor,
+        };
+    }
+
     /// <summary>Glatte Normalen: Flächennormalen an gemeinsamen Eckpunkten gemittelt.</summary>
     public static Vector3[] ComputeNormals(Vector3[] positions, int[] indices)
     {

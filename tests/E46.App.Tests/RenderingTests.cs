@@ -147,6 +147,115 @@ public sealed class RenderingTests
     }
 
     [Fact]
+    public void Blinker_sitzen_auf_ihrer_Fahrzeugseite_an_der_Ecke_und_nicht_im_Scheinwerfer()
+    {
+        var car = E46CoupeModel.Instance;
+        foreach (var (kind, name, side) in new[] { (LampKind.IndicatorLeft, "Blinker vorn links", 1f), (LampKind.IndicatorRight, "Blinker vorn rechts", -1f) })
+        {
+            // Links = +x: alle Gläser und Leuchtpunkte einer Seite liegen vollständig auf dieser Seite.
+            Assert.All(car.Parts.Where(p => p.Lamp == kind), p => Assert.All(p.Positions, v => Assert.True(v.X * side > 0.5f, $"{p.Name}: {v}")));
+            Assert.All(car.Lamps.Where(l => l.Kind == kind), l => Assert.True(l.Position.X * side > 0.5f, $"{l.Kind}: {l.Position}"));
+
+            // Vorn: eigenes Glas an der Ecke, mit Abstand zum Abblendlicht und um die Ecke gezogen.
+            var (min, max) = car.Parts.Single(p => p.Name == name).Bounds();
+            var inner = MathF.Min(MathF.Abs(min.X), MathF.Abs(max.X));
+            Assert.True(inner > 0.715f, $"{name} beginnt bei {inner:0.000} m (Abblendlicht endet bei 0,705 m)");
+            Assert.True(max.Z - min.Z > 0.15f, $"{name} ist nur {max.Z - min.Z:0.000} m um die Ecke gezogen");
+            Assert.True(max.Y - min.Y > 0.05f, $"{name} ist nur {max.Y - min.Y:0.000} m hoch");
+        }
+
+        // Der Leuchtpunkt sitzt auf dem Glas und schwebt nicht neben der Karosserie.
+        foreach (var lamp in car.Lamps)
+        {
+            var distance = car.Parts.Where(p => p.Lamp != LampKind.None).SelectMany(p => p.Positions).Min(v => Vector3.Distance(v, lamp.Position));
+            Assert.True(distance < 0.03f, $"{lamp.Kind} bei {lamp.Position}: {distance * 100:0.0} cm neben dem Glas");
+        }
+
+        // Heckleuchten bleiben am Heck (keine Fetzen auf der Seitenwand).
+        foreach (var part in car.Parts.Where(p => p.Name is "Heckleuchten-Gehäuse" or "Bremslicht" or "Schlusslicht" or "Blinker hinten links" or "Blinker hinten rechts"))
+        {
+            Assert.True(part.Bounds().Max.Z < -1.85f, $"{part.Name} reicht bis z = {part.Bounds().Max.Z:0.00}");
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Blinker_leuchtet_im_Bild_nur_auf_der_geschalteten_Seite(bool left)
+    {
+        // Von vorn: die linke Fahrzeugseite ist im Bild rechts.
+        const int W = 480;
+        const int H = 260;
+        var camera = new OrbitCamera { Yaw = 0, Pitch = 0.05f, Distance = 5.4f, Target = new Vector3(0, 0.62f, 0) };
+        var renderer = new SoftwareRenderer();
+        int[] Render(CarLights lights)
+        {
+            renderer.Render(new RenderFrame(E46CoupeModel.Instance, CarScene.Showroom, lights, camera, 0, 0, 0, 0, 0, 0, 0), W, H);
+            return [.. renderer.Pixels];
+        }
+
+        var off = Render(default);
+        var on = Render(new CarLights() with { IndicatorLeft = left, IndicatorRight = !left });
+        double own = 0, other = 0;
+        for (var i = 0; i < on.Length; i++)
+        {
+            var gain = ((on[i] >> 16) & 0xFF) - ((off[i] >> 16) & 0xFF);
+            if ((i % W > W / 2) == left)
+            {
+                own += Math.Max(0, gain);
+            }
+            else
+            {
+                other += Math.Max(0, gain);
+            }
+        }
+
+        Assert.True(own > 5000, $"geschaltete Seite: {own}");
+        Assert.True(other < own * 0.05, $"andere Seite: {other} von {own}");
+    }
+
+    [Fact]
+    public void Obj_Import_teilt_ein_Blinkerteil_fuer_beide_Seiten_in_links_und_rechts()
+    {
+        var path = Path.Combine(TempDir(), "blinker.obj");
+        var obj = new StringBuilder();
+        var v = 0;
+        void Box(float x, float y, float z, float hx, float hy, float hz)
+        {
+            for (var i = 0; i < 8; i++)
+            {
+                obj.AppendLine(CultureInfo.InvariantCulture, $"v {x + ((i & 1) == 0 ? -hx : hx)} {y + ((i & 2) == 0 ? -hy : hy)} {z + ((i & 4) == 0 ? -hz : hz)}");
+            }
+
+            int[][] faces = [[1, 3, 4, 2], [5, 6, 8, 7], [1, 2, 6, 5], [3, 7, 8, 4], [1, 5, 7, 3], [2, 4, 8, 6]];
+            foreach (var f in faces)
+            {
+                obj.AppendLine(CultureInfo.InvariantCulture, $"f {v + f[0]} {v + f[1]} {v + f[2]} {v + f[3]}");
+            }
+
+            v += 8;
+        }
+
+        obj.AppendLine("g Body");
+        Box(0, 0.7f, 0, 0.88f, 0.45f, 2.24f);
+        obj.AppendLine("g Indicators_front");
+        Box(0.75f, 0.7f, 2.2f, 0.05f, 0.05f, 0.05f);
+        Box(-0.75f, 0.7f, 2.2f, 0.05f, 0.05f, 0.05f);
+        File.WriteAllText(path, obj.ToString());
+
+        var model = ModelImporter.Load(path);
+
+        var left = Assert.Single(model.Parts, p => p.Lamp == LampKind.IndicatorLeft);
+        var right = Assert.Single(model.Parts, p => p.Lamp == LampKind.IndicatorRight);
+        Assert.Equal(12, left.Indices.Length / 3);
+        Assert.Equal(12, right.Indices.Length / 3);
+        Assert.All(left.Positions, p => Assert.True(p.X > 0));
+        Assert.All(right.Positions, p => Assert.True(p.X < 0));
+        Assert.True(Assert.Single(model.Lamps, l => l.Kind == LampKind.IndicatorLeft).Position.X > 0.5f);
+        Assert.True(Assert.Single(model.Lamps, l => l.Kind == LampKind.IndicatorRight).Position.X < -0.5f);
+    }
+
+    [Fact]
     public void Glb_Import_liest_Knoten_Materialien_und_lehnt_kaputte_Dateien_ab()
     {
         var dir = TempDir();

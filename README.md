@@ -13,7 +13,7 @@ Steuergeräten, Kennlinien, Kombi und Prüfstandsgrenzen:
 
 | Fahrzeug | Motor | Leistung | Echtes Fahrzeug |
 |---|---|---|---|
-| BMW E46 320cd Coupé (2003) | M47TU, DDE 5.0 | 150 PS / 330 Nm | K-Line, nur lesen |
+| BMW E46 320cd Coupé (2004) | M47TU, DDE 5.0 | 150 PS / 330 Nm | K-Line, nur lesen |
 | BMW E91 318d Touring (2007) | N47, DDE 7.1, DPF | 143 PS / 300 Nm | nur Simulator (D-CAN folgt) |
 | BMW F06 640d Gran Coupé (2013) | N57Z Biturbo, DDE 7.31, DPF | 313 PS / 630 Nm | nur Simulator |
 

@@ -9,13 +9,13 @@ namespace E46.Core.Vehicles;
 /// </summary>
 public static class VehicleCatalog
 {
-    /// <summary>BMW E46 320cd Coupé, Baujahr 2003, M47TU (M47D20TÜ) 150 PS / 330 Nm, 5-Gang.</summary>
+    /// <summary>BMW E46 320cd Coupé, Baujahr 2004, M47TU (M47D20TÜ) 150 PS / 330 Nm, 5-Gang.</summary>
     public static VehicleSpec E46Coupe320cd { get; } = new()
     {
         Id = "e46-320cd",
-        Name = "BMW E46 320cd (2003)",
+        Name = "BMW E46 320cd (2004)",
         ShortName = "E46 320cd",
-        Year = 2003,
+        Year = 2004,
         Body = "Coupé",
         Family = VehicleFamily.E46,
         Engine = new EngineSpec(

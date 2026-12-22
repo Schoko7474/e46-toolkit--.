@@ -1106,10 +1106,19 @@ public sealed class SoftwareRenderer
             }
 
             var toCam = Vector3.Normalize(_camera - lamp.Position);
-            var facing = Math.Max(Vector3.Dot(lamp.Normal, toCam), 0);
-            var strength = lamp.Kind is LampKind.LowBeam or LampKind.HighBeam or LampKind.Fog
+            var towards = Vector3.Dot(lamp.Normal, toCam);
+            var facing = Math.Max(towards, 0);
+
+            // Zeigt das Glas von der Kamera weg, bleibt kein Schein neben der Karosserie stehen.
+            var turned = Math.Clamp((towards + 0.15f) / 0.35f, 0, 1);
+            var strength = turned * (lamp.Kind is LampKind.LowBeam or LampKind.HighBeam or LampKind.Fog
                 ? 0.12f + (0.88f * facing * facing)
-                : 0.3f + (0.7f * facing);
+                : 0.3f + (0.7f * facing));
+            if (strength <= 0.01f)
+            {
+                continue;
+            }
+
             var radius = Math.Min(lamp.Size * _focal / clip.W, Height * 0.45f);
             if (radius < 1.5f)
             {

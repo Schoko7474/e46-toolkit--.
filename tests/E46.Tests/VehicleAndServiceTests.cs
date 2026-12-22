@@ -22,7 +22,7 @@ public sealed class VehicleAndServiceTests
     {
         Assert.Equal(["e46-320cd", "e91-318d", "f06-640d"], VehicleCatalog.All.Select(v => v.Id));
         var e46 = VehicleCatalog.Get("e46-320cd");
-        Assert.Equal(("M47TU", 150, 330, 2003), (e46.Engine.Code, e46.Engine.PowerPs, e46.Engine.TorqueNm, e46.Year));
+        Assert.Equal(("M47TU", 150, 330, 2004), (e46.Engine.Code, e46.Engine.PowerPs, e46.Engine.TorqueNm, e46.Year));
         var e91 = VehicleCatalog.Get("e91-318d");
         Assert.Equal(("N47", 143, 300, 2007), (e91.Engine.Code, e91.Engine.PowerPs, e91.Engine.TorqueNm, e91.Year));
         var f06 = VehicleCatalog.Get("f06-640d");
