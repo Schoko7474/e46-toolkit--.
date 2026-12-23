@@ -1,22 +1,20 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TrackCore.App.ViewModels"
+             xmlns:ctl="using:TrackCore.App.Controls"
              x:Class="TrackCore.App.Views.ActuatorView"
              x:DataType="vm:ActuatorViewModel">
-
-    <UserControl.Styles>
-        <Style Selector="Border.card.target">
-            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-        </Style>
-    </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,*">
         <!-- Feste Kopfzeile: Stopp, Live-Werte und Rückfrage sind immer zu sehen. -->
         <StackPanel Spacing="12" Margin="24,20,24,12">
-            <StackPanel Spacing="2">
-                <TextBlock Text="Stellglieder &amp; Adaptionen" Classes="h1" />
-                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Bauteile am stehenden Fahrzeug ansteuern und Lernwerte nach einer Reparatur zurücksetzen. Jede Ansteuerung endet von selbst." />
-            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Stellglieder &amp; Adaptionen" Classes="h1" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="Bauteile am stehenden Fahrzeug ansteuern und Lernwerte nach einer Reparatur zurücksetzen. Jede Ansteuerung endet von selbst." />
+                </StackPanel>
+                <ctl:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
+            </Grid>
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button x:Name="StopActuatorButton" Classes="danger" Content="Stopp" Command="{Binding StopCommand}" IsEnabled="{Binding IsBusy}" MinWidth="90" HorizontalContentAlignment="Center" />
@@ -59,101 +57,124 @@
                     <TextBlock TextWrapping="Wrap" Text="Echtes Fahrzeug: nur bei stehendem Auto, Gang heraus und Handbremse fest. Hände weg von Lüfter und Riemen. Freigegeben ist nur, was für dieses Steuergerät dokumentiert ist." />
                 </Border>
 
-                <TextBlock Text="Stellglied-Tests" Classes="h2" Margin="0" />
-                <ItemsControl x:Name="ActuatorTests" ItemsSource="{Binding Tests}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:ActuatorTestRow">
-                            <Border Classes="card" Classes.target="{Binding IsHighlighted}" Margin="0,0,0,10">
-                                <StackPanel Spacing="8">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                        <StackPanel Spacing="3">
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Expected, StringFormat='Sollzustand: {0}'}" Classes="ok" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="6">
-                                            <Border Classes="badge" Background="{StaticResource Surface2Brush}"><TextBlock Text="{Binding Condition}" /></Border>
-                                            <Border Classes="badge warn" IsVisible="{Binding IsRunning}"><TextBlock Text="wird angesteuert" /></Border>
-                                        </StackPanel>
-                                    </Grid>
-                                    <ItemsControl ItemsSource="{Binding Levels}" IsVisible="{Binding IsFree}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:ActuatorLevelItem">
-                                                <Button Content="{Binding Label}"
-                                                        IsEnabled="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).IsIdle}"
-                                                        Command="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).RunTestCommand}" CommandParameter="{Binding}" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Text="{Binding LockedText}" IsVisible="{Binding IsLocked}" Classes="warn" TextWrapping="Wrap" />
-                                    <ItemsControl ItemsSource="{Binding Cylinders}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:CylinderRow">
-                                                <Grid ColumnDefinitions="90,*,190" ColumnSpacing="10" Margin="0,0,0,4">
-                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                                                    <ProgressBar Grid.Column="1" Value="{Binding Percent, Mode=OneTime}" Classes.warn="{Binding IsWeak}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" />
-                                                    <TextBlock Grid.Column="2" Text="{Binding Text}" Classes="mono" Classes.warn="{Binding IsWeak}" VerticalAlignment="Center" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Text="{Binding Result}" IsVisible="{Binding HasResult}" TextWrapping="Wrap" />
-                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding NeedsVerdict}">
-                                        <TextBlock Text="Für den Bericht:" Classes="muted" VerticalAlignment="Center" />
-                                        <Button Content="In Ordnung" Command="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).RateOkCommand}" CommandParameter="{Binding}" />
-                                        <Button Content="Auffällig" Command="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).RateBadCommand}" CommandParameter="{Binding}" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <Border Classes="card" IsVisible="{Binding IsVag}">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="VAG-Stellglieddiagnose (Grundfunktion 03)" FontWeight="SemiBold" FontSize="15" />
-                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="Das Motorsteuergerät schaltet seine Stellglieder in fester Reihenfolge. Zündung an, Motor aus. Für einen zweiten Durchgang Zündung aus- und wieder einschalten." />
-                        <TextBlock Text="{Binding VagLockedText}" IsVisible="{Binding IsVagLocked}" Classes="warn" TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsVagFree}">
-                            <Button x:Name="VagNextButton" Content="{Binding VagButtonText}" Command="{Binding VagNextCommand}" IsEnabled="{Binding IsIdle}" />
-                            <Button Content="Beenden" Command="{Binding VagStopCommand}" IsVisible="{Binding VagRunning}" IsEnabled="{Binding IsIdle}" />
-                        </StackPanel>
-                        <ItemsControl ItemsSource="{Binding VagSteps}">
+                <Expander Classes="card section" Header="Stellglied-Tests">
+                    <StackPanel Spacing="10">
+                        <ItemsControl x:Name="ActuatorTests" ItemsSource="{Binding Tests}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" Classes="mono" TextWrapping="Wrap" /></DataTemplate>
+                                <DataTemplate x:DataType="vm:ActuatorTestRow">
+                                    <Expander Classes="card" Classes.target="{Binding IsHighlighted}" IsExpanded="{Binding IsExpanded}">
+                                        <Expander.Header>
+                                            <Grid Classes="cardHead" ColumnDefinitions="*,Auto,Auto,Auto">
+                                                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <Border Grid.Column="1" Classes="badge warn" IsVisible="{Binding IsRunning}"><TextBlock Text="wird angesteuert" /></Border>
+                                                <Border Grid.Column="2" Classes="badge danger" IsVisible="{Binding NeedsRelease}"><TextBlock Text="Gesichert" /></Border>
+                                                <Border Grid.Column="3" Classes="badge" Background="{StaticResource Surface2Brush}"><TextBlock Text="{Binding Condition}" /></Border>
+                                            </Grid>
+                                        </Expander.Header>
+                                        <StackPanel Spacing="8">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Expected, StringFormat='Sollzustand: {0}'}" Classes="ok" TextWrapping="Wrap" />
+                                            </StackPanel>
+
+                                            <!-- Riskante Prüfung: erst Warnung und fünf bewusste Klicks, dann erscheinen die Knöpfe. -->
+                                            <Border Classes="notice danger" IsVisible="{Binding NeedsRelease}">
+                                                <StackPanel Spacing="10">
+                                                    <TextBlock Text="Achtung, Motorschaden möglich" FontWeight="SemiBold" Classes="danger" />
+                                                    <TextBlock Text="{Binding Risk}" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="14">
+                                                        <Button Classes="danger" Content="{Binding ReleaseText}" Command="{Binding ReleaseCommand}" MinWidth="280" HorizontalContentAlignment="Center" />
+                                                        <ProgressBar Classes="danger" Width="150" Height="8" Maximum="5" Value="{Binding Clicks, Mode=OneWay}"
+                                                                     VerticalAlignment="Center" AutomationProperties.Name="Fortschritt der Sicherheitsfreigabe" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <ItemsControl ItemsSource="{Binding Levels}" IsVisible="{Binding IsFree}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ActuatorLevelItem">
+                                                        <Button Content="{Binding Label}"
+                                                                IsEnabled="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).IsIdle}"
+                                                                Command="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).RunTestCommand}" CommandParameter="{Binding}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Text="{Binding LockedText}" IsVisible="{Binding IsLocked}" Classes="warn" TextWrapping="Wrap" />
+                                            <ItemsControl ItemsSource="{Binding Cylinders}" IsVisible="{Binding !!Cylinders.Count}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:CylinderRow">
+                                                        <Grid ColumnDefinitions="90,*,190" ColumnSpacing="10" Margin="0,0,0,4">
+                                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                            <ProgressBar Grid.Column="1" Value="{Binding Percent, Mode=OneTime}" Classes.warn="{Binding IsWeak}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Text}" Classes="mono" Classes.warn="{Binding IsWeak}" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Text="{Binding Result}" IsVisible="{Binding HasResult}" TextWrapping="Wrap" />
+                                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding NeedsVerdict}">
+                                                <TextBlock Text="Für den Bericht:" Classes="muted" VerticalAlignment="Center" />
+                                                <Button Content="In Ordnung" Command="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).RateOkCommand}" CommandParameter="{Binding}" />
+                                                <Button Content="Auffällig" Command="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).RateBadCommand}" CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Expander>
+                                </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </StackPanel>
-                </Border>
 
-                <TextBlock Text="Adaptionen zurücksetzen" Classes="h2" Margin="0" />
-                <ItemsControl x:Name="AdaptationList" ItemsSource="{Binding Adaptations}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:AdaptationRow">
-                            <Border Classes="card" Classes.target="{Binding IsHighlighted}" Margin="0,0,0,10">
-                                <StackPanel Spacing="6">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                        <StackPanel Spacing="3">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding EcuLabel}" Classes="muted" VerticalAlignment="Center" FontSize="12" />
-                                            </StackPanel>
-                                            <TextBlock Text="{Binding When}" Classes="muted" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Content="Zurücksetzen …" VerticalAlignment="Center" IsVisible="{Binding IsFree}"
-                                                IsEnabled="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).IsIdle}"
-                                                Command="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).ResetAdaptationCommand}" CommandParameter="{Binding}" />
-                                    </Grid>
-                                    <TextBlock Text="{Binding LockedText}" IsVisible="{Binding IsLocked}" Classes="warn" TextWrapping="Wrap" />
-                                    <TextBlock Text="{Binding Result}" IsVisible="{Binding HasResult}" TextWrapping="Wrap" />
+                        <Expander Classes="card" Header="VAG-Stellglieddiagnose (Grundfunktion 03)" IsVisible="{Binding IsVag}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Das Motorsteuergerät schaltet seine Stellglieder in fester Reihenfolge. Zündung an, Motor aus. Für einen zweiten Durchgang Zündung aus- und wieder einschalten." />
+                                <TextBlock Text="{Binding VagLockedText}" IsVisible="{Binding IsVagLocked}" Classes="warn" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsVagFree}">
+                                    <Button x:Name="VagNextButton" Content="{Binding VagButtonText}" Command="{Binding VagNextCommand}" IsEnabled="{Binding IsIdle}" />
+                                    <Button Content="Beenden" Command="{Binding VagStopCommand}" IsVisible="{Binding VagRunning}" IsEnabled="{Binding IsIdle}" />
                                 </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                                <ItemsControl ItemsSource="{Binding VagSteps}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" Classes="mono" TextWrapping="Wrap" /></DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Expander>
+
+                <Expander Classes="card section" Header="Adaptionen zurücksetzen">
+                    <ItemsControl x:Name="AdaptationList" ItemsSource="{Binding Adaptations}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AdaptationRow">
+                                <Expander Classes="card" Classes.target="{Binding IsHighlighted}" IsExpanded="{Binding IsExpanded}">
+                                    <Expander.Header>
+                                        <Grid Classes="cardHead" ColumnDefinitions="*,Auto">
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding EcuLabel}" Classes="muted" FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="Normal" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Content="Zurücksetzen …" IsVisible="{Binding IsFree}"
+                                                    IsEnabled="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).IsIdle}"
+                                                    Command="{Binding $parent[UserControl].((vm:ActuatorViewModel)DataContext).ResetAdaptationCommand}" CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </Expander.Header>
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="{Binding When}" Classes="muted" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding LockedText}" IsVisible="{Binding IsLocked}" Classes="warn" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Result}" IsVisible="{Binding HasResult}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Expander>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Expander>
             </StackPanel>
         </ScrollViewer>
     </Grid>

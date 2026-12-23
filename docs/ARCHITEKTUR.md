@@ -6,7 +6,7 @@ App-Name: **TrackCore** (markenneutral, bis Version 0.6 „Fluxbolt“). Das Log
 Auch Lösung, Projekte und Namespaces heißen seit 0.11 `TrackCore`. „E46“ steht nur noch für das Fahrzeug, etwa im
 Profil `e46_m47tu.json` und im 3D-Modell `E46CoupeModel`.
 
-Stand (Version 0.11.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
+Stand (Version 0.12.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
 Codierung, Service-Funktionen und Prüfstand laufen als digitaler Zwilling im Simulator, die
 Kennfeld-Werkstatt arbeitet mit echten .bin-Dateien, der Live Stage-Check wertet Testfahrten am Fahrzeug lesend aus. Der Katalog kennt 501 Modelle von BMW, VW, Audi, Seat und
 Škoda; Tuning ist für alle BMW E- und F-Baureihen und drei VW freigegeben.
@@ -27,8 +27,8 @@ Referenzfahrzeug ist der BMW E46 320cd von 2004, M47D20TÜ (M47TU, 150 PS), Moto
 ```
 ┌────────────────────────────────────────────────────────────────────────────────┐
 │ TrackCore.App (Avalonia, MVVM)              TrackCore.Cli (Kommandozeile)      │
-│  Verbindung · Tacho · Live-Daten ·          ports · profile · scan · live ·    │
-│  Fehlerspeicher · Codierung & Fahrzeug ·    probe · fehler · pruefstand ·      │
+│  Verbindung · Diagnose & Fehlerspeicher ·   ports · profile · scan · live ·    │
+│  Live-Daten · Codierung & Fahrzeug ·        probe · fehler · pruefstand ·      │
 │  Service & Check · Prüfstand · Timer ·      fahrzeuge                          │
 │  Kennfeld-Werkstatt · Stage-Check · Telegramme (LiveDataHub)                   │
 └───────┬──────────────────────────────────────────┬──────────────────┬──────────┘
@@ -97,8 +97,8 @@ Grundsätze:
 | `src/TrackCore.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste; `EcuFiles/` für echte .bin-Dateien (Kennung, Vergleich, Kennfeldsuche, Definitionen, Motorschutz, Prüfsummen) |
 | `src/TrackCore.Cli` | Kommandozeile `trackcore-cli` |
 | `src/TrackCore.App` | Desktop-App `TrackCore.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
-| `tests/TrackCore.Tests` | 535 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt, Stage-Check |
-| `tests/TrackCore.App.Tests` | 111 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
+| `tests/TrackCore.Tests` | 541 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt, Stage-Check |
+| `tests/TrackCore.App.Tests` | 129 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 
@@ -245,8 +245,8 @@ bleibt dabei „nur lesen“.
 
 | Freigabe | Zusätzlich erlaubt | Wo |
 |---|---|---|
-| `FaultClear` | DS2 `05`, KWP `14` (Fehlerspeicher löschen) | Fahrzeug und Simulator. Die App löscht erst nach zwei Bestätigungen („Ursache behoben“, „Hinweise gelesen“), schreibt vorher einen Bericht und liest danach erneut (Vorher/Nachher). Kommt ein Code sofort wieder, wird das gemeldet. |
-| `ActuatorControl` | KWP `30` mit den Kennungen C2, C3, C6, C7 (DDE 5 bis 7), UDS `2F` mit 60B6, 60BE, 60DA samt Sitzung `10 03` (DDE 7, F-Baureihen), KWP1281 Stellglieddiagnose | Fahrzeug und Simulator. `ActuatorService` prüft vorher Motorzustand und Kennung, begrenzt den Stellwert auf 20 bis 70 % und gibt das Bauteil am Ende immer zurück. |
+| `FaultClear` | DS2 `05`, KWP `14` (Fehlerspeicher löschen) | Fahrzeug und Simulator. Die App löscht erst nach einer Rückfrage, schreibt vorher einen Bericht und liest danach erneut. Kommt ein Code sofort wieder, wird das gemeldet. |
+| `ActuatorControl` | KWP `30` mit den Kennungen C2, C3, C6, C7 (DDE 5 bis 7), UDS `2F` mit 60B6, 60BE, 60DA samt Sitzung `10 03` (DDE 7, F-Baureihen), KWP1281 Stellglieddiagnose | Fahrzeug und Simulator. `ActuatorService` prüft vorher Motorzustand und Kennung, begrenzt den Stellwert auf 20 bis 70 % und gibt das Bauteil am Ende immer zurück. Trägt ein Test im `WorkshopCatalog` ein `Risk` (Injektor-Abschaltung), braucht er zusätzlich fünf Klicks auf den Sicherheits-Schalter; die Freigabe erlischt beim Verlassen der Seite. |
 | `AdaptationReset` | KWP `30 F6 07 01` (Mengenmittelwert-Adaption) | Fahrzeug nur mit DDE 6, sonst Simulator |
 | `SimulatedCoding` | DS2 `08`/`09` (Codierbereich lesen/schreiben) | **nur Simulator** (`SimulatorOnly`). Am echten Kabel wird die Anfrage abgewiesen, weil das Codier-Layout nicht bestätigt ist. |
 | `SimulatedService` | DS2 `0E`, KWP `31`/`3B` (Service zurücksetzen, Batterie registrieren, DPF-Regeneration) | **nur Simulator** (`SimulatorOnly`). Die Telegramme sind ein Modell (`ServiceTelegrams`). |
@@ -529,24 +529,30 @@ Richtwerte und nicht am Fahrzeug bestätigt.
 
 ## 9. Desktop-App
 
+Karten und Bereiche sind `Expander`: Ein Klick auf die Überschrift klappt sie zu, `CollapseAllButton` oben rechts alle
+auf einmal. Springt eine Seite zu einem Eintrag (`Cards.Reveal`), klappt er samt Bereich auf. Zugeklappt bleiben Karten
+bis zum Beenden oder Fahrzeugwechsel. Warnungen, Hinweise und Messwert-Kacheln bleiben immer sichtbar.
+
 - **Verbindung:** Simulator oder echtes Fahrzeug (Adapter automatisch, K+DCAN, CAN-Adapter, ENET),
   automatische Erkennung mit Ergebniskarte (Fahrgestellnummer, Protokoll, Steuergeräte, Begründung),
   Kabel-Assistent (Abschnitt 4), Schalter „Nur-Lesen-Schutz“, Raw-Trace der laufenden oder letzten
   Verbindung mit einem Klick nach `Traces\` speichern, Szenario und Fehler-Einspeisung,
   Steuergeräte-Suche mit Ident-Feldern und Rohdaten.
-- **Tacho & Fahrpedal:** frei belegbare Rundinstrumente (Messwert, Sollwert-Marke,
-  Bereich, Warn- und Grenzbereich, Unterspannungswarnung). Das Layout wird je
-  Fahrzeug gespeichert (E46 320cd in `Einstellungen\tacho.json`, sonst `tacho_<fahrzeug>.json`). Im Simulator: Fahrpedal 0–100 %, Last, Gang,
-  Prüfstandsbremse, Motor starten/abstellen, Notlauf-Anzeige.
+- **Diagnose & Fehlerspeicher** (`VehicleScanViewModel`): Der Komplett-Fahrzeugscan (`VehicleScanService`) füllt die
+  Kacheln mit Ampel, darunter steht je gefundenem Fehler eine Karte: Status, Warnlampe, Häufigkeit,
+  Umweltbedingungen, Bedeutung, typische Ursachen (häufig/möglich/selten) und die geführte Fehlersuche
+  (`GuidedDiagnosis` baut den Prüfplan aus der Wissensbasis und `WorkshopCatalog`) mit Sollzustand, Live-Werten,
+  Bewertung und Notiz je Schritt. Einträge überstehen einen neuen Scan samt Bewertung. Löschen nach Rückfrage, vorher ein Bericht (`Berichte\`),
+  danach ein Kontroll-Scan. **Fehler einbauen (Simulator)** schreibt einen Fehler sofort ins Steuergerät (LMM P0101, Ladedruck
+  P0299, Glühkerze P0672, AGR P0402, Raildruck P0087, Abblendlicht LSZ 21, zufälliger Fehler) oder baut Defekte ein und aus.
 - **Live-Daten:** Messwert-Auswahl, Kacheln mit Min/Max, Diagramme je Größe (Ist
   durchgezogen, Soll gestrichelt), Zeitfenster 15–120 s, CSV-Aufzeichnung (Semikolon,
   Dezimalkomma).
-- **Fehlerspeicher:** alle Steuergeräte lesen. Je Eintrag Status, Warnlampe, Häufigkeit,
-  Umweltbedingungen, Bedeutung, typische Ursachen (häufig/möglich/selten), Prüfschritte mit
-  Sollzustand und Live-Werten, Hinweise vor dem Löschen. Löschen mit Bestätigung, Bericht
-  (`Berichte\`). Im Simulator Defekte ein-/ausbauen und Volllastzüge fahren. **Fehler
-  auslösen (Simulator)** schreibt einen Fehler sofort ins Steuergerät (LMM P0101, Ladedruck
-  P0299, Glühkerze P0672, AGR P0402, Raildruck P0087, Abblendlicht LSZ 21, zufälliger Fehler).
+- **Tacho & Fahrpedal:** frei belegbare Rundinstrumente (Messwert, Sollwert-Marke,
+  Bereich, Warn- und Grenzbereich, Unterspannungswarnung). Das Layout wird je
+  Fahrzeug gespeichert (E46 320cd in `Einstellungen\tacho.json`, sonst `tacho_<fahrzeug>.json`). Fahrpedal 0–100 %, Last, Gang,
+  Prüfstandsbremse, Motor starten/abstellen, Notlauf-Anzeige. Der Menüpunkt steht nur da, solange der
+  Simulator läuft (`MainWindowViewModel.UpdateDashboardEntry`).
 - **Codierung & Fahrzeug:** nur Fahrzeug und Codierungen. Die Vorschau ist über einen
   Splitter und −/+ in der Höhe verstellbar und schaltet per Klick zwischen 3D-Fahrzeug und
   Kombiinstrument um (beide teilen sich den Platz). Interaktive **3D-Ansicht** (`CarViewport`) des virtuellen Coupés:
@@ -567,9 +573,8 @@ Richtwerte und nicht am Fahrzeug bestätigt.
   (`CodingCatalog.LampMonitoring`), `NcsTrace` überträgt sie in eine `FSW_PSW.TRC` von NCS Expert. **Lichtspiel-Editor**: Schritt-Sequenzer (Kanäle
   Abblendlicht, Fernlicht, Standlichtringe, Blinker links/rechts, Nebel, Rückleuchten), Takt,
   Wiederholen, Vorlagen, Speichern/Laden (`Lichtspiele\*.json`), live am 3D-Modell.
-- **Werkstatt** (vier Seiten, gemeinsamer Auftrag `WorkshopJob`): Fahrzeugscan (`VehicleScanService`), geführte
-  Fehlersuche (`GuidedDiagnosis` baut den Prüfplan aus der Wissensbasis und `WorkshopCatalog`), Stellglieder und
-  Adaptionen (`ActuatorService`), Log-Viewer (`RecordingFile`). Der Auftrag sammelt Fehler, Prüfungen und Bewertungen
+- **Werkstatt:** Stellglieder und Adaptionen (`ActuatorService`), Log-Viewer (`RecordingFile`). Zusammen mit der
+  Diagnose-Seite arbeiten sie an einem Auftrag (`WorkshopJob`). Er sammelt Fehler, Prüfungen und Bewertungen
   für den Diagnosebericht (`WorkshopReport`: eine HTML-Datei ohne Verweise nach außen, `PdfPrinter` druckt sie mit dem
   vorhandenen Edge oder Chrome). Simulator und Fahrzeug teilen sich nie einen Auftrag.
 - **Service & Check:** Gebrauchtwagen-Check (km- und FIN-Abgleich, siehe Abschnitt 6) mit
@@ -618,6 +623,14 @@ Richtwerte und nicht am Fahrzeug bestätigt.
   fehlende Dateien kopieren, wenn es den neuen Ordner schon gibt oder eine Datei offen ist. Nichts wird überschrieben oder
   gelöscht. `Einstellungen\uebernommen.txt` merkt sich das, damit später gelöschte Dateien nicht zurückkommen.
   Setup, Update und Deinstallation fassen die Ablage nicht an.
+
+### Start-Intro
+
+`IntroWindow` läuft vor dem Hauptfenster: Blitz-Einschlag nach 0,4 s, Logo, Name, nach 2,1 s der Übergang.
+`IntroScene` zeichnet im Render-Thread, währenddessen baut der UI-Thread das Hauptfenster auf und öffnet es hinter dem
+stehenden Logo; braucht er länger, bleibt das Logo so lange da. Der Ton (`Assets/start.wav`, erzeugt von `tools/make_sound.py`) startet mit dem ersten Bild und hat den
+Einschlag an derselben Stelle. `StartSound` spielt ihn über `PlaySoundW` aus dem Speicher; stumm schaltet ihn
+`Einstellungen\start-sound-aus.txt`. Ein Fehler im Intro landet im Protokoll und hält den Start nicht auf.
 
 ### Start und Schutznetz
 
@@ -769,9 +782,10 @@ UI-Screenshots erzeugen: Umgebungsvariable `TRACKCORE_SCREENSHOT_DIR` auf einen 
 
 `tools/ci/Windowstest.ps1` prüft beide auf dem Windows-Rechner, bevor etwas veröffentlicht wird: installieren über
 nachgestellte alte Einrichtungen, einmal still und einmal mit den beiden Klicks im Setup, Start in neun Ausgangslagen
-(Fenster da, reagiert, hat ein Symbol, liegt auf dem Bildschirm, schließt mit Rückgabewert 0), Setup bei laufendem
-Programm, Update-Knopf, Startfehler mit `crash.log`, Deinstallation. Kein Konsolenfenster heißt: Setup und Programm sind
-im PE-Kopf Fensterprogramme, und die Aufzeichnung aller Programmstarts enthält keine Konsole.
+(Fenster da, reagiert, hat ein Symbol, liegt auf dem Bildschirm, schließt mit Rückgabewert 0), Start-Intro (ein
+Lichtblitz, danach das Hauptfenster), Setup bei laufendem Programm, Update-Knopf, Startfehler mit `crash.log`,
+Deinstallation. Kein Konsolenfenster heißt: Setup und Programm sind im PE-Kopf Fensterprogramme, und die Aufzeichnung
+aller Programmstarts enthält keine Konsole.
 
 Auf `main` erscheint danach das Release `v<Version>`, je `<Version>` aus `Directory.Build.props` einmal, mit dem
 Abschnitt aus `CHANGELOG.md`. Das Vorab-Release „aktuell“ enthält nur noch das ZIP: Dort holt das `UPDATE.bat` der

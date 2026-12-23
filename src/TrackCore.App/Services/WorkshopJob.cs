@@ -51,7 +51,7 @@ public sealed class WorkshopJob(bool isSimulated)
         AddFound(scan.Modules.SelectMany(m => m.Entries));
     }
 
-    /// <summary>Ein einzelnes Steuergerät wurde neu gelesen (Fehlerspeicher-Seite oder Löschen eines Steuergeräts).</summary>
+    /// <summary>Ein einzelnes Steuergerät wurde neu gelesen (nach dem Löschen oder aus dem Stage-Check geöffnet).</summary>
     public void Update(FaultReadResult result)
     {
         ArgumentNullException.ThrowIfNull(result);

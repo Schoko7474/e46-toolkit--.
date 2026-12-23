@@ -48,12 +48,14 @@ function Save-File($path, $text) {
 
 function Save-Link($path, $target) { $link = $shell.CreateShortcut($path); $link.TargetPath = $target; $link.Save() }
 
-function Save-Screen($name) {
+function Get-Screen {
     $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bitmap = [System.Drawing.Bitmap]::new($bounds.Width, $bounds.Height)
     [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-    $bitmap.Save("$Bilder\$name.png")
+    $bitmap
 }
+
+function Save-Screen($name) { (Get-Screen).Save("$Bilder\$name.png") }
 
 function Get-Report {
     foreach ($log in $crashLog, "$daten\Logs\trackcore.log", "$lokal\Daten\Logs\crash.log") { if (Test-Path $log) { "--- $log"; Get-Content $log -Raw } }
@@ -108,6 +110,33 @@ function Test-Start($name, $start = $exe, $file = $exe) {
     Save-Screen $name
     Close-App $process $name
     "ok  $name"
+}
+
+# Startet die App und filmt den Bildschirm: erst dunkel, dann ein einziger Lichtblitz. Steht das Logo, öffnet sich dahinter
+# das Hauptfenster.
+function Test-Intro($name) {
+    $uhr = [System.Diagnostics.Stopwatch]::StartNew()
+    $process = Start-Process $exe -PassThru
+    $film = do {
+        $bild = Get-Screen
+        $klein = [System.Drawing.Bitmap]::new($bild, 8, 6)
+        $licht = foreach ($x in 0..7) { foreach ($y in 0..5) { $klein.GetPixel($x, $y).GetBrightness() } }
+        $process.Refresh()
+        [pscustomobject]@{ Zeit = $uhr.Elapsed.TotalSeconds; Licht = ($licht | Measure-Object -Average).Average; Bild = $bild }
+    } until ($process.MainWindowTitle -like 'TrackCore – Diagnose*' -or $uhr.Elapsed.TotalSeconds -gt 30)
+
+    $verlauf = ($film | ForEach-Object { '{0:0.00}:{1:0.00}' -f $_.Zeit, $_.Licht }) -join ' '
+    $dunkel = $film | Where-Object Licht -LT 0.15 | Select-Object -First 1
+    $blitz = $film | Where-Object Zeit -GE $dunkel.Zeit | Sort-Object Licht | Select-Object -Last 1
+    $blitz.Bild.Save("$Bilder\$name-blitz.png")
+    $film[-2].Bild.Save("$Bilder\$name-logo.png")
+    Assert ($blitz.Licht -gt 0.35) "$name`: kein Lichtblitz ($verlauf)"
+    Assert (-not ($film | Where-Object { $_.Zeit -gt $blitz.Zeit + 0.4 -and $_.Licht -gt 0.3 })) "$name`: mehr als ein Lichtblitz ($verlauf)"
+    $danach = $film[-1].Zeit - $blitz.Zeit
+    Assert ($danach -gt 0.9 -and $danach -lt 6) "$name`: Hauptfenster $danach s nach dem Blitz ($verlauf)"
+    $film.Bild | ForEach-Object Dispose
+    Close-App (Wait-App $exe) $name
+    'ok  {0}: Blitz nach {1:0.0} s, Hauptfenster {2:0.0} s später, {3} Bilder' -f $name, $blitz.Zeit, $danach, $film.Count
 }
 
 function Invoke-Setup($file, $log) {
@@ -233,6 +262,12 @@ $datei = (Get-Item $exe).VersionInfo.FileVersion
 Set-Content "$lokal\start.txt" "$datei|grafikkarte|0" -NoNewline
 Test-Start 'nach-grafikabsturz'
 Assert ((Get-Content "$lokal\start.txt" -Raw) -like "$datei|software|*") 'Nach einem abgebrochenen Start wurde nicht ohne Grafikkarte gezeichnet'
+
+# --- Start-Intro, mit Grafikschnittstelle und ohne
+Clear-Data
+Test-Intro 'intro'
+Set-Content "$lokal\start.txt" "$datei|grafikkarte|0" -NoNewline
+Test-Intro 'intro-ohne-grafikkarte'
 
 # --- Setup, während TrackCore läuft
 Clear-Data

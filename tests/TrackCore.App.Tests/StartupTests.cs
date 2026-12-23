@@ -179,9 +179,9 @@ public sealed class StartupTests : IDisposable
             }
 
             // Jeder angebotene Testfehler passt zum Motor.
-            foreach (var trigger in viewModel.Faults.FaultTriggers)
+            foreach (var trigger in viewModel.Scan.Simulator.FaultTriggers)
             {
-                viewModel.Faults.TriggerFaultCommand.Execute(trigger);
+                viewModel.Scan.Simulator.TriggerFaultCommand.Execute(trigger);
                 Ui.Pump();
             }
         }

@@ -1,36 +1,43 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TrackCore.App.ViewModels"
+             xmlns:ctl="using:TrackCore.App.Controls"
              x:Class="TrackCore.App.Views.LogViewerView"
              x:DataType="vm:LogViewerViewModel">
 
-    <Grid ColumnDefinitions="300,*" Margin="24,20,24,20">
-        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12" Margin="0,0,16,0">
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="300,*" Margin="24,20,24,20">
+        <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,14">
             <StackPanel Spacing="2">
                 <TextBlock Text="Log-Viewer" Classes="h1" />
                 <TextBlock Classes="muted" TextWrapping="Wrap" Text="Messfahrten aus dem Live Stage-Check und den Live-Daten öffnen und Kurven übereinanderlegen." />
             </StackPanel>
-            <WrapPanel Grid.Row="1" ItemSpacing="8" LineSpacing="8">
-                <Button x:Name="OpenLogButton" Classes="accent" Content="Datei öffnen …" />
-                <Button Content="Ordner" Command="{Binding OpenFolderCommand}" />
-            </WrapPanel>
-            <Panel Grid.Row="2">
-                <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasNoFiles}"
-                           Text="Noch keine Aufzeichnung. Im Live Stage-Check eine Messfahrt starten oder unter „Live-Daten“ aufzeichnen." />
-                <ListBox x:Name="LogFiles" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" IsVisible="{Binding HasFiles}" Background="Transparent">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:LogFileItem">
-                            <StackPanel>
-                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </Panel>
+            <ctl:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
         </Grid>
 
-        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+        <Expander Grid.Row="1" Classes="card" Header="Aufzeichnungen" Margin="0,0,16,0">
+            <Grid RowDefinitions="Auto,*" RowSpacing="12">
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                    <Button x:Name="OpenLogButton" Classes="accent" Content="Datei öffnen …" />
+                    <Button Content="Ordner" Command="{Binding OpenFolderCommand}" />
+                </WrapPanel>
+                <Panel Grid.Row="1">
+                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasNoFiles}"
+                               Text="Noch keine Aufzeichnung. Im Live Stage-Check eine Messfahrt starten oder unter „Live-Daten“ aufzeichnen." />
+                    <ListBox x:Name="LogFiles" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" IsVisible="{Binding HasFiles}" Background="Transparent">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LogFileItem">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Panel>
+            </Grid>
+        </Expander>
+
+        <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
             <Border Classes="notice danger" IsVisible="{Binding HasMessage}">
                 <TextBlock x:Name="LogMessage" Text="{Binding Message}" TextWrapping="Wrap" />
             </Border>
@@ -45,7 +52,7 @@
                 <ContentControl x:Name="PlotHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" AutomationProperties.Name="Diagramm der Messfahrt" />
             </Border>
             <!-- Legende, Auswahl und Ablesung in einem -->
-            <Border Grid.Row="3" Classes="card" Padding="12,8" MaxHeight="250" IsVisible="{Binding HasRecording}">
+            <Expander Grid.Row="3" Classes="card" Header="Messkurven" Padding="12,0,12,8" MaxHeight="290" IsVisible="{Binding HasRecording}">
                 <ScrollViewer>
                     <ItemsControl x:Name="SeriesList" ItemsSource="{Binding Series}">
                         <ItemsControl.ItemsPanel>
@@ -66,7 +73,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
-            </Border>
+            </Expander>
         </Grid>
     </Grid>
 </UserControl>

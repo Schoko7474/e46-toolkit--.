@@ -3,14 +3,16 @@
              xmlns:vm="using:TrackCore.App.ViewModels"
              x:Class="TrackCore.App.Views.HardwareSetupView"
              x:DataType="vm:HardwareSetupViewModel">
-    <Border Classes="card">
-        <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Hardware-Setup" Classes="caption" VerticalAlignment="Center" />
+    <Expander Classes="card">
+        <Expander.Header>
+            <Grid Classes="cardHead" ColumnDefinitions="*,Auto">
+                <TextBlock Text="Hardware-Setup" VerticalAlignment="Center" />
                 <Border Grid.Column="1" Classes="badge warn" VerticalAlignment="Center">
                     <TextBlock Text="nur Simulator" />
                 </Border>
             </Grid>
+        </Expander.Header>
+        <StackPanel Spacing="8">
             <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                        Text="Für reine Rennstrecken- und Testfahrzeuge ohne Straßenzulassung. Ändert nur das Motormodell: Gegendruck, Ansprechen des Laders und Abgastemperatur. Datenstände und das echte Fahrzeug bleiben unberührt." />
             <CheckBox x:Name="DownpipeCheck" IsChecked="{Binding Downpipe}" IsVisible="{Binding HasDownpipe}">
@@ -28,5 +30,5 @@
             <Button x:Name="HardwareReset" Content="Zurück auf Serie" Command="{Binding ResetCommand}" IsVisible="{Binding IsModified}"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
         </StackPanel>
-    </Border>
+    </Expander>
 </UserControl>

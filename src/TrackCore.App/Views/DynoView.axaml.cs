@@ -74,7 +74,7 @@ public sealed partial class DynoView : UserControl
     {
         _charts.Clear();
         ChartHost.Children.Clear();
-        PowerCard.Child = null;
+        PowerCard.Content = null;
         (_powerReadout.Parent as Panel)?.Children.Remove(_powerReadout);
         (_powerEmpty.Parent as Panel)?.Children.Remove(_powerEmpty);
         _charts.Add(CreateChart("Leistung", "PS", "0", p => p.PowerPs, null, null, null, big: true));
@@ -87,7 +87,7 @@ public sealed partial class DynoView : UserControl
             ? CreateChart("Zündwinkelrücknahme (Klopfen)", "°KW", "0.0", p => p.KnockDegrees, limits.KnockDegrees, DamageSeverity.Warning, EngineModel.KnockRetard)
             : CreateChart("Rauchtrübung", "1/m", "0.0", p => p.SootK, limits.SootK, DamageSeverity.Warning, EngineModel.Soot));
         _charts.Add(CreateChart("Abgasgegendruck", "mbar", "0", p => p.BackpressureHpa, null, null, null));
-        PowerCard.Child = BuildPowerCard(limits);
+        PowerCard.Content = BuildPowerCard(limits);
         foreach (var chart in _charts.Where(c => !c.Big))
         {
             ChartHost.Children.Add(chart.Card!);
@@ -142,7 +142,6 @@ public sealed partial class DynoView : UserControl
             Margin = new Thickness(4, 0, 4, 4),
             Children =
             {
-                new TextBlock { Text = "Leistung und Drehmoment über Drehzahl", FontSize = 16, FontWeight = FontWeight.SemiBold },
                 legend,
                 _powerReadout,
                 _powerEmpty,

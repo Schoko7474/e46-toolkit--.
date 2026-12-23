@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TrackCore.App.Services;
@@ -84,6 +85,16 @@ internal static class Ui
         where T : Control =>
         window.GetVisualDescendants().OfType<T>().FirstOrDefault()
         ?? throw new InvalidOperationException($"{typeof(T).Name} nicht im Fenster gefunden.");
+
+    /// <summary>Echter Mausklick in die Mitte des Elements.</summary>
+    public static void Click(Window window, Control target)
+    {
+        var point = target.TranslatePoint(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(point);
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Pump();
+    }
 
     public static string Screenshot(Window window, string name)
     {

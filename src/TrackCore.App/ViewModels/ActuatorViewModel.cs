@@ -26,6 +26,9 @@ public sealed record CylinderRow(string Name, double Drop, double Percent, bool 
 /// <summary>Eine Stellgliedprüfung in der Liste.</summary>
 public sealed partial class ActuatorTestRow : ViewModelBase
 {
+    /// <summary>So oft muss der Sicherheitsschalter einer riskanten Prüfung angeklickt werden.</summary>
+    public const int ReleaseClicks = 5;
+
     public ActuatorTestRow(ActuatorTest test)
     {
         Test = test;
@@ -51,12 +54,27 @@ public sealed partial class ActuatorTestRow : ViewModelBase
 
     /// <summary>Grund und Ersatz, wenn die Prüfung an der aktuellen Verbindung gesperrt ist.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLocked), nameof(IsFree))]
+    [NotifyPropertyChangedFor(nameof(IsLocked), nameof(IsFree), nameof(NeedsRelease))]
     public partial string? LockedText { get; set; }
 
     public bool IsLocked => LockedText is not null;
 
-    public bool IsFree => !IsLocked;
+    /// <summary>Klicks auf den Sicherheitsschalter. Beim Verlassen der Seite und bei jedem Verbindungswechsel wieder null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFree), nameof(NeedsRelease), nameof(ReleaseText))]
+    public partial int Clicks { get; set; }
+
+    public string? Risk => Test.Risk;
+
+    /// <summary>Riskante Prüfung: Warnung und Sicherheitsschalter statt der Knöpfe.</summary>
+    public bool NeedsRelease => !IsLocked && Risk is not null && Clicks < ReleaseClicks;
+
+    public string ReleaseText => $"Sicherheits-Schalter: noch {ReleaseClicks - Clicks}-mal klicken";
+
+    public bool IsFree => !IsLocked && !NeedsRelease;
+
+    [RelayCommand]
+    public void Release() => Clicks++;
 
     [ObservableProperty]
     public partial bool IsRunning { get; set; }
@@ -71,8 +89,12 @@ public sealed partial class ActuatorTestRow : ViewModelBase
     [ObservableProperty]
     public partial bool NeedsVerdict { get; set; }
 
+    /// <summary>Aus dem Prüfplan hierher gesprungen.</summary>
     [ObservableProperty]
     public partial bool IsHighlighted { get; set; }
+
+    /// <summary>Karte aufgeklappt. Steht hier, weil Karten in Listen beim Seitenwechsel neu entstehen.</summary>
+    public bool IsExpanded { get; set; } = true;
 
     public ObservableCollection<CylinderRow> Cylinders { get; } = [];
 }
@@ -104,6 +126,8 @@ public sealed partial class AdaptationRow(AdaptationReset adaptation, string ecu
 
     [ObservableProperty]
     public partial bool IsHighlighted { get; set; }
+
+    public bool IsExpanded { get; set; } = true;
 }
 
 /// <summary>
@@ -151,7 +175,7 @@ public sealed partial class ActuatorViewModel : WorkshopPageViewModel
     [RelayCommand]
     public Task RunTestAsync(ActuatorLevelItem? item)
     {
-        if (item is null || item.Row.IsLocked)
+        if (item is null || !item.Row.IsFree)
         {
             return Task.CompletedTask;
         }
@@ -429,6 +453,15 @@ public sealed partial class ActuatorViewModel : WorkshopPageViewModel
     {
         Stop();
         Unsubscribe();
+        WithdrawReleases();
+    }
+
+    private void WithdrawReleases()
+    {
+        foreach (var row in Tests)
+        {
+            row.Clicks = 0;
+        }
     }
 
     private void Unsubscribe()
@@ -480,6 +513,7 @@ public sealed partial class ActuatorViewModel : WorkshopPageViewModel
             row.Result = null;
         }
 
+        WithdrawReleases();
         UpdateLocks();
     }
 }

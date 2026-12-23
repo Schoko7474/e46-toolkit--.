@@ -1,6 +1,7 @@
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using TrackCore.App.Services;
 using TrackCore.App.ViewModels;
 using TrackCore.App.Views;
@@ -24,7 +25,7 @@ public sealed class MainWindowTests
         Assert.Equal("Nicht verbunden", vm.ModeText);
         Assert.Equal("Nur-Lesen-Schutz an", vm.PolicyText);
         Assert.Equal(
-            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Komplett-Fahrzeugscan", "Geführte Fehlersuche", "Stellglieder & Adaptionen", "Log-Viewer", "Codierung & Fahrzeug", "Service & Check", "Prüfstand", "Performance-Timer", "Kennfeld-Werkstatt", "Live Stage-Check", "Telegramme"],
+            ["Verbindung", "Diagnose & Fehlerspeicher", "Live-Daten", "Tacho & Fahrpedal", "Stellglieder & Adaptionen", "Log-Viewer", "Codierung & Fahrzeug", "Service & Check", "Prüfstand", "Performance-Timer", "Kennfeld-Werkstatt", "Live Stage-Check", "Telegramme"],
             vm.Pages.Select(p => p.Title));
         Assert.DoesNotContain(vm.Pages, p => p.HasPhaseTag); // keine Platzhalter mehr
         Ui.FindView<ConnectionView>(window);
@@ -70,6 +71,30 @@ public sealed class MainWindowTests
 
         await connection.DisconnectCommand.ExecuteAsync(null);
         Assert.Equal("Nicht verbunden", vm.ModeText);
+    }
+
+    [AvaloniaFact]
+    public async Task Tacho_steht_nur_mit_laufender_Simulation_im_Menue()
+    {
+        var (window, vm) = Ui.OpenMainWindow();
+        var menu = vm.NavGroups[0].Pages;
+        Assert.Equal([vm.Connection, vm.Scan, vm.LiveData], menu);
+
+        // Die Codierung startet den Simulator selbst: Der Tacho kommt dazu, die angeklickte Seite bleibt offen.
+        window.Navigate(vm.Coding);
+        Assert.Same(vm.Coding, vm.SelectedPage);
+        await Ui.WaitUntilAsync(() => vm.State.IsSimulation, TimeSpan.FromSeconds(10), "Simulator läuft");
+        Assert.Same(vm.Coding, vm.SelectedPage);
+        Assert.Equal([vm.Connection, vm.Scan, vm.LiveData, vm.Dashboard], menu);
+
+        window.Navigate(vm.Dashboard);
+        Assert.Same(vm.Dashboard, vm.SelectedPage);
+        await vm.State.DisconnectAsync();
+        Ui.Pump();
+        Assert.Same(vm.Connection, vm.SelectedPage);
+        Assert.DoesNotContain(vm.Dashboard, menu);
+        var selected = window.GetVisualDescendants().OfType<ListBox>().Where(l => l.Classes.Contains("nav")).Select(l => l.SelectedItem);
+        Assert.Equal([vm.Connection], selected.Where(p => p is not null));
     }
 
     [AvaloniaFact]
@@ -197,7 +222,7 @@ internal static class WindowExtensions
     /// <summary>Klickt eine Seite in der (gruppierten) Navigation an – über die Auswahl der Liste, wie mit der Maus.</summary>
     public static void Navigate(this Window window, PageViewModel page)
     {
-        var list = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<ListBox>()
+        var list = window.GetVisualDescendants().OfType<ListBox>()
             .Where(l => l.Classes.Contains("nav"))
             .Single(l => l.ItemsSource is IEnumerable<PageViewModel> pages && pages.Contains(page));
         list.SelectedItem = page;
@@ -205,6 +230,6 @@ internal static class WindowExtensions
 
     /// <summary>Der ContentControl, der die aktuelle Seite anzeigt (nicht die Navigationseinträge).</summary>
     public static ContentControl GetPageHost(this Window window) =>
-        Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<ContentControl>()
+        window.GetVisualDescendants().OfType<ContentControl>()
             .First(c => c is not ListBoxItem && c.Content is PageViewModel);
 }

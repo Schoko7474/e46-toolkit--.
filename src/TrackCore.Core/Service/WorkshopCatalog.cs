@@ -54,6 +54,9 @@ public sealed record ActuatorTest
     /// <summary>Befund bei intaktem Bauteil.</summary>
     public required string Expected { get; init; }
 
+    /// <summary>Was dabei Schaden nehmen kann. Gesetzt heißt: erst nach einer ausdrücklichen Sicherheitsfreigabe ansteuern.</summary>
+    public string? Risk { get; init; }
+
     public required EngineCondition Engine { get; init; }
 
     public required IReadOnlyList<ActuatorLevel> Levels { get; init; }
@@ -236,6 +239,9 @@ public static partial class WorkshopCatalog
             EcuId = "DDE",
             Description = "Schaltet im Leerlauf einen Zylinder ab und misst den Drehzahlabfall. Alle Zylinder nacheinander prüfen und vergleichen.",
             Expected = "Die Drehzahl fällt bei jedem Zylinder ähnlich stark. Der Zylinder mit dem kleinsten Abfall arbeitet am schlechtesten.",
+            Risk = "Der Motor läuft kurz auf einem Zylinder weniger und schüttelt stark. Das belastet Zweimassenschwungrad, Motorlager und Kurbeltrieb" +
+                   (engine.IsPetrol ? ", und unverbrannter Kraftstoff kann den Katalysator überhitzen. " : ". ") +
+                   "Nur bei warmem Motor im Leerlauf, Auto steht, kein Gas geben. Schlägt der Motor hart oder geht eine Warnleuchte an: sofort „Stopp“ und Motor aus.",
             Engine = EngineCondition.Idle,
             Levels = [.. Enumerable.Range(1, engine.Cylinders).Select(c => new ActuatorLevel($"Zylinder {c}", [c]))],
             Duration = TimeSpan.FromSeconds(5),
