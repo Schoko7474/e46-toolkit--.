@@ -1,5 +1,6 @@
 using E46.Core;
 using E46.Core.Profiles;
+using E46.Core.Service;
 using E46.Protocols.Kwp;
 
 namespace E46.Protocols.Bus;
@@ -13,13 +14,20 @@ namespace E46.Protocols.Bus;
 /// </summary>
 public sealed class RequestPolicy
 {
+    private delegate bool IoControlCheck(ReadOnlySpan<byte> request);
+
+    /// <summary>Welche Ansteuer-Telegramme (KWP 0x30, UDS 0x2F) die Freigabe umfasst.</summary>
+    private readonly IoControlCheck? _ioControl;
+
     private RequestPolicy(
         string name,
         IReadOnlySet<byte> ds2Commands,
         IReadOnlySet<byte> kwpServices,
         IReadOnlySet<byte> kwpSessions,
-        bool simulatorOnly = false)
+        bool simulatorOnly = false,
+        IoControlCheck? ioControl = null)
     {
+        _ioControl = ioControl;
         Name = name;
         Ds2Commands = ds2Commands;
         KwpServices = kwpServices;
@@ -89,6 +97,24 @@ public sealed class RequestPolicy
         kwp: [KwpCodes.StartRoutineByLocalIdentifier, KwpCodes.WriteDataByLocalIdentifier],
         simulatorOnly: true);
 
+    /// <summary>
+    /// Lesen + Stellgliedprüfung (KWP 0x30, UDS 0x2F samt erweiterter Sitzung). Erlaubt sind nur die Telegramme aus
+    /// <see cref="WorkshopCatalog.IsActuatorControl"/>. Nur pro Anfrage nach Bestätigung.
+    /// </summary>
+    public static RequestPolicy ActuatorControl { get; } = ReadOnly.Extend(
+        "Stellgliedprüfung",
+        ds2: [],
+        kwp: [KwpCodes.InputOutputControlByLocalIdentifier, KwpCodes.InputOutputControlByIdentifier],
+        sessions: [KwpCodes.UdsExtendedSession],
+        ioControl: WorkshopCatalog.IsActuatorControl);
+
+    /// <summary>Lesen + Lernwerte zurücksetzen, nur mit dem Telegramm aus <see cref="WorkshopCatalog.IsAdaptationReset"/>.</summary>
+    public static RequestPolicy AdaptationReset { get; } = ReadOnly.Extend(
+        "Lernwerte zurücksetzen",
+        ds2: [],
+        kwp: [KwpCodes.InputOutputControlByLocalIdentifier],
+        ioControl: WorkshopCatalog.IsAdaptationReset);
+
     /// <summary>True: Anfragen mit dieser Freigabe werden an einer echten Leitung immer blockiert.</summary>
     public bool SimulatorOnly { get; }
 
@@ -144,6 +170,12 @@ public sealed class RequestPolicy
                     return false;
                 }
 
+                if (command is KwpCodes.InputOutputControlByLocalIdentifier or KwpCodes.InputOutputControlByIdentifier && _ioControl?.Invoke(request) != true)
+                {
+                    reason = $"dieses Ansteuer-Telegramm ist im Modus '{Name}' nicht freigegeben";
+                    return false;
+                }
+
                 break;
 
             default:
@@ -175,10 +207,11 @@ public sealed class RequestPolicy
         EnsureAllowed(protocol, request);
     }
 
-    private RequestPolicy Extend(string name, byte[] ds2, byte[] kwp, bool simulatorOnly = false) => new(
+    private RequestPolicy Extend(string name, byte[] ds2, byte[] kwp, bool simulatorOnly = false, byte[]? sessions = null, IoControlCheck? ioControl = null) => new(
         name,
         new HashSet<byte>(Ds2Commands.Concat(ds2)),
         new HashSet<byte>(KwpServices.Concat(kwp)),
-        KwpSessions,
-        simulatorOnly);
+        new HashSet<byte>(KwpSessions.Concat(sessions ?? [])),
+        simulatorOnly,
+        ioControl);
 }

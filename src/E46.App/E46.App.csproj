@@ -31,6 +31,7 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets\app.ico" />
     <AvaloniaResource Include="Assets\Fonts\*.ttf" />
+    <EmbeddedResource Include="..\..\docs\img\logo.svg" LogicalName="logo.svg" />
     <None Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Lizenzen\Barlow-OFL.txt" />
   </ItemGroup>
   <ItemGroup>

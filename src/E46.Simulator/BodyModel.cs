@@ -123,7 +123,9 @@ public sealed class BodyModel
     private readonly Dictionary<string, DtcMemory> _dtc = new(StringComparer.Ordinal);
     private readonly List<BodyEvent> _events = [];
     private readonly List<(long Start, int Flashes, IndicatorSide Side)> _flashes = [];
+    private readonly SimFaultInfo[] _chassisFaults;
     private readonly long _created;
+    private long? _needleTestAt;
     private bool _ignition = true;
     private bool _locked;
     private bool _autoLocked;
@@ -147,6 +149,7 @@ public sealed class BodyModel
         _time = time ?? TimeProvider.System;
         _created = _time.GetTimestamp();
         _ignitionOnAt = _created;
+        _chassisFaults = [.. SimFaultCatalog.For(engine.Vehicle).Where(f => f.EcuId is not ("DDE" or "LSZ"))];
         foreach (var ecu in ds2Ecus ?? ["GM5", "LSZ", "KOMBI"])
         {
             if (CodingCatalog.HasCoding(ecu))
@@ -186,6 +189,17 @@ public sealed class BodyModel
                 return _ignition;
             }
         }
+    }
+
+    /// <summary>Stellgliedprüfung Kombi: Beide Zeiger laufen einmal bis zum Anschlag und zurück.</summary>
+    public void StartNeedleTest()
+    {
+        lock (_gate)
+        {
+            _needleTestAt = _time.GetTimestamp();
+        }
+
+        Raise("KOMBI", "Zeigertest: Zeiger laufen bis zum Anschlag und zurück.");
     }
 
     public bool HasCoding(string ecuId) => _coding.ContainsKey(ecuId);
@@ -436,16 +450,16 @@ public sealed class BodyModel
     }
 
     /// <summary>
-    /// Testknopf: Defekt einbauen und den Fehler sofort ins Steuergerät schreiben (Motor oder Lichtmodul).
+    /// Testknopf: Defekt einbauen und den Fehler sofort ins Steuergerät schreiben.
     /// </summary>
     public SimFaultInfo TriggerFault(SimFault fault)
     {
         var info = _engine.InjectFault(fault);
-        if (info.EcuId == "LSZ")
+        if (_dtc.TryGetValue(info.EcuId, out var memory))
         {
             var engine = _engine.Snapshot();
             var odometer = _engine.OdometerKm;
-            _dtc["LSZ"].Report(SimFaultCatalog.RawCode(info), true, () => Environment(engine, odometer));
+            memory.Report(SimFaultCatalog.RawCode(info), true, () => Environment(engine, odometer));
         }
 
         Raise(info.EcuId, $"Fehler ausgelöst: {info.Code} {info.Title} – im Fehlerspeicher auslesen.");
@@ -621,6 +635,24 @@ public sealed class BodyModel
                 lsz.MarkNotPresent(LowBeamLeftCode);
             }
 
+            foreach (var fault in _chassisFaults)
+            {
+                if (!_dtc.TryGetValue(fault.EcuId, out var memory))
+                {
+                    continue;
+                }
+
+                if (!_engine.IsFaultActive(fault.Fault))
+                {
+                    memory.MarkNotPresent(SimFaultCatalog.RawCode(fault));
+                }
+                else if (_ignition)
+                {
+                    memory.Report(SimFaultCatalog.RawCode(fault), true, () => Environment(engine, odometer));
+                }
+            }
+
+            var needleTest = _needleTestAt is { } testAt ? _time.GetElapsedTime(testAt, now).TotalSeconds : double.MaxValue;
             var lampWarning = _ignition && lsz.Entries.Any(e => e.Code == LowBeamLeftCode && e.Present);
             var ddeLamp = _engine.Dtc.Entries.Any(e => e.Present && e.WarningLamp);
             var sinceIgnition = _time.GetElapsedTime(_ignitionOnAt, now).TotalSeconds;
@@ -652,7 +684,9 @@ public sealed class BodyModel
                 EngineWarning = _ignition && ddeLamp,
                 GlowLamp = _ignition && !running && sinceIgnition < 3 && engine[EngineModel.Coolant] < 60,
                 ChargeWarning = _ignition && (!running || engine[EngineModel.BatteryVoltage] < 12.6),
-                NeedleSweep = _ignition && sinceIgnition < NeedleSweepSeconds && IsCodedLocked(CodingCatalog.Ids.NeedleSweep)
+                NeedleSweep = _ignition && needleTest < NeedleSweepSeconds
+                    ? 1 - Math.Abs((2 * needleTest / NeedleSweepSeconds) - 1)
+                    : _ignition && sinceIgnition < NeedleSweepSeconds && IsCodedLocked(CodingCatalog.Ids.NeedleSweep)
                     ? 1 - Math.Abs((2 * sinceIgnition / NeedleSweepSeconds) - 1)
                     : null,
                 ClusterText = ClusterDisplay(engine, speed, running, sinceIgnition),

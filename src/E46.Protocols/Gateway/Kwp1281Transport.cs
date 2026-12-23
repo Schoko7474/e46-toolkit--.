@@ -10,17 +10,19 @@ namespace E46.Protocols.Gateway;
 /// <summary>
 /// KWP1281 über die K-Line (Golf 4, Bora, Corrado, Leon 1M, A3 8L, A4 B6 …): 5-Baud-Reizung mit der
 /// Steuergeräteadresse, danach Blöcke, bei denen jedes Byte einzeln quittiert wird. Nach oben spricht der
-/// Transport KWP2000: Identifikation (1A), Messwertblöcke (21) und Fehlerspeicher (18, 14).
+/// Transport KWP2000: Identifikation (1A), Messwertblöcke (21), Fehlerspeicher (18, 14) und Stellglieddiagnose (30).
 /// </summary>
 public sealed partial class Kwp1281Transport(IKLineTransport line, ITraceSink? trace = null, TimeSpan? bitTime = null) : GatewayTransport
 {
     private const byte BlockEnd = 0x03;
+    private const byte TitleActuatorTest = 0x04;
     private const byte TitleClearFaults = 0x05;
     private const byte TitleEnd = 0x06;
     private const byte TitleReadFaults = 0x07;
     private const byte TitleAcknowledge = 0x09;
     private const byte TitleGroupRead = 0x29;
     private const byte TitleGroupData = 0xE7;
+    private const byte TitleActuatorResponse = 0xF5;
     private const byte TitleAscii = 0xF6;
     private const byte TitleFaults = 0xFC;
     private const int MaxIdentBlocks = 16;
@@ -154,6 +156,19 @@ public sealed partial class Kwp1281Transport(IKLineTransport line, ITraceSink? t
                     ? [positive, request[1], .. block.Data]
                     : [KwpCodes.NegativeResponse, service, KwpCodes.NrcRequestOutOfRange];
             }
+
+            // Stellglieddiagnose: Jede Anfrage schaltet zum nächsten Bauteil. Ohne Daten = Ende der Reihe.
+            case KwpCodes.InputOutputControlByLocalIdentifier when request is [_, 0x00]:
+            {
+                await SendBlockAsync(TitleActuatorTest, [0x00], cancellationToken).ConfigureAwait(false);
+                var block = await ReceiveBlockAsync(cancellationToken).ConfigureAwait(false);
+                return block.Title == TitleActuatorResponse ? [positive, 0x00, .. block.Data] : [positive, 0x00];
+            }
+
+            // Sitzung beenden: gibt auch das zuletzt angesteuerte Stellglied frei.
+            case KwpCodes.StopCommunication:
+                await EndSessionAsync(cancellationToken).ConfigureAwait(false);
+                return [positive];
 
             default:
                 return [KwpCodes.NegativeResponse, service, KwpCodes.NrcServiceNotSupported];

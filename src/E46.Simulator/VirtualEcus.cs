@@ -227,7 +227,8 @@ public sealed class SimKwpEcu(
 
             if (time.GetElapsedTime(_lastRequest, timestamp) > TimeSpan.FromMilliseconds(Line.SessionTimeoutMs))
             {
-                _active = false; // P3max überschritten: Sitzung verworfen
+                _active = false; // P3max überschritten: Sitzung verworfen, Stellglieder gehen zurück an das Steuergerät
+                Signals.Engine.ReleaseActuators();
                 return null;
             }
 
@@ -236,6 +237,8 @@ public sealed class SimKwpEcu(
             {
                 case KwpCodes.StopCommunication:
                     _active = false;
+                    Signals.Engine.ReleaseActuators();
+                    Signals.Service.EndVagSequence();
                     return [0xC2];
 
                 case KwpCodes.TesterPresent:

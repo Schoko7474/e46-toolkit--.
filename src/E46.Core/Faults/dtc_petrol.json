@@ -7,6 +7,8 @@
     {
       "ecu": "DDE",
       "code": "P0299",
+      "actuator": "boost",
+      "adaptation": "boost",
       "title": "Ladedruck zu niedrig (Regelabweichung)",
       "meaning": "Der Ladedruck bleibt unter Last deutlich unter dem Sollwert. Das Motorsteuergerät begrenzt die Leistung (Notlauf).",
       "symptoms": [
@@ -82,6 +84,8 @@
     {
       "ecu": "DDE",
       "code": "P0234",
+      "actuator": "boost",
+      "adaptation": "boost",
       "title": "Ladedruck zu hoch (Überladung)",
       "meaning": "Der Ladedruck überschreitet Sollwert oder Schutzgrenze. Das Motorsteuergerät geht sofort in den Notlauf, um Motor und Lader zu schützen.",
       "warning": "Überladung am Benziner führt schnell zu Klopfen und Kolbenschäden.",
@@ -148,6 +152,7 @@
     {
       "ecu": "DDE",
       "code": "P0101",
+      "adaptation": "maf",
       "title": "Luftmasse unplausibel",
       "meaning": "Die gemessene Luftmasse passt nicht zu Drehzahl und Saugrohrdruck. Die Lambdaregelung gleicht den Fehler über die Gemischadaption aus.",
       "symptoms": [
@@ -212,6 +217,8 @@
     {
       "ecu": "DDE",
       "code": "P0087",
+      "actuator": "fuel_pump",
+      "adaptation": "rail",
       "title": "Raildruck zu niedrig",
       "meaning": "Der Kraftstoffdruck der Direkteinspritzung erreicht den Sollwert unter Last nicht.",
       "warning": "Kraftstoffanlage steht unter bis zu 200 bar. Vor Arbeiten Druck abbauen, keine Zündquellen.",
@@ -274,6 +281,7 @@
     {
       "ecu": "DDE",
       "code": "P0088",
+      "adaptation": "rail",
       "title": "Raildruck zu hoch / Regelabweichung",
       "meaning": "Der Raildruck liegt über dem Sollwert oder schwankt stark.",
       "symptoms": [
@@ -325,6 +333,7 @@
     {
       "ecu": "DDE",
       "code": "P0303",
+      "actuator": "injector_cut",
       "title": "Verbrennungsaussetzer Zylinder 3",
       "meaning": "Zylinder 3 arbeitet nicht gleichmäßig. Das Steuergerät erkennt das an der Laufruhe der Kurbelwelle.",
       "warning": "Blinkt die Motorkontrollleuchte, sofort Last wegnehmen.",
@@ -386,6 +395,7 @@
     {
       "ecu": "DDE",
       "code": "P0302",
+      "actuator": "injector_cut",
       "title": "Verbrennungsaussetzer Zylinder 2",
       "meaning": "Zylinder 2 zündet nicht zuverlässig.",
       "warning": "Blinkt die Motorkontrollleuchte, sofort Last wegnehmen.",
@@ -534,6 +544,8 @@
     {
       "ecu": "DDE",
       "code": "P0171",
+      "actuator": "fuel_pump",
+      "adaptation": "maf",
       "title": "Gemisch zu mager",
       "meaning": "Die Lambdaregelung muss dauerhaft Kraftstoff zugeben, weil ungemessene Luft in den Motor gelangt oder Kraftstoff fehlt.",
       "symptoms": [

@@ -154,26 +154,93 @@ public static class LiveProfiles
     public static VehicleProfile OverKwpStar(VehicleProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        var lines = new Dictionary<string, LineSettings>(StringComparer.Ordinal);
-        foreach (var (id, line) in profile.Lines)
+        var lines = profile.Lines.ToDictionary(StringComparer.Ordinal);
+        lines[KwpStarLine] = KwpStar;
+        return Copy(
+            profile,
+            lines,
+            [.. profile.Ecus.Select(e => e.Id == EngineId ? e with { LineId = KwpStarLine, Faults = Kwp([0xFF, 0xFF], DtcFormat.BmwHex2) } : e)]);
+    }
+
+    /// <summary>
+    /// Ergänzt ein Fahrzeugprofil um Bremse, Airbag und (bei Automatik) Getriebe. Die Adressen stehen nur hier in
+    /// <see cref="Modules"/>; Aufbau von Kennung und Fehlerspeicher wie bei den übrigen Karosserie-Steuergeräten des Profils.
+    /// </summary>
+    internal static VehicleProfile WithChassisModules(VehicleSpec vehicle, VehicleProfile profile)
+    {
+        var link = SimulatorLink(vehicle);
+        string[] ids = vehicle.Drivetrain.Automatic ? ["EGS", "DSC", "SRS"] : ["DSC", "SRS"];
+        var added = ids.Where(id => profile.Ecus.All(e => e.Id != id)).Select(id => ChassisModule(link, id, profile));
+        var lines = profile.Lines.ToDictionary(StringComparer.Ordinal);
+        if (link == LiveLink.BmwKLine)
         {
-            lines[id] = line;
+            lines[KwpStarLine] = KwpStar;
         }
 
-        lines[KwpStarLine] = KwpStar;
-        return new VehicleProfile
+        return Copy(profile, lines, [profile.Ecus[0], .. added, .. profile.Ecus.Skip(1)]);
+    }
+
+    /// <summary>
+    /// Automatikgetriebe eines Schaltwagens für den Steuergeräte-Baum: Es wird abgefragt und meldet sich nicht. null = das
+    /// Profil führt seine Steuergeräte selbst vollständig (echtes Fahrzeug).
+    /// </summary>
+    public static EcuDefinition? GearboxFor(VehicleSpec vehicle, VehicleProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(vehicle);
+        ArgumentNullException.ThrowIfNull(profile);
+        return profile.Link is null ? ChassisModule(SimulatorLink(vehicle), "EGS", profile) : null;
+    }
+
+    private static LiveLink SimulatorLink(VehicleSpec vehicle) => vehicle.IsVag ? LiveLink.VagKwp1281 : vehicle.Generation.Links[0];
+
+    private static EcuDefinition ChassisModule(LiveLink link, string id, VehicleProfile profile)
+    {
+        var module = Modules(link, new LiveCapabilities()).Single(m => m.Id == id);
+        return profile.GetEcu("PDC") with
         {
-            Id = profile.Id,
-            Name = profile.Name,
-            Description = profile.Description,
-            Disclaimer = profile.Disclaimer,
-            Link = profile.Link,
-            Lines = lines,
-            Measurements = profile.Measurements,
-            Charts = profile.Charts,
-            Ecus = [.. profile.Ecus.Select(e => e.Id == EngineId ? e with { LineId = KwpStarLine, Faults = Kwp([0xFF, 0xFF], DtcFormat.BmwHex2) } : e)],
+            Id = id,
+            ShortName = module.ShortName,
+            Name = $"{module.ShortName} – {module.Name}",
+            Description = string.Empty,
+            Address = module.Address,
+            Blocks = [],
+            Odometer = null,
+            Vin = null,
         };
     }
+
+    /// <summary>
+    /// Zweite Adresse, unter der ein Steuergerät je nach Bauart antwortet: Das DSC MK60 (E46 etwa ab Ende 2002) spricht
+    /// KWP2000* unter 0x29 statt DS2 unter 0x56. null = keine bekannt.
+    /// </summary>
+    public static EcuDefinition? AlternateFor(VehicleProfile profile, EcuDefinition ecu)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(ecu);
+        return ecu.Id == "DSC" && ecu.Protocol == EcuProtocol.Ds2 && profile.Lines.ContainsKey(KwpStarLine)
+            ? ecu with
+            {
+                Protocol = EcuProtocol.Kwp2000,
+                Address = 0x29,
+                LineId = KwpStarLine,
+                Ident = Ident([0x1A, 0x80], 1),
+                Faults = Kwp([0xFF, 0xFF], DtcFormat.BmwHex2),
+            }
+            : null;
+    }
+
+    private static VehicleProfile Copy(VehicleProfile profile, IReadOnlyDictionary<string, LineSettings> lines, IReadOnlyList<EcuDefinition> ecus) => new()
+    {
+        Id = profile.Id,
+        Name = profile.Name,
+        Description = profile.Description,
+        Disclaimer = profile.Disclaimer,
+        Link = profile.Link,
+        Lines = lines,
+        Measurements = profile.Measurements,
+        Charts = profile.Charts,
+        Ecus = ecus,
+    };
 
     private static Dictionary<string, LineSettings> Single(LineSettings line) => new(StringComparer.Ordinal) { [line.Id] = line };
 

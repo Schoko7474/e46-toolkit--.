@@ -428,8 +428,10 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
         try
         {
             var before = group.Entries.Select(e => e.Code).ToList();
+            var cleared = group.Entries.Select(e => e.Entry).ToList();
             var report = WriteReport($"vor dem Löschen ({group.Id})");
             await new FaultMemoryService(bus, _state.Knowledge).ClearAsync(group.Ecu, CancellationToken.None);
+            _state.Job.AddCleared(group.Ecu, cleared);
 
             // Kurz warten, damit die Eigendiagnose neu prüfen kann, dann Nachher-Stand lesen.
             await Task.Delay(_state.IsSimulation ? 1500 : 3000);
@@ -451,6 +453,9 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
             IsBusy = false;
         }
     }
+
+    [RelayCommand]
+    public void OpenGuide(FaultEntryViewModel? entry) => _state.RequestNavigation<GuideViewModel>(entry?.Entry);
 
     [RelayCommand]
     public void SaveReport() => StatusMessage = $"Bericht gespeichert: {WriteReport("Stand")}";
@@ -501,6 +506,24 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
     {
         SyncToggles();
         Resubscribe();
+        if (_state.TakeArgument<string>() is { } ecuId && Groups.FirstOrDefault(g => g.Id == ecuId) is { } group)
+        {
+            _ = OpenGroupAsync(group);
+        }
+    }
+
+    /// <summary>Aus dem Fahrzeugscan geöffnet: dieses Steuergerät gleich lesen und den ersten Fehler zeigen.</summary>
+    private async Task OpenGroupAsync(EcuFaultGroupViewModel group)
+    {
+        try
+        {
+            await ReadGroupAsync(group);
+            SelectedEntry = group.Entries.FirstOrDefault() ?? SelectedEntry;
+        }
+        catch (DiagnosticException ex)
+        {
+            ErrorMessage = ex.Message;
+        }
     }
 
     protected override void OnDeactivated()
@@ -533,6 +556,7 @@ public sealed partial class FaultMemoryViewModel : PageViewModel
             group.Entries.Add(new FaultEntryViewModel(entry, _chips));
         }
 
+        _state.Job.Update(result);
         group.Error = result.Error;
         group.HasBeenRead = true;
         group.Status = result.Ok

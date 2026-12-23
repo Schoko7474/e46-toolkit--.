@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using E46.Core.Service;
 using E46.Core.Vehicles;
 
 namespace E46.Core.Faults;
@@ -37,6 +38,12 @@ public sealed record DtcKnowledge
     public IReadOnlyList<DtcCheckStep> Steps { get; init; } = [];
 
     public IReadOnlyList<string> BeforeClear { get; init; } = [];
+
+    /// <summary>Passende Stellgliedprüfung aus <see cref="WorkshopCatalog"/> (null = keine).</summary>
+    public string? ActuatorId { get; init; }
+
+    /// <summary>Lernwert, der nach der Reparatur zurückgesetzt wird (null = keiner).</summary>
+    public string? AdaptationId { get; init; }
 
     /// <summary>False: Code-Zuordnung am echten Fahrzeug noch nicht bestätigt.</summary>
     public bool Verified { get; init; }
@@ -187,6 +194,16 @@ public sealed class DtcKnowledgeBase
                 errors.Add($"{key}: 'beforeClear' fehlt.");
             }
 
+            if (e.Actuator is not null && !WorkshopCatalog.ActuatorIds.Contains(e.Actuator))
+            {
+                errors.Add($"{key}: unbekannte Stellgliedprüfung '{e.Actuator}'.");
+            }
+
+            if (e.Adaptation is not null && !WorkshopCatalog.AdaptationIds.Contains(e.Adaptation))
+            {
+                errors.Add($"{key}: unbekannter Lernwert '{e.Adaptation}'.");
+            }
+
             foreach (var id in (e.Steps ?? []).SelectMany(s => s.LiveData ?? []))
             {
                 if (knownMeasurements is not null && !knownMeasurements.Contains(id))
@@ -206,6 +223,8 @@ public sealed class DtcKnowledgeBase
                 Causes = [.. (e.Causes ?? []).Select(c => new DtcCause(c.Part ?? string.Empty, c.Likelihood, c.Why ?? string.Empty))],
                 Steps = [.. (e.Steps ?? []).Select(s => new DtcCheckStep(s.Title ?? string.Empty, s.How ?? string.Empty, s.Expected ?? string.Empty, s.LiveData ?? []))],
                 BeforeClear = e.BeforeClear ?? [],
+                ActuatorId = e.Actuator,
+                AdaptationId = e.Adaptation,
                 Verified = e.Verified,
             });
         }
@@ -271,6 +290,10 @@ public sealed class DtcKnowledgeBase
         public List<StepDto>? Steps { get; set; }
 
         public List<string>? BeforeClear { get; set; }
+
+        public string? Actuator { get; set; }
+
+        public string? Adaptation { get; set; }
 
         public bool Verified { get; set; }
     }

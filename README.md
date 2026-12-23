@@ -59,6 +59,14 @@ Ein K+DCAN-Kabel kann das CAN-Protokoll der VAG-Fahrzeuge nicht. Die App sagt da
 > Service laufen bisher **nur im Simulator**, Datenstände und Prüfstand grundsätzlich. Keine Wegfahrsperren- und keine
 > Abgas-Abschaltfunktionen.
 
+| Komplett-Fahrzeugscan | Geführte Fehlersuche |
+|---|---|
+| ![Fahrzeugscan](docs/img/37_fahrzeugscan.png) | ![Geführte Fehlersuche](docs/img/38_gefuehrte_fehlersuche.png) |
+
+| Stellglieder & Adaptionen | Log-Viewer |
+|---|---|
+| ![Stellglieder](docs/img/39_stellglieder.png) | ![Log-Viewer](docs/img/40_log_viewer.png) |
+
 | Codierung & Fahrzeug: 3D-Vorschau, Fahren, Codierliste | Lichtspiel-Editor („Show-Modus“) |
 |---|---|
 | ![Codierung](docs/img/08_codierung_fahrzeug.png) | ![Lichtspiel](docs/img/13_lichtspiel.png) |
@@ -204,6 +212,10 @@ Daten aus dem früheren Ordner `Dokumente\E46Toolkit` werden beim ersten Start �
 | Tacho & Fahrpedal | Frei belegbare Rundinstrumente (Drehzahl mit Warn- und Rotbereich je Motor, Geschwindigkeit, Ladedruck Soll/Ist, Rail, Luftmasse, Kühlmittel, Öl, Abgastemperatur, Batterie …), Layout wird gespeichert. Zeiger laufen im Bildschirmtakt weich nach. Fahrpedal 0–100 %, Last (frei drehen, Straße, Prüfstand mit Bremse) | nur Anzeige | ja |
 | Live-Daten | Diagramme je Größe, Min/Max, CSV-Aufzeichnung | lesen | ja |
 | Fehlerspeicher | Alle Steuergeräte lesen. Je Code (Diesel, Pumpe-Düse und Benziner): Bedeutung, typische Ursachen, Prüfschritte mit Live-Werten, Hinweise vor dem Löschen. Löschen erst nach zwei Bestätigungen, danach Vorher/Nachher-Vergleich und Bericht. **Fehler auslösen (Simulator)**: LMM, Ladedruck, Glühkerze, AGR, Raildruck, Abblendlicht, zufälliger Fehler | lesen, Löschen mit Bestätigung | ja |
+| Komplett-Fahrzeugscan | Alle Steuergeräte mit einem Klick abfragen (Motor, Getriebe, DSC, Airbag, GM5/FRM/CAS, LSZ, Kombi, IHKA, PDC). Kacheln mit Ampel, einzeln oder alle löschen, danach automatischer Kontroll-Scan. **Diagnosebericht** als PDF oder HTML. Kabel- und Schalterhinweise je Leitung | lesen, Löschen mit Bestätigung | ja |
+| Geführte Fehlersuche | Prüfplan je Fehlercode in Werkstatt-Reihenfolge: Sichtprüfung, Stellglied-Test, Live-Werte, Log, Adaption, Löschen. Jeder Schritt mit Bewertung und Notiz für den Bericht | lesen | ja |
+| Stellglieder & Adaptionen | Kühlerlüfter, Vorförderpumpe, Ladedrucksteller, AGR, Zylinder-Selektivtest, Kombi-Zeigertest. Lernwerte zurücksetzen: LMM, Ladedruck, Raildruck, Drosselklappe/AGR, Getriebe, Lenkwinkel (siehe unten) | teilweise, mit Bestätigung | ja |
+| Log-Viewer | Aufgezeichnete Fahrten (`.csv`) öffnen, bis zu acht Kurven übereinanderlegen, zoomen, mit dem Fadenkreuz ablesen | nur Dateien | nur Dateien |
 | Codierung & Fahrzeug | **Vorschau** mit Splitter und Zoom, Umschalter „3D-Fahrzeug / Kombiinstrument“. 3D-Modell (drehen, zoomen, verschieben; Studio oder Straße bei Dämmerung) mit Standlichtringen, Abblend- und Fernlicht, Nebelscheinwerfern, Blinkern, Rück- und Bremslichtern, drehenden Rädern; Import eigener .glb/.gltf/.obj. **Fahren & Bedienen**: Zündung, Motor, Anfahren, schneller, Anhalten, ZV, Blinker, Licht. **Codierliste** passend zur Baureihe, beim E46 mit 42 Funktionen in GM5, LSZ, Kombi, IHKA und PDC (gruppiert, durchsuchbar, Wirkung am virtuellen Auto), Backup und Rücklese-Vergleich. **Lichtspiel-Editor** (siehe unten) | gesperrt | ja |
 | Service & Check | **Gebrauchtwagen-Check**: Kilometerstand aus Kombi, LSZ/FRM, CAS, DDE und Getriebe gleichzeitig lesen und vergleichen, FIN über alle Steuergeräte abgleichen (Alarm bei Abweichung). **Injektor-Abgleich**: Mengenkorrektur, Laufruhe und bei Pumpe-Düse die Schaltzeit je Zylinder als Balken, mit Warnung vor verschlissenen Injektoren. **Service-Intervalle** zurücksetzen. **Batterie registrieren** (Kapazität, Blei-Säure/AGM, IBS). **DPF**: Ruß, Asche, Differenzdruck, Zwangsregeneration mit Vorbedingungen (Kühlmittel > 75 °C, Motor läuft, Tank, keine Fehler) | lesen (km, FIN) | ja |
 | Prüfstand | **Test-Maps** je Fahrzeug (vier, bei Saugmotoren zwei) oder eigene .bin, Prüfung und Checksummen-Korrektur, Hex-Vergleich mit Serie. **Volllastmessung** im Prüfstandsgang: großes Diagramm PS und Nm über Drehzahl, gestrichelte Serienkurve, die Kurve entsteht während der Messung, das Auto dreht dazu in 3D in der Prüfstandshalle (oder fährt auf der Straße). Schadensmodell je Motor (Lader, Rail, Abgas, Kupplung). Ein Schaden sperrt die Datei (SHA-256). Live-Betrieb mit Fahrpedal. **Hardware-Setup** (siehe unten). Nur für die freigegebenen Fahrzeuge | – | ja |
@@ -211,6 +223,21 @@ Daten aus dem früheren Ordner `Dokumente\E46Toolkit` werden beim ersten Start �
 | Telegramme | Jeder Rahmen mit Zeitstempel, Filter, Export | ja | ja |
 | Kennfeld-Werkstatt | Stage 1 oder 2 auf das eigene Original anwenden (E46 320cd) oder echte .bin-Dateien vergleichen, Motorschutz und Prüfsummen prüfen, Flash-Datei mit Prüfbericht exportieren (siehe unten) | nur Dateien | nur Dateien |
 | Live Stage-Check | Testfahrt nach dem Flashen: Soll gegen Ist bei Ladedruck, Raildruck und Luftmasse, dazu Einspritzmenge, Kühlmittel und Fehlerspeicher. Warnt sofort, urteilt am Ende und speichert ein Log (siehe unten) | lesen | ja |
+
+### Stellglieder und Adaptionen am echten Fahrzeug
+
+Im Simulator geht alles. Am Fahrzeug sendet TrackCore nur Telegramme, die für das Steuergerät dokumentiert sind, und
+nur bei ausgeschaltetem Nur-Lesen-Schutz, passendem Motorzustand und nach Bestätigung. Jede Ansteuerung endet von selbst.
+
+| Fahrzeug | Freigegeben | Gesperrt (mit Grund und Handprüfung in der App) |
+|---|---|---|
+| BMW Diesel, E-Baureihen mit DDE 5 bis 7 | Kühlerlüfter, Vorförderpumpe, Ladedrucksteller, AGR | Zylinder-Selektivtest, Zeigertest |
+| BMW Diesel, F-Baureihen mit DDE 7 | die Bauteile mit dokumentierter UDS-Kennung | übrige Prüfungen |
+| BMW Diesel mit DDE 6 | zusätzlich: Lernwert Luftmasse/Einspritzmenge zurücksetzen | übrige Adaptionen |
+| VW mit KWP1281 (Golf 4, Bora) | Stellglieddiagnose in der Reihenfolge des Steuergeräts | Adaptionen |
+| BMW Benziner, VAG über CAN | – | alle |
+
+Keines dieser Telegramme ist bisher an einem echten Fahrzeug bestätigt.
 
 ### Kennfeld-Werkstatt (echte .bin-Dateien)
 
@@ -323,8 +350,9 @@ Der Schalter steht gut sichtbar auf der Seite „Verbindung“ und in der Kopfze
 Start **an** und nach dem Trennen vom Fahrzeug wieder an. Solange er an ist, lässt der Diagnose-Bus am
 echten Fahrzeug nur diese Befehle auf die Leitung: Steuergeräte identifizieren (Bosch-Nummer,
 Fahrgestellnummer), Live-Daten und Fehlerspeicher lesen. Alles andere wird abgewiesen, bevor ein Byte
-gesendet ist. Ausschalten braucht eine Bestätigung und ermöglicht am Fahrzeug nur eines: den
-Fehlerspeicher zu löschen. Codieren, Service-Schreibzugriffe und Flashen bleiben auch dann gesperrt.
+gesendet ist. Ausschalten braucht eine Bestätigung und ermöglicht am Fahrzeug das Löschen des
+Fehlerspeichers und die freigegebenen Stellglied-Tests. Codieren, Service-Schreibzugriffe und Flashen bleiben
+auch dann gesperrt.
 
 ### Codierliste (Simulator)
 
@@ -421,10 +449,10 @@ dotnet run --project src/E46.Cli -- scan --port COM3 --trace scan.txt
 dotnet test E46Toolkit.slnx
 ```
 
-505 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
+535 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
 Fahrzeugkatalog, Sicherheits-Policy, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher,
 Codierliste mit Wirkung, Lichtspiel, Service-Funktionen, Injektor-Abgleich, Performance-Timer, Bin-Prüfung,
-Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt, Stage-Check) und 111 App-Tests (alle Seiten, Start mit jedem Fahrzeug
+Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt, Stage-Check, Werkstatt-Module) und 116 App-Tests (alle Seiten, Start mit jedem Fahrzeug
 und mit beschädigten Einstellungen, Kabel-Assistent und
 Nur-Lesen-Schutz, Fahrzeugauswahl, gesperrte Fahrzeuge,
 Tacho-Tab nach vielen Wechseln, Fehler-Knöpfe bis zum Löschen, Prüfstand, Fahrzeugwechsel,

@@ -95,7 +95,7 @@ Grundsätze:
 | `src/E46.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste; `EcuFiles/` für echte .bin-Dateien (Kennung, Vergleich, Kennfeldsuche, Definitionen, Motorschutz, Prüfsummen) |
 | `src/E46.Cli` | Kommandozeile `e46` |
 | `src/E46.App` | Desktop-App `TrackCore.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
-| `tests/E46.Tests` | 505 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt, Stage-Check |
+| `tests/E46.Tests` | 535 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt, Stage-Check |
 | `tests/E46.App.Tests` | 111 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
@@ -244,6 +244,8 @@ bleibt dabei „nur lesen“.
 | Freigabe | Zusätzlich erlaubt | Wo |
 |---|---|---|
 | `FaultClear` | DS2 `05`, KWP `14` (Fehlerspeicher löschen) | Fahrzeug und Simulator. Die App löscht erst nach zwei Bestätigungen („Ursache behoben“, „Hinweise gelesen“), schreibt vorher einen Bericht und liest danach erneut (Vorher/Nachher). Kommt ein Code sofort wieder, wird das gemeldet. |
+| `ActuatorControl` | KWP `30` mit den Kennungen C2, C3, C6, C7 (DDE 5 bis 7), UDS `2F` mit 60B6, 60BE, 60DA samt Sitzung `10 03` (DDE 7, F-Baureihen), KWP1281 Stellglieddiagnose | Fahrzeug und Simulator. `ActuatorService` prüft vorher Motorzustand und Kennung, begrenzt den Stellwert auf 20 bis 70 % und gibt das Bauteil am Ende immer zurück. |
+| `AdaptationReset` | KWP `30 F6 07 01` (Mengenmittelwert-Adaption) | Fahrzeug nur mit DDE 6, sonst Simulator |
 | `SimulatedCoding` | DS2 `08`/`09` (Codierbereich lesen/schreiben) | **nur Simulator** (`SimulatorOnly`). Am echten Kabel wird die Anfrage abgewiesen, weil das Codier-Layout nicht bestätigt ist. |
 | `SimulatedService` | DS2 `0E`, KWP `31`/`3B` (Service zurücksetzen, Batterie registrieren, DPF-Regeneration) | **nur Simulator** (`SimulatorOnly`). Die Telegramme sind ein Modell (`ServiceTelegrams`). |
 
@@ -253,7 +255,7 @@ bleibt dabei „nur lesen“.
 Kabel ausschließlich `RequestPolicy.SafeRead` (derselbe Umfang wie „nur lesen“), **auch wenn der
 Aufrufer eine Freigabe mitgibt**. Sie ist bei jedem Programmstart an, `AppState` schaltet sie nach dem
 Trennen vom Fahrzeug wieder ein, und das Ausschalten braucht eine Bestätigung auf der Seite
-„Verbindung“. Ausgeschaltet ändert sich nur eines: `FaultClear` wird am Fahrzeug möglich.
+„Verbindung“. Ausgeschaltet werden am Fahrzeug `FaultClear`, `ActuatorControl` und `AdaptationReset` möglich.
 `SimulatedCoding` und `SimulatedService` bleiben am Kabel immer gesperrt. Der Simulator ist vom Schutz
 nicht betroffen. Jedes Umschalten steht im Raw-Trace.
 
@@ -393,6 +395,8 @@ doppelte IDs, unbekannte Steuergeräte). Fehler werden gesammelt gemeldet. Mit
 | VAG: TP2.0-Adressen, CAN-IDs, Moduladressen | aus dem Gedächtnis, **unbestätigt** |
 | Fehlerspeicher DDE über KWP `18 02 FF 00` / `14 FF 00` / `17`, DS2 `04` / `05` | Annahme, **unbestätigt** |
 | Fehlercode-Zuordnung und Reparaturhinweise (`Faults/dtc_m47tu.json`) | typisches M47TU-Werkstattwissen, je Code als „Zuordnung unbestätigt“ markiert |
+| Stellglied-Kennungen der DDE 5 bis 7, Rücksetzen der Mengenmittelwert-Adaption (DDE 6) | aus den BMW-Diagnosebeschreibungen, **am Fahrzeug unbestätigt** |
+| Adressen DSC, Airbag, Getriebe | Literatur und BMW-Diagnosebeschreibungen, **unbestätigt** |
 | Codier-Layout (Byte/Bit) und DS2 `08`/`09` | **Modell des Simulators**, am echten Fahrzeug gesperrt |
 | Messwertblock `21 F0` (Öl, Abgastemperatur, Moment, Leistung, Rauch, λ, Gang, Last) | gibt es **nur im Simulator** (`simulatorOnly`), wird am Kabel nie angefragt |
 | Simulator-Werte, Kennlinien, Schadensgrenzen | plausibles Modell, **keine** Messwerte eines echten Motors |
@@ -560,6 +564,11 @@ Richtwerte und nicht am Fahrzeug bestätigt.
   „geändert“-Markierung und Testanleitung. **Lichtspiel-Editor**: Schritt-Sequenzer (Kanäle
   Abblendlicht, Fernlicht, Standlichtringe, Blinker links/rechts, Nebel, Rückleuchten), Takt,
   Wiederholen, Vorlagen, Speichern/Laden (`Lichtspiele\*.json`), live am 3D-Modell.
+- **Werkstatt** (vier Seiten, gemeinsamer Auftrag `WorkshopJob`): Fahrzeugscan (`VehicleScanService`), geführte
+  Fehlersuche (`GuidedDiagnosis` baut den Prüfplan aus der Wissensbasis und `WorkshopCatalog`), Stellglieder und
+  Adaptionen (`ActuatorService`), Log-Viewer (`RecordingFile`). Der Auftrag sammelt Fehler, Prüfungen und Bewertungen
+  für den Diagnosebericht (`WorkshopReport`: eine HTML-Datei ohne Verweise nach außen, `PdfPrinter` druckt sie mit dem
+  vorhandenen Edge oder Chrome). Simulator und Fahrzeug teilen sich nie einen Auftrag.
 - **Service & Check:** Gebrauchtwagen-Check (km- und FIN-Abgleich, siehe Abschnitt 6) mit
   Testfällen im Simulator (zurückgedrehter Tacho, getauschtes Steuergerät), Injektor-Abgleich mit
   Balken je Zylinder und Verschleißwarnung, Service-Intervalle

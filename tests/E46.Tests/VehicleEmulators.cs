@@ -487,6 +487,9 @@ internal sealed class Kwp1281Ecu : IKLineTransport
     /// <summary>Messwertgruppen: Nummer → vier Tripel (Formel, a, b).</summary>
     public Dictionary<byte, byte[]> Groups { get; } = [];
 
+    /// <summary>Bauteilnummern der Stellglieddiagnose, eine je Anfrage; danach nur noch Quittung.</summary>
+    public Queue<int> Actuators { get; } = [];
+
     /// <summary>Baudrate, mit der das Steuergerät antwortet.</summary>
     public int BaudRate { get; init; } = 10400;
 
@@ -588,6 +591,9 @@ internal sealed class Kwp1281Ecu : IKLineTransport
                     case 0x05:
                         Faults = [0xFF, 0xFF, 0x88];
                         await SendBlockAsync(0x09, [], token);
+                        break;
+                    case 0x04 when Actuators.TryDequeue(out var part):
+                        await SendBlockAsync(0xF5, [(byte)(part >> 8), (byte)part], token);
                         break;
                     case 0x29 when Groups.TryGetValue(data[0], out var group):
                         await SendBlockAsync(0xE7, group, token);

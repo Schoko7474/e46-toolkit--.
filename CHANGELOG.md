@@ -1,5 +1,28 @@
 # Änderungen
 
+## 0.10.0 – 2026-12-23: Werkstatt-Module
+
+Download: `TrackCore-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken;
+eine vorhandene Installation aktualisiert `UPDATE.bat`.
+
+### Neu
+- **Komplett-Fahrzeugscan:** Ein Klick fragt alle Steuergeräte nacheinander ab. Kacheln zeigen mit Farbe und Text, ob ein Gerät fehlerfrei ist, Fehler gespeichert hat oder nicht antwortet. „Alle Fehlerspeicher löschen“ scannt danach von selbst noch einmal und nennt Fehler, die sofort wieder da sind.
+- **DSC, Airbag und Automatikgetriebe** sind jetzt bei allen Fahrzeugen dabei.
+- **Stellglieder & Adaptionen:** Kühlerlüfter, Vorförderpumpe, Ladedrucksteller, AGR, Zylinder-Selektivtest mit Vergleich und Zeigertest; Lernwerte für LMM, Ladedruck, Raildruck, Drosselklappe/AGR, Getriebe und Lenkwinkel zurücksetzen.
+- **Geführte Fehlersuche:** Prüfplan je Fehlercode mit Live-Werten, Sprung zu Stellglied-Test, Log und Adaption, Bewertung und Notiz je Schritt.
+- **Log-Viewer:** Messfahrten öffnen, bis zu acht Kurven übereinanderlegen, zoomen und ablesen. Verschiedene Einheiten teilen sich eine Prozentachse, Soll und Ist derselben Größe immer denselben Maßstab.
+- **Diagnosebericht** als PDF (mit dem vorhandenen Edge oder Chrome gedruckt) und HTML in `Dokumente\TrackCore\Berichte`: Fahrzeug, FIN, Kilometerstand, Steuergeräte, gefundene und gelöschte Fehler, Prüfungen, Batterie, Wartung und Gebrauchtwagen-Check.
+- **Kabel, Schalter und Stecker:** Hinweise für K-Line, D-CAN, ENET und die drei VAG-Leitungen direkt auf der Scan-Seite.
+
+### Geändert
+- Ohne Nur-Lesen-Schutz sind am Fahrzeug neben dem Löschen auch dokumentierte Stellglied-Tests möglich.
+
+### Grenzen
+- Am echten Fahrzeug ist nur freigegeben, was für das Steuergerät dokumentiert ist: vier Stellglieder bei BMW-Dieseln mit DDE 5 bis 7, ein Lernwert bei DDE 6 und die Stellglieddiagnose bei VW mit KWP1281. Alles andere ist mit Grund und Handprüfung gesperrt.
+- An einem echten Fahrzeug ist noch keine dieser Funktionen bestätigt.
+
+Getestet: 535 Kern-Tests, 116 UI-Tests und der Starttest auf Windows in der CI.
+
 ## 0.9.0 – 2026-12-23: Stage 1 und 2 auf dem eigenen Original
 
 Download: `TrackCore-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken;

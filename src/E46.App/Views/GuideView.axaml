@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:E46.App.ViewModels"
+             x:Class="E46.App.Views.GuideView"
+             x:DataType="vm:GuideViewModel">
+
+    <Grid ColumnDefinitions="340,*" Margin="24,20,24,20">
+        <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="0,0,16,0">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Geführte Fehlersuche" Classes="h1" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Fehler wählen und den Prüfplan der Reihe nach abarbeiten. Gefundene Fehler stehen oben." />
+            </StackPanel>
+            <ListBox x:Name="TopicList" Grid.Row="1" ItemsSource="{Binding Topics}" SelectedItem="{Binding SelectedTopic}" Background="Transparent">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:GuideTopic">
+                        <Grid ColumnDefinitions="60,*" ColumnSpacing="8">
+                            <TextBlock Text="{Binding Code}" Classes="mono" FontWeight="Bold" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Source}" FontSize="12" Classes.danger="{Binding IsFound}" Classes.muted="{Binding !IsFound}" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+
+        <ScrollViewer Grid.Column="1">
+            <StackPanel Spacing="12" IsVisible="{Binding HasTopic}">
+                <Border Classes="card">
+                    <StackPanel Spacing="6">
+                        <WrapPanel ItemSpacing="10">
+                            <TextBlock Text="{Binding SelectedTopic.EcuLabel}" Classes="muted" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding SelectedTopic.Code}" Classes="mono" FontSize="20" FontWeight="Bold" />
+                        </WrapPanel>
+                        <TextBlock x:Name="GuideTitle" Text="{Binding SelectedTopic.Title}" Classes="h2" Margin="0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding SelectedTopic.Knowledge.Meaning}" TextWrapping="Wrap" />
+                        <Border Classes="notice danger" IsVisible="{Binding SelectedTopic.Knowledge.Warning, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <TextBlock Text="{Binding SelectedTopic.Knowledge.Warning}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                        </Border>
+                        <TextBlock x:Name="GuideProgress" Text="{Binding ProgressText}" Classes="muted" FontSize="12" />
+                    </StackPanel>
+                </Border>
+
+                <ItemsControl x:Name="GuideSteps" ItemsSource="{Binding Steps}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:GuideStepViewModel">
+                            <Border Classes="card" Margin="0,0,0,10">
+                                <Grid ColumnDefinitions="38,*">
+                                    <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource Surface2Brush}" VerticalAlignment="Top" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding Number}" FontWeight="Bold" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="6">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding How}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Expected, StringFormat='Sollzustand: {0}'}" IsVisible="{Binding HasExpected}" Classes="ok" TextWrapping="Wrap" />
+                                        <ItemsControl ItemsSource="{Binding Live}" IsVisible="{Binding HasLive}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:LiveChipViewModel">
+                                                    <Border Background="{StaticResource Surface2Brush}" CornerRadius="6" Padding="8,3">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <TextBlock Text="{Binding Name}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding ValueText}" Classes="mono" FontWeight="SemiBold" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <WrapPanel ItemSpacing="8" LineSpacing="8" Margin="0,4,0,0">
+                                            <Button Classes="accent" Content="{Binding ActionText}" IsVisible="{Binding HasAction}"
+                                                    Command="{Binding $parent[ItemsControl].((vm:GuideViewModel)DataContext).RunStepCommand}" CommandParameter="{Binding}" />
+                                            <ToggleButton Content="In Ordnung" IsChecked="{Binding IsOk}" />
+                                            <ToggleButton Content="Auffällig" IsChecked="{Binding IsBad}" />
+                                            <TextBox Text="{Binding Note}" PlaceholderText="Notiz für den Bericht" Width="280" AutomationProperties.Name="Notiz zum Prüfschritt" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

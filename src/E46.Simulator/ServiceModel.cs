@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using E46.Core.Profiles;
 using E46.Core.Service;
@@ -44,9 +45,22 @@ public sealed class ServiceModel
     private double _batteryRegisteredKm;
     private long _batteryRegisteredAt;
     private ManipulationScenario _scenario;
+    private readonly BodyModel? _body;
 
-    public ServiceModel(EngineModel engine, TimeProvider? time = null)
+    /// <summary>Lernwerte je Kennung aus <see cref="WorkshopCatalog.AdaptationsFor"/>: im Betrieb leicht vom Neuzustand weggelaufen.</summary>
+    private readonly Dictionary<string, double> _learned = new(StringComparer.Ordinal)
     {
+        [WorkshopCatalog.AdaptMaf] = 4.2,
+        [WorkshopCatalog.AdaptBoost] = -3.6,
+        [WorkshopCatalog.AdaptRail] = 2.8,
+        [WorkshopCatalog.AdaptThrottle] = 5.1,
+        [WorkshopCatalog.AdaptGearbox] = 8.4,
+        [WorkshopCatalog.AdaptSteering] = 2.3,
+    };
+
+    public ServiceModel(EngineModel engine, TimeProvider? time = null, BodyModel? body = null)
+    {
+        _body = body;
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _time = time ?? TimeProvider.System;
         _created = _time.GetTimestamp();
@@ -215,9 +229,33 @@ public sealed class ServiceModel
             return [Ds2Status.Ok, .. EncodeVin(ecu, vin)];
         }
 
+        if (WorkshopCatalog.AdaptationsFor(Vehicle).FirstOrDefault(a => a.EcuId == ecu.Id) is { } adaptation)
+        {
+            if (request.SequenceEqual(WorkshopCatalog.ReadLearnedRequest(adaptation)))
+            {
+                return [Ds2Status.Ok, .. EncodeLearned(adaptation)];
+            }
+
+            if (request.SequenceEqual(WorkshopCatalog.ResetLearnedRequest(adaptation)))
+            {
+                ResetLearned(adaptation);
+                return [Ds2Status.Ok];
+            }
+        }
+
         if (ecu.Id != "KOMBI")
         {
             return null;
+        }
+
+        if (request.Length == 3 && request[0] == ServiceTelegrams.ResetServiceCommand && request[1] == 0x30)
+        {
+            if (request[2] != 0)
+            {
+                _body?.StartNeedleTest();
+            }
+
+            return [Ds2Status.Ok];
         }
 
         if (request.SequenceEqual(ServiceTelegrams.ReadServiceRequest()))
@@ -260,6 +298,11 @@ public sealed class ServiceModel
             return null;
         }
 
+        if (HandleActuators(request) is { } actuatorReply)
+        {
+            return actuatorReply;
+        }
+
         if (request.SequenceEqual(ServiceTelegrams.ReadBatteryRequest()))
         {
             return Positive(request, 1, ServiceTelegrams.EncodeBattery(Battery));
@@ -295,6 +338,165 @@ public sealed class ServiceModel
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Lernwert eines Steuergeräts. Solange ein passender Defekt besteht, läuft die Regelung sofort wieder weg:
+    /// Zurücksetzen hilft erst nach der Reparatur.
+    /// </summary>
+    public double LearnedValue(string adaptationId)
+    {
+        double stored;
+        lock (_gate)
+        {
+            stored = _learned.GetValueOrDefault(adaptationId);
+        }
+
+        (SimFault Fault, double Drift)[] drifts = adaptationId switch
+        {
+            WorkshopCatalog.AdaptMaf => [(SimFault.MafDrift, 18.5), (SimFault.CrankcaseVentLeak, 14.2)],
+            WorkshopCatalog.AdaptBoost => [(SimFault.VntVacuumLeak, 22.4), (SimFault.ChargePipeLeak, 19.7), (SimFault.VntSticking, -18.9)],
+            WorkshopCatalog.AdaptRail => [(SimFault.FuelFilterClogged, 15.3), (SimFault.RailRegulator, -12.6)],
+            WorkshopCatalog.AdaptThrottle => [(SimFault.EgrStuckOpen, 16.8)],
+            _ => [],
+        };
+        return stored + drifts.Where(d => _engine.IsFaultActive(d.Fault)).Sum(d => d.Drift);
+    }
+
+    /// <summary>Was am virtuellen Fahrzeug bei einer Stellgliedprüfung zu sehen und zu hören ist, samt Befund.</summary>
+    public (bool Ok, string Text) ObserveActuator(string testId)
+    {
+        bool Has(SimFault fault) => _engine.IsFaultActive(fault);
+        var petrol = Vehicle.Engine.IsPetrol;
+        var running = _engine.IsRunning;
+        return testId switch
+        {
+            WorkshopCatalog.Fan => (true, "Der Lüfter läuft an, die Bordspannung geht leicht zurück."),
+            WorkshopCatalog.FuelPump when Has(SimFault.FuelFilterClogged) && !petrol => (false, "Die Pumpe läuft, klingt aber gequält: Der Vordruck steigt nur langsam (Filter zugesetzt)."),
+            WorkshopCatalog.FuelPump => (true, "Die Pumpe summt gleichmäßig, der Vordruck steht nach drei Sekunden."),
+            WorkshopCatalog.Boost when Has(SimFault.VntVacuumLeak) => (false, petrol
+                ? "Das Wastegate-Gestänge bewegt sich nicht: Der Steller bekommt keinen Druck."
+                : "Das VTG-Gestänge bewegt sich nicht: An der Dose kommt kein Unterdruck an. Es zischt am Schlauch."),
+            WorkshopCatalog.Boost when Has(SimFault.VntSticking) => (false, petrol
+                ? "Das Wastegate-Gestänge zuckt nur und bleibt geschlossen."
+                : "Das VTG-Gestänge ruckt und bleibt im letzten Drittel hängen: Die Leitschaufeln sind verkokt."),
+            WorkshopCatalog.Boost => (true, petrol
+                ? "Das Wastegate-Gestänge fährt im Takt über den ganzen Weg."
+                : "Das VTG-Gestänge fährt zügig über den ganzen Weg." + (running ? " Der Ladedruck steigt dabei leicht." : string.Empty)),
+            WorkshopCatalog.Egr when Has(SimFault.EgrStuckOpen) => (false, "Kein Klacken, die Luftmasse ändert sich nicht: Das AGR-Ventil klemmt offen."),
+            WorkshopCatalog.Egr => (true, "Das AGR-Ventil klackt im Takt." + (running ? " Die Luftmasse fällt beim Öffnen und kommt zurück." : string.Empty)),
+            WorkshopCatalog.Cluster => (true, "Tacho- und Drehzahlnadel laufen gleichmäßig bis zum Anschlag und zurück auf null."),
+            _ => (true, "Drehzahlabfall messen und mit den anderen Zylindern vergleichen."),
+        };
+    }
+
+    private void ResetLearned(AdaptationReset adaptation)
+    {
+        lock (_gate)
+        {
+            _learned[adaptation.Id] = 0;
+        }
+    }
+
+    private byte[] EncodeLearned(AdaptationReset adaptation)
+    {
+        var data = new byte[2];
+        BinaryPrimitives.WriteInt16BigEndian(data, (short)Math.Round(LearnedValue(adaptation.Id) * 10));
+        return data;
+    }
+
+    /// <summary>Stellglieder (30 LID …), Zylinderabschaltung und Lernwerte des Motorsteuergeräts.</summary>
+    private byte[]? HandleActuators(ReadOnlySpan<byte> request)
+    {
+        if (request.Length < 2)
+        {
+            return null;
+        }
+
+        var positive = (byte)(request[0] + KwpCodes.PositiveResponseOffset);
+        byte[] refused = [KwpCodes.NegativeResponse, request[0], KwpCodes.NrcConditionsNotCorrect];
+        if (request[0] == KwpCodes.InputOutputControlByLocalIdentifier)
+        {
+            var lid = request[1];
+            if (lid == 0)
+            {
+                return VagSequence(positive);
+            }
+
+            if (!WorkshopCatalog.IsActuatorControl(request) || WorkshopCatalog.TestsFor(Vehicle).All(t => t.Lid != lid))
+            {
+                return [KwpCodes.NegativeResponse, request[0], KwpCodes.NrcRequestOutOfRange];
+            }
+
+            switch (request[2])
+            {
+                case 0x00:
+                    _engine.ReleaseActuator(lid);
+                    return [positive, lid, 0x00];
+                case 0x01:
+                {
+                    var value = _engine.ActuatorValue(lid);
+                    return request[1] == 0xC3 ? [positive, lid, 0x01, (byte)value] : [positive, lid, 0x01, (byte)(value >> 8), (byte)value];
+                }
+
+                default:
+                {
+                    var value = request.Length == 4 ? request[3] : (request[3] << 8) | request[4];
+                    return _engine.TryControlActuator(lid, value) ? [positive, .. request[1..]] : refused;
+                }
+            }
+        }
+
+        foreach (var adaptation in WorkshopCatalog.AdaptationsFor(Vehicle).Where(a => a.EcuId == "DDE"))
+        {
+            if (request.SequenceEqual(WorkshopCatalog.ReadLearnedRequest(adaptation)))
+            {
+                return Positive(request, 1, EncodeLearned(adaptation));
+            }
+
+            if (request.SequenceEqual(WorkshopCatalog.ResetLearnedRequest(adaptation)))
+            {
+                ResetLearned(adaptation);
+                return [positive, request[1]];
+            }
+        }
+
+        return request is [KwpCodes.StartRoutineByLocalIdentifier, 0xD0, _]
+            ? _engine.TryCutCylinder(request[2]) ? [positive, request[1], request[2]] : refused
+            : null;
+    }
+
+    private int _vagStep;
+
+    /// <summary>Diagnosesitzung beendet: Die Stellglieddiagnose beginnt beim nächsten Mal von vorn.</summary>
+    public void EndVagSequence()
+    {
+        lock (_gate)
+        {
+            _vagStep = 0;
+        }
+    }
+
+    /// <summary>VAG-Stellglieddiagnose: Jede Anfrage schaltet zum nächsten Bauteil, danach beginnt die Reihe von vorn.</summary>
+    private byte[] VagSequence(byte positive)
+    {
+        if (!Vehicle.IsVag || _engine.IsRunning)
+        {
+            return [KwpCodes.NegativeResponse, KwpCodes.InputOutputControlByLocalIdentifier, KwpCodes.NrcConditionsNotCorrect];
+        }
+
+        int[] parts = Vehicle.Engine.IsPetrol ? [1249, 1250, 1251, 1252, 1262, 1247] : [1265, 1262, 1259];
+        lock (_gate)
+        {
+            if (_vagStep == parts.Length)
+            {
+                _vagStep = 0;
+                return [positive, 0x00];
+            }
+
+            var part = parts[_vagStep++];
+            return [positive, 0x00, (byte)(part >> 8), (byte)part];
+        }
     }
 
     private byte[] EncodeOdometer(EcuDefinition ecu, EcuRecordDefinition odo)

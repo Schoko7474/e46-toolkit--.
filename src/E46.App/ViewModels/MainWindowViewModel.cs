@@ -75,6 +75,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public ServiceViewModel Service { get; private set; } = null!;
 
+    public VehicleScanViewModel Scan { get; private set; } = null!;
+
+    public GuideViewModel Guide { get; private set; } = null!;
+
+    public ActuatorViewModel Actuators { get; private set; } = null!;
+
+    public LogViewerViewModel LogViewer { get; private set; } = null!;
+
     /// <summary>Prüfstand. Nur bei freigeschalteten Motorsport-/Testfahrzeugen vorhanden (<see cref="HasTuning"/>).</summary>
     public DynoViewModel Dyno => _dyno ?? throw new InvalidOperationException(VehicleSpec.TuningLockedNote);
 
@@ -270,6 +278,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Faults = new FaultMemoryViewModel(state);
         Coding = new CodingViewModel(state);
         Service = new ServiceViewModel(state);
+        Scan = new VehicleScanViewModel(state);
+        Guide = new GuideViewModel(state);
+        Actuators = new ActuatorViewModel(state);
+        LogViewer = new LogViewerViewModel(state);
         _dyno = state.Vehicle.TuningUnlocked ? new DynoViewModel(state) : null;
         _performance = state.Vehicle.TuningUnlocked ? new PerformanceViewModel(state) : null;
         _workshop = state.Vehicle.TuningUnlocked ? new EcuFileViewModel(state, _workshop) : null;
@@ -279,13 +291,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ? [_dyno, _performance, _workshop, _stageCheck]
             : [new TuningLockedViewModel(state.Vehicle, () => IsPickerOpen = true)];
         Pages.Clear();
-        foreach (var page in (PageViewModel[])[Connection, Dashboard, LiveData, Faults, Coding, Service, .. tuning, Trace])
+        foreach (var page in (PageViewModel[])[Connection, Dashboard, LiveData, Faults, Scan, Guide, Actuators, LogViewer, Coding, Service, .. tuning, Trace])
         {
             Pages.Add(page);
         }
 
         NavGroups.Clear();
         NavGroups.Add(new NavGroupViewModel(this, "Diagnose", [Connection, Dashboard, LiveData, Faults]));
+        NavGroups.Add(new NavGroupViewModel(this, "Werkstatt", [Scan, Guide, Actuators, LogViewer]));
         NavGroups.Add(new NavGroupViewModel(this, "Fahrzeug", [Coding, Service]));
         NavGroups.Add(new NavGroupViewModel(this, "Tuning", tuning));
         NavGroups.Add(new NavGroupViewModel(this, "Protokoll", [Trace]));
@@ -301,6 +314,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(Faults));
         OnPropertyChanged(nameof(Coding));
         OnPropertyChanged(nameof(Service));
+        OnPropertyChanged(nameof(Scan));
+        OnPropertyChanged(nameof(Guide));
+        OnPropertyChanged(nameof(Actuators));
+        OnPropertyChanged(nameof(LogViewer));
         OnPropertyChanged(nameof(HasTuning));
         OnPropertyChanged(nameof(Trace));
         OnPropertyChanged(nameof(VehicleText));
@@ -371,7 +388,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public string PolicyHint => State.SafeRead
         ? "Am echten Fahrzeug wird nur gelesen. Im Simulator ist alles erlaubt."
-        : "Am echten Fahrzeug ist das Löschen des Fehlerspeichers nach Bestätigung möglich. Einschalten unter „Verbindung“.";
+        : "Am echten Fahrzeug sind nach Bestätigung das Löschen von Fehlern und freigegebene Stellglied-Tests möglich. Einschalten unter „Verbindung“.";
 
     public bool SafeReadOn => State.SafeRead;
 

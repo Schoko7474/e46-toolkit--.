@@ -7,6 +7,7 @@
     {
       "ecu": "DDE",
       "code": "P0269",
+      "actuator": "injector_cut",
       "title": "Zylinder 3 – Mengenabweichung (PD-Element)",
       "meaning": "Zylinder 3 weicht im Leerlauf von den anderen ab. Die Leerlaufruheregelung (Messwertblock 013) muss stark ausgleichen.",
       "symptoms": [
@@ -87,6 +88,8 @@
     {
       "ecu": "DDE",
       "code": "P0299",
+      "actuator": "boost",
+      "adaptation": "boost",
       "title": "Ladedruck zu niedrig (Regelabweichung)",
       "meaning": "Der Ladedruck bleibt unter Last deutlich unter dem Sollwert (Messwertblock 011). Das Motorsteuergerät geht in den Notlauf.",
       "symptoms": [

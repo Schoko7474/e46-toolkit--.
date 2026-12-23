@@ -28,6 +28,7 @@ public static class KwpCodes
     /// <summary>So viele Kennungen nimmt eine Anfrage „2C 10“ auf.</summary>
     public const int MaxIdentifiersPerRead = 10;
     public const byte WriteDataByCommonIdentifier = 0x2E;
+    public const byte InputOutputControlByIdentifier = 0x2F;
     public const byte InputOutputControlByLocalIdentifier = 0x30;
     public const byte StartRoutineByLocalIdentifier = 0x31;
     public const byte RequestDownload = 0x34;
@@ -47,6 +48,7 @@ public static class KwpCodes
     public const byte DefaultSession = 0x81;
     public const byte ProgrammingSession = 0x85;
     public const byte UdsDefaultSession = 0x01;
+    public const byte UdsExtendedSession = 0x03;
     public const byte VagStandardSession = 0x89;
 
     // Negative Response Codes

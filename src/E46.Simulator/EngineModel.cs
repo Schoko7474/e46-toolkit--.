@@ -573,6 +573,64 @@ public sealed class EngineModel
         }
     });
 
+    /// <summary>
+    /// Eingriff der Stellgliedprüfung (Kennungen aus <see cref="WorkshopCatalog"/>, Tastverhältnis in 0,01 %). Gilt, bis das
+    /// Stellglied zurückgegeben wird oder die Diagnosesitzung endet. false = Bedingungen nicht erfüllt.
+    /// </summary>
+    public bool TryControlActuator(byte lid, int value) => Control(lid == PumpLid && IsRunningLocked, () => _actuators[lid] = value);
+
+    /// <summary>Zylinder abschalten (ab 1); 0 = alle Zylinder wieder an.</summary>
+    public bool TryCutCylinder(int cylinder) => cylinder == 0
+        ? Control(false, () => _cutCylinder = 0)
+        : Control(!IsRunningLocked || cylinder > _cylinders, () => _cutCylinder = cylinder);
+
+    public int ActuatorValue(byte lid) => Read(() => _actuators.GetValueOrDefault(lid));
+
+    public void ReleaseActuator(byte lid) => Write(() => _actuators.Remove(lid));
+
+    public void ReleaseActuators() => Write(() =>
+    {
+        _actuators.Clear();
+        _cutCylinder = 0;
+    });
+
+    private const byte PumpLid = 0xC3;
+    private const byte FanLid = 0xC7;
+    private const byte BoostLid = 0xC6;
+    private const byte EgrLid = 0xC2;
+    private readonly Dictionary<byte, int> _actuators = [];
+    private int _cutCylinder;
+
+    private bool IsRunningLocked => _scenario != EngineScenario.IgnitionOn;
+
+    private bool Control(bool refused, Action apply)
+    {
+        lock (_gate)
+        {
+            CatchUp();
+            if (refused || _vehicleSpeed > 0.5 || (IsRunningLocked && _rpm > _idleRpm + 600))
+            {
+                return false;
+            }
+
+            apply();
+            return true;
+        }
+    }
+
+    /// <summary>Ausfall eines Zylinders im Leerlauf: Ein verschlissener Zylinder trägt weniger bei und fehlt weniger.</summary>
+    private double CutCylinderDrop()
+    {
+        if (_cutCylinder == 0)
+        {
+            return 0;
+        }
+
+        var mean = Enumerable.Range(0, _cylinders).Average(EffectiveWear);
+        var weak = Math.Clamp((EffectiveWear(_cutCylinder - 1) - mean) / (_petrol ? 16 : 5), 0, 0.75);
+        return 480.0 / _cylinders * (1 - weak);
+    }
+
     public IReadOnlyCollection<SimFault> ActiveFaults => Read(() => (IReadOnlyCollection<SimFault>)[.. _faults]);
 
     public bool IsFaultActive(SimFault fault) => Read(() => _faults.Contains(fault));
@@ -802,7 +860,7 @@ public sealed class EngineModel
         double injTarget = 0;
         if (running)
         {
-            var idleTarget = _dpfState == DpfRegenerationState.Active && _vehicleSpeed < 0.5 ? _idleRpm + 350 : _idleRpm;
+            var idleTarget = _dpfState == DpfRegenerationState.Active && _vehicleSpeed < 0.5 ? _idleRpm + 350 : _idleRpm - CutCylinderDrop();
             var idleError = idleTarget - _rpm;
             _idleIntegral = Math.Clamp(_idleIntegral + (idleError * dt * 0.01), -3, 6);
             var idleQ = Math.Clamp(4.5 + (idleError * 0.03) + _idleIntegral, 0, 18);
@@ -927,6 +985,11 @@ public sealed class EngineModel
             boostLag = boostTarget > _boostAct ? 0.7 : 0.4;
         }
 
+        if (running && _actuators.TryGetValue(BoostLid, out var vane) && !Has(SimFault.VntVacuumLeak) && !Has(SimFault.VntSticking))
+        {
+            boostTarget += 0.006 * vane; // Leitschaufeln schließen: im Leerlauf nur ein paar Zehn hPa
+        }
+
         if (_shiftTimer > 0 && boostTarget < _boostAct)
         {
             boostLag = 1.2; // kurze Zugkraftunterbrechung: Lader dreht weiter
@@ -944,6 +1007,11 @@ public sealed class EngineModel
             ? Math.Clamp(0.32 * (1 - (engineLoad / 0.55)), 0, 0.32)
             : 0;
         _egr = Has(SimFault.EgrStuckOpen) && running && !_hardware.EgrClosed ? Math.Max(normalEgr, 0.24) : normalEgr;
+        if (running && _actuators.TryGetValue(EgrLid, out var valve) && !Has(SimFault.EgrStuckOpen))
+        {
+            _egr = 0.45 * valve / 10_000;
+        }
+
         var chargeKelvin = _iat + 273.15;
         var filling = _volumetricEfficiency * (_hardware.SwirlFlapsRemoved ? 1 + (0.025 * Math.Clamp((_rpm - 2800) / 1000, 0, 1)) : 1);
         var freshAir = filling * (_boostAct * 100 / (287 * chargeKelvin)) * _cylinderVolume * 1e6;
@@ -1424,10 +1492,11 @@ public sealed class EngineModel
     {
         if (_scenario == EngineScenario.IgnitionOn)
         {
-            return Math.Max(11.8, 12.45 - Math.Min(0.4, _ignitionTime * 0.0005));
+            return Math.Max(11.8, 12.45 - Math.Min(0.4, _ignitionTime * 0.0005)) - (_actuators.GetValueOrDefault(FanLid) * 0.0001);
         }
 
-        return Has(SimFault.AlternatorWeak) ? Math.Max(11.0, 11.7 - Math.Min(0.5, _runTime * 0.002)) : 14.05;
+        var fan = _actuators.GetValueOrDefault(FanLid) * 0.00006; // Lüfter zieht das Bordnetz sichtbar herunter
+        return (Has(SimFault.AlternatorWeak) ? Math.Max(11.0, 11.7 - Math.Min(0.5, _runTime * 0.002)) : 14.05) - fan;
     }
 
     private Dictionary<string, double> BuildSnapshot()

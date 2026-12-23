@@ -24,7 +24,7 @@ public sealed class MainWindowTests
         Assert.Equal("Nicht verbunden", vm.ModeText);
         Assert.Equal("Nur-Lesen-Schutz an", vm.PolicyText);
         Assert.Equal(
-            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Codierung & Fahrzeug", "Service & Check", "Prüfstand", "Performance-Timer", "Kennfeld-Werkstatt", "Live Stage-Check", "Telegramme"],
+            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Komplett-Fahrzeugscan", "Geführte Fehlersuche", "Stellglieder & Adaptionen", "Log-Viewer", "Codierung & Fahrzeug", "Service & Check", "Prüfstand", "Performance-Timer", "Kennfeld-Werkstatt", "Live Stage-Check", "Telegramme"],
             vm.Pages.Select(p => p.Title));
         Assert.DoesNotContain(vm.Pages, p => p.HasPhaseTag); // keine Platzhalter mehr
         Ui.FindView<ConnectionView>(window);
@@ -58,14 +58,14 @@ public sealed class MainWindowTests
         Assert.True(connection.ScanCommand.CanExecute(null));
 
         await connection.ScanCommand.ExecuteAsync(null);
-        await Ui.WaitUntilAsync(() => connection.Results.Count == 7, TimeSpan.FromSeconds(10), "7 Scan-Ergebnisse");
+        await Ui.WaitUntilAsync(() => connection.Results.Count == 9, TimeSpan.FromSeconds(10), "9 Scan-Ergebnisse");
 
         Assert.All(connection.Results, r => Assert.True(r.Reachable, r.Name));
         var dde = connection.Results.Single(r => r.Id == "DDE");
         Assert.Contains(dde.Ident, i => i.Value == "0281010565");
-        Assert.Equal("7 von 7 Steuergeräten antworten.", connection.StatusMessage);
+        Assert.Equal("9 von 9 Steuergeräten antworten.", connection.StatusMessage);
         await Ui.WaitAsync(TimeSpan.FromSeconds(1.2)); // Statusleiste aktualisiert sich einmal pro Sekunde
-        Assert.Contains("7 Anfragen", vm.StatusText);
+        Assert.Contains("9 Anfragen", vm.StatusText);
         Ui.Screenshot(window, "02_verbindung_simulator.png");
 
         await connection.DisconnectCommand.ExecuteAsync(null);
@@ -80,7 +80,7 @@ public sealed class MainWindowTests
         connection.SelectedScenario = connection.Scenarios.Single(s => s.Scenario == EngineScenario.DynoPull);
         await connection.ConnectCommand.ExecuteAsync(null);
         await connection.ScanCommand.ExecuteAsync(null);
-        await Ui.WaitUntilAsync(() => connection.Results.Count == 7, TimeSpan.FromSeconds(10), "Scan");
+        await Ui.WaitUntilAsync(() => connection.Results.Count == 9, TimeSpan.FromSeconds(10), "Scan");
 
         var live = vm.LiveData;
         vm.SelectedPage = live;
@@ -185,9 +185,9 @@ public sealed class MainWindowTests
         await vm.Connection.ScanCommand.ExecuteAsync(null);
         await Ui.WaitUntilAsync(() => !vm.Connection.IsBusy, TimeSpan.FromSeconds(45), "Scan-Ende");
 
-        Assert.Equal(7, vm.Connection.Results.Count);
+        Assert.Equal(9, vm.Connection.Results.Count);
         Assert.All(vm.Connection.Results, r => Assert.False(r.Reachable));
-        Assert.Equal("0 von 7 Steuergeräten antworten.", vm.Connection.StatusMessage);
+        Assert.Equal("0 von 9 Steuergeräten antworten.", vm.Connection.StatusMessage);
         Assert.True(vm.State.Bus!.Statistics.Timeouts > 0);
     }
 }

@@ -12,6 +12,8 @@ public static class SystemTools
 
     public static bool OpenFolder(string path) => Directory.Exists(path) && Start(path);
 
+    public static bool OpenFile(string path) => File.Exists(path) && Start(path);
+
     private static bool Start(string target)
     {
         if (!IsAvailable)

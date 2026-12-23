@@ -62,6 +62,7 @@ public sealed partial class AppState : ObservableObject
             LastSession = LastSession,
             Cable = Cable,
             KnownVehicles = KnownVehicles,
+            Job = detection?.Vin is { } vin && vin == Detection?.Vin ? Job : new WorkshopJob(isSimulated: false),
             TransportFactory = TransportFactory,
             EnetDiscovery = EnetDiscovery,
         };
@@ -171,7 +172,26 @@ public sealed partial class AppState : ObservableObject
     /// <summary>Eine Seite möchte zu einer anderen Seite wechseln (Typ des Seiten-ViewModels).</summary>
     public event Action<Type>? NavigationRequested;
 
-    public void RequestNavigation<TPage>() => NavigationRequested?.Invoke(typeof(TPage));
+    /// <param name="argument">Was die Seite dort gleich zeigen soll; sie holt es sich mit <see cref="TakeArgument{T}"/>.</param>
+    public void RequestNavigation<TPage>(object? argument = null)
+    {
+        _navigationArgument = argument;
+        NavigationRequested?.Invoke(typeof(TPage));
+        _navigationArgument = null;
+    }
+
+    public T? TakeArgument<T>()
+        where T : class
+    {
+        var argument = _navigationArgument as T;
+        _navigationArgument = argument is null ? _navigationArgument : null;
+        return argument;
+    }
+
+    private object? _navigationArgument;
+
+    /// <summary>Werkstattauftrag: was an diesem Fahrzeug gefunden, geprüft und gelöscht wurde (für den Diagnosebericht).</summary>
+    public WorkshopJob Job { get; private set; } = new(isSimulated: false);
 
     /// <summary>Eine Seite möchte Fahrzeug oder Profil wechseln (Hauptfenster baut alle Seiten neu auf).</summary>
     public event Func<WorkspaceRequest, Task>? WorkspaceRequested;
@@ -300,6 +320,11 @@ public sealed partial class AppState : ObservableObject
     private async Task ConnectAsync(IKLineTransport transport, VehicleProfile profile, EchoMode echoMode, CancellationToken cancellationToken)
     {
         LastSession = new DiagnosticSession(DateTimeOffset.Now, transport.Name, transport.IsSimulated, echoMode);
+        if (transport.IsSimulated || Job.IsSimulated)
+        {
+            Job = new WorkshopJob(transport.IsSimulated); // Simulator und echtes Fahrzeug nie in einem Bericht mischen
+        }
+
         var bus = new DiagnosticBus(
             transport,
             profile,

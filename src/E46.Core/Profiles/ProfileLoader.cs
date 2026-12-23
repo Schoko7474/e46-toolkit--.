@@ -18,8 +18,6 @@ public sealed class ProfileValidationException(IReadOnlyList<string> errors)
 /// </summary>
 public static class ProfileLoader
 {
-    public const string DefaultProfileResource = "E46.Core.Profiles.e46_m47tu.json";
-
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -29,7 +27,7 @@ public static class ProfileLoader
     };
 
     /// <summary>Das mitgelieferte Profil für den E46 320d/320cd mit M47TU.</summary>
-    public static VehicleProfile LoadDefault() => LoadResource(DefaultProfileResource);
+    public static VehicleProfile LoadDefault() => Load(E46.Core.Vehicles.VehicleCatalog.Default);
 
     /// <summary>Das mitgelieferte Profil eines Fahrzeugs aus dem <see cref="E46.Core.Vehicles.VehicleCatalog"/>.</summary>
     public static VehicleProfile Load(E46.Core.Vehicles.VehicleSpec vehicle)
@@ -37,14 +35,14 @@ public static class ProfileLoader
         ArgumentNullException.ThrowIfNull(vehicle);
         if (vehicle.EngineBaseId is not { } engineBase || vehicle.IsReference)
         {
-            return LoadResource(vehicle.ProfileResource);
+            return LiveProfiles.WithChassisModules(vehicle, LoadResource(vehicle.ProfileResource));
         }
 
         var engine = LoadResource(E46.Core.Vehicles.VehicleCatalog.Get(engineBase).ProfileResource);
         var body = vehicle.BodyBaseId == engineBase
             ? engine
             : LoadResource(E46.Core.Vehicles.VehicleCatalog.Get(vehicle.BodyBaseId ?? engineBase).ProfileResource);
-        return DerivedProfile.Create(vehicle, engine, body);
+        return LiveProfiles.WithChassisModules(vehicle, DerivedProfile.Create(vehicle, engine, body));
     }
 
     private static VehicleProfile LoadResource(string resource)

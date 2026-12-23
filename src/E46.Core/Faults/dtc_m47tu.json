@@ -12,6 +12,8 @@
     {
       "ecu": "DDE",
       "code": "P0299",
+      "actuator": "boost",
+      "adaptation": "boost",
       "title": "Ladedruck zu niedrig (Regelabweichung)",
       "meaning": "Der gemessene Ladedruck bleibt unter Last deutlich unter dem Sollwert. Die DDE schaltet zum Schutz in den Notlauf (spürbar weniger Leistung), bis der Fehler gelöscht bzw. der Motor neu gestartet wurde.",
       "symptoms": [ "Kein Durchzug ab ca. 2000 1/min", "Notlauf: Motor zieht wie ein Sauger", "Pfeifen/Zischen bei Undichtigkeit im Ladeluftsystem" ],
@@ -41,6 +43,8 @@
     {
       "ecu": "DDE",
       "code": "P0234",
+      "actuator": "boost",
+      "adaptation": "boost",
       "title": "Ladedruck zu hoch (Überladung)",
       "meaning": "Der Ladedruck überschreitet den Sollwert bzw. die Schutzgrenze. Die DDE geht sofort in den Notlauf, um Lader und Motor zu schützen.",
       "symptoms": [ "Kurzer kräftiger Schub, dann plötzlich Notlauf", "Tritt oft bei schnellem Gasgeben im mittleren Drehzahlbereich auf" ],
@@ -65,6 +69,8 @@
     {
       "ecu": "DDE",
       "code": "P0101",
+      "actuator": "egr",
+      "adaptation": "maf",
       "title": "Luftmassenmesser – Signal unplausibel",
       "meaning": "Die gemessene Luftmasse passt nicht zum erwarteten Wert aus Drehzahl und Ladedruck. Der Rauchbegrenzer nimmt dadurch Einspritzmenge weg.",
       "symptoms": [ "Motor wirkt zäh, deutlich weniger Leistung", "Manchmal Rußen beim Beschleunigen" ],
@@ -89,6 +95,8 @@
     {
       "ecu": "DDE",
       "code": "P0402",
+      "actuator": "egr",
+      "adaptation": "throttle",
       "title": "Abgasrückführung – Durchfluss zu hoch",
       "meaning": "Es wird mehr Abgas zurückgeführt als vorgesehen: Die gemessene Frischluftmenge ist zu klein, besonders im Leerlauf und bei Teillast.",
       "symptoms": [ "Rußen, unruhiger Leerlauf", "Leistungsmangel bei Teillast", "Ansaugbrücke stark verkokt" ],
@@ -111,6 +119,8 @@
     {
       "ecu": "DDE",
       "code": "P0087",
+      "actuator": "fuel_pump",
+      "adaptation": "rail",
       "title": "Raildruck zu niedrig",
       "meaning": "Der Raildruck erreicht den Sollwert unter Last nicht. Die DDE begrenzt Leistung bzw. geht in den Notlauf, um die Einspritzung zu schützen.",
       "symptoms": [ "Ruckeln und Leistungseinbruch bei Volllast", "Notlauf, im Extremfall Absterben", "Lange Startzeit" ],
@@ -136,6 +146,7 @@
     {
       "ecu": "DDE",
       "code": "P0088",
+      "adaptation": "rail",
       "title": "Raildruck zu hoch / Regelabweichung",
       "meaning": "Der Raildruck liegt über dem Sollwert oder schwankt stark. Die DDE kann den Druck nicht mehr sauber regeln und schaltet in den Notlauf.",
       "symptoms": [ "Ruckeln, schwankende Leistung", "Notlauf", "Lautes Einspritzgeräusch" ],
@@ -158,6 +169,7 @@
     {
       "ecu": "DDE",
       "code": "P0269",
+      "actuator": "injector_cut",
       "title": "Zylinder 3 – Mengenabweichung Injektor",
       "meaning": "Die Laufruheregelung muss Zylinder 3 stark ausgleichen. Der Injektor spritzt ungleichmäßig oder der Zylinder verliert Kompression.",
       "symptoms": [ "Unrunder Leerlauf, Vibrationen", "Nageln, Rauch", "Im Kalten besonders deutlich" ],
@@ -306,6 +318,54 @@
       "beforeClear": [
         "Nur Lampen mit passender Leistung verwenden – sonst meldet die Kaltüberwachung immer wieder Fehler.",
         "Nach dem Tausch löschen und Licht einmal ein- und ausschalten."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "DSC",
+      "code": "21",
+      "title": "Raddrehzahlfühler vorne links – Leitungsunterbrechung",
+      "meaning": "Das Bremssteuergerät bekommt vom Drehzahlfühler vorne links kein Signal. ABS und Fahrstabilität schalten ab, die Betriebsbremse arbeitet weiter.",
+      "warning": "Ohne ABS können die Räder beim starken Bremsen blockieren. Bis zur Reparatur vorsichtig fahren und viel Abstand halten.",
+      "symptoms": [ "ABS- und DSC-Leuchte an", "Tacho, Tempomat oder Schaltpunkte können ausfallen" ],
+      "causes": [
+        { "part": "Raddrehzahlfühler vorne links", "likelihood": "Hoch", "why": "Fühler sitzt im Spritzwasser, Kabel bricht am Achsschenkel." },
+        { "part": "Stecker / Leitung im Radhaus", "likelihood": "Hoch", "why": "Korrosion oder Scheuerstelle." },
+        { "part": "Radlager mit Geberrad", "likelihood": "Mittel", "why": "Beschädigter oder falsch herum eingebauter Magnetring nach einem Lagertausch." },
+        { "part": "DSC-Steuergerät", "likelihood": "Gering", "why": "Erst nach der Leitungsprüfung in Betracht ziehen." }
+      ],
+      "steps": [
+        { "title": "Kabel und Stecker im Radhaus", "how": "Rad vorne links abnehmen, Leitung vom Fühler bis zum Stecker auf Bruch und Scheuerstellen ansehen, Stecker öffnen.", "expected": "Leitung unbeschädigt, Kontakte blank und trocken." },
+        { "title": "Fühler und Geberrad", "how": "Fühler ausbauen, Spitze auf Metallspäne prüfen. Radlager auf Spiel und Geberrad auf Beschädigung prüfen.", "expected": "Fühlerspitze sauber, kein Lagerspiel, Geberrad unbeschädigt." },
+        { "title": "Quertausch mit rechts", "how": "Fühler links und rechts tauschen (falls baugleich), löschen und kurz fahren.", "expected": "Wandert der Fehler nach rechts, ist der Fühler defekt. Bleibt er links: Leitung oder Geberrad." }
+      ],
+      "beforeClear": [
+        "Erst löschen, wenn Fühler und Leitung in Ordnung sind.",
+        "Danach Probefahrt auf freier Strecke: Die ABS-Leuchte muss nach dem Anfahren aus bleiben."
+      ],
+      "verified": false
+    },
+    {
+      "ecu": "SRS",
+      "code": "02",
+      "title": "Zündkreis Gurtstraffer Fahrer – Widerstand unplausibel",
+      "meaning": "Das Airbagsteuergerät misst im Zündkreis des Gurtstraffers einen falschen Widerstand. Das Rückhaltesystem kann bei einem Unfall ausfallen.",
+      "warning": "Arbeiten an Airbag und Gurtstraffer nur durch sachkundige Personen: Batterie abklemmen und Wartezeit laut Hersteller einhalten. Zündkreise nie mit dem Ohmmeter messen.",
+      "symptoms": [ "Airbagleuchte dauerhaft an", "Keine Plakette bei der Hauptuntersuchung" ],
+      "causes": [
+        { "part": "Stecker unter dem Fahrersitz", "likelihood": "Hoch", "why": "Bewegt sich bei jeder Sitzverstellung, Übergangswiderstand." },
+        { "part": "Gurtstraffer Fahrer", "likelihood": "Mittel", "why": "Zündpille oder Leitung im Gurtschloss defekt." },
+        { "part": "Kabelbaum Sitz", "likelihood": "Mittel", "why": "Eingeklemmt oder gescheuert." },
+        { "part": "Airbagsteuergerät", "likelihood": "Gering", "why": "Zuletzt prüfen." }
+      ],
+      "steps": [
+        { "title": "Stecker unter dem Sitz", "how": "Zündung aus, Batterie abklemmen, Wartezeit einhalten. Stecker trennen, Kontakte ansehen, reinigen und fest verrasten.", "expected": "Kontakte blank, Stecker rastet hörbar ein." },
+        { "title": "Kabelbaum am Sitz", "how": "Sitz ganz vor und zurück fahren und die Leitung beobachten.", "expected": "Leitung wird nirgends gespannt oder eingeklemmt." },
+        { "title": "Gurtstraffer mit Ersatzwiderstand prüfen", "how": "Nur mit dem Prüfwiderstand des Herstellers: Gurtstraffer abstecken, Widerstand anstecken, Fehler neu lesen.", "expected": "Fehler wechselt auf „nicht vorhanden“: Gurtstraffer tauschen. Bleibt er: Leitung prüfen." }
+      ],
+      "beforeClear": [
+        "Erst löschen, wenn die Airbagleuchte nach der Reparatur beim Einschalten der Zündung wieder ausgeht.",
+        "Bei nicht behobenem Fehler nicht löschen: Der Eintrag ist der einzige Hinweis auf ein ausgefallenes Rückhaltesystem."
       ],
       "verified": false
     }

@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:E46.App.ViewModels"
+             x:Class="E46.App.Views.LogViewerView"
+             x:DataType="vm:LogViewerViewModel">
+
+    <Grid ColumnDefinitions="300,*" Margin="24,20,24,20">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12" Margin="0,0,16,0">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Log-Viewer" Classes="h1" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Messfahrten aus dem Live Stage-Check und den Live-Daten öffnen und Kurven übereinanderlegen." />
+            </StackPanel>
+            <WrapPanel Grid.Row="1" ItemSpacing="8" LineSpacing="8">
+                <Button x:Name="OpenLogButton" Classes="accent" Content="Datei öffnen …" />
+                <Button Content="Ordner" Command="{Binding OpenFolderCommand}" />
+            </WrapPanel>
+            <Panel Grid.Row="2">
+                <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasNoFiles}"
+                           Text="Noch keine Aufzeichnung. Im Live Stage-Check eine Messfahrt starten oder unter „Live-Daten“ aufzeichnen." />
+                <ListBox x:Name="LogFiles" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" IsVisible="{Binding HasFiles}" Background="Transparent">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LogFileItem">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Panel>
+        </Grid>
+
+        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+            <Border Classes="notice danger" IsVisible="{Binding HasMessage}">
+                <TextBlock x:Name="LogMessage" Text="{Binding Message}" TextWrapping="Wrap" />
+            </Border>
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel>
+                    <TextBlock x:Name="LogTitle" Text="{Binding RecordingTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="LogReadout" Classes="muted" FontSize="12" Text="Mausrad: zoomen, ziehen: verschieben, Maus über das Diagramm: Werte ablesen" />
+                </StackPanel>
+                <Button x:Name="ShowAllButton" Grid.Column="1" Content="Alles zeigen" Command="{Binding ShowAllCommand}" IsVisible="{Binding HasRecording}" />
+            </Grid>
+            <Border Grid.Row="2" Classes="card" Padding="8" MinHeight="280">
+                <ContentControl x:Name="PlotHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" AutomationProperties.Name="Diagramm der Messfahrt" />
+            </Border>
+            <!-- Legende, Auswahl und Ablesung in einem -->
+            <Border Grid.Row="3" Classes="card" Padding="12,8" MaxHeight="250" IsVisible="{Binding HasRecording}">
+                <ScrollViewer>
+                    <ItemsControl x:Name="SeriesList" ItemsSource="{Binding Series}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="20" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LogSeriesRow">
+                                <CheckBox IsChecked="{Binding IsVisible}" MinHeight="32" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                    <Grid ColumnDefinitions="22,*,Auto" ColumnSpacing="8">
+                                        <Line StartPoint="0,0" EndPoint="22,0" StrokeThickness="3" Stroke="{Binding Swatch}" VerticalAlignment="Center" StrokeDashArray="{Binding Dash}" />
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Name, Mode=OneTime}" /><Run Text="  " /><Run Text="{Binding RangeText, Mode=OneTime}" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                                        </TextBlock>
+                                        <TextBlock Grid.Column="2" Text="{Binding CursorText}" Classes="mono" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    </Grid>
+                                </CheckBox>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

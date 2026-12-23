@@ -23,6 +23,9 @@ public static class SimulatedVehicle
             ["LSZ"] = Ds2Ident("6900052", "05", "03", "0E", "01", "4102", "0C", "11"),
             ["KOMBI"] = Ds2Ident("6900053", "1C", "09", "2A", "02", "0903", "04", "23"),
             ["EWS"] = Ds2Ident("6901964", "03", "02", "11", "01", "3802", "07", "15"),
+            ["DSC"] = Ds2Ident("6759045", "06", "04", "19", "01", "1003", "05", "18"),
+            ["SRS"] = Ds2Ident("6905023", "04", "03", "13", "01", "0703", "06", "0D"),
+            ["EGS"] = Ds2Ident("7551523", "07", "05", "20", "01", "1203", "08", "1A"),
             ["IHKA"] = Ds2Ident("6902664", "0B", "05", "17", "01", "2102", "03", "0A"),
             ["PDC"] = Ds2Ident("6907187", "02", "01", "0C", "01", "1103", "0D", "06"),
         };
@@ -68,6 +71,9 @@ public static class SimulatedVehicle
                 ["LSZ"] = Ds2Ident("9164476", "0C", "05", "24", "03", "1807", "0C", "28"),
                 ["KOMBI"] = Ds2Ident("9187331", "21", "0B", "3A", "03", "2207", "04", "42"),
                 ["EWS"] = Ds2Ident("9147213", "07", "04", "22", "03", "1507", "07", "33"),
+                ["DSC"] = Ds2Ident("6778238", "0A", "06", "2C", "03", "1707", "05", "2F"),
+                ["SRS"] = Ds2Ident("9159724", "08", "05", "1F", "03", "1607", "06", "21"),
+                ["EGS"] = Ds2Ident("7591595", "0B", "07", "31", "03", "2007", "08", "36"),
                 ["IHKA"] = Ds2Ident("9182301", "0D", "06", "1B", "03", "1407", "03", "12"),
                 ["PDC"] = Ds2Ident("9145372", "05", "02", "14", "03", "1307", "0D", "09"),
             },
@@ -78,6 +84,8 @@ public static class SimulatedVehicle
                 ["LSZ"] = Ds2Ident("9266961", "15", "08", "47", "04", "0713", "0C", "4E"),
                 ["KOMBI"] = Ds2Ident("9283012", "2C", "0E", "61", "04", "0813", "04", "6A"),
                 ["EWS"] = Ds2Ident("9258346", "0E", "09", "3C", "04", "0513", "07", "55"),
+                ["DSC"] = Ds2Ident("6850332", "10", "09", "41", "04", "0813", "05", "4A"),
+                ["SRS"] = Ds2Ident("9266970", "0C", "07", "38", "04", "0713", "06", "35"),
                 ["IHKA"] = Ds2Ident("9257421", "12", "07", "33", "04", "0613", "03", "2B"),
                 ["PDC"] = Ds2Ident("9257395", "09", "04", "26", "04", "0713", "0D", "1E"),
                 ["EGS"] = Ds2Ident("8618543", "0A", "06", "35", "04", "0913", "08", "40"),
@@ -111,7 +119,7 @@ public static class SimulatedVehicle
 
         var engine = new EngineModel(options, time);
         var body = new BodyModel(engine, time, profile.Ecus.Where(e => e.Protocol == EcuProtocol.Ds2).Select(e => e.Id));
-        var service = new ServiceModel(engine, time);
+        var service = new ServiceModel(engine, time, body);
         var signals = new SimSignalSource(profile, engine, body, service);
         var ecus = new List<VirtualEcu>();
         var identValues = IdentFor(options.Vehicle);
@@ -176,6 +184,9 @@ public static class SimulatedVehicle
             ["LSZ"] = Body($"{platform}937049", "0052", "00006"),
             ["KOMBI"] = Body(cluster, "0721", "00142"),
             ["EWS"] = Body(cluster, "0721", "00000"),
+            ["DSC"] = Body($"{platform}907379", "0101", "00021"),
+            ["SRS"] = Body($"{platform}909605", "0015", "00067"),
+            ["EGS"] = Body($"{platform}927750", "0880", "00000"),
             ["IHKA"] = Body(climate, "0140", "00100"),
             ["PDC"] = Body($"{platform}919475", "0303", "01106"),
         };

@@ -26,6 +26,10 @@ public enum SimFault
     KnockSensor,
     CamshaftTiming,
     CrankcaseVentLeak,
+
+    // Fahrwerk und Rückhaltesysteme
+    WheelSpeedFrontLeft,
+    BeltTensionerDriver,
 }
 
 /// <summary>Beschreibung eines simulierbaren Defekts (für die Knöpfe im Simulator).</summary>
@@ -77,7 +81,15 @@ public static class SimFaultCatalog
         new(SimFault.LowBeamLeft, "Abblendlicht links defekt",
             "Glühlampe Abblendlicht links durchgebrannt (Lampenüberwachung LSZ).",
             "LSZ", "21", "Kontrollleuchte Lampendefekt, Abblendlicht links aus"),
+        new(SimFault.WheelSpeedFrontLeft, "Raddrehzahlfühler vorne links unterbrochen",
+            "Die Leitung zum Drehzahlfühler vorne links ist gebrochen: ABS und Fahrstabilität schalten ab.",
+            "DSC", "21", "ABS- und DSC-Leuchte an, Tacho kann ausfallen"),
+        new(SimFault.BeltTensionerDriver, "Gurtstraffer Fahrer: Widerstand zu hoch",
+            "Übergangswiderstand am Stecker unter dem Fahrersitz: Der Zündkreis des Gurtstraffers ist gestört.",
+            "SRS", "02", "Airbagleuchte dauerhaft an"),
     ];
+
+    private static IEnumerable<SimFaultInfo> Chassis => All.Where(f => f.EcuId is "DSC" or "SRS");
 
     /// <summary>Beschreibung für den M47TU (E46 320cd).</summary>
     public static SimFaultInfo Get(SimFault fault) => All.Single(f => f.Fault == fault);
@@ -96,12 +108,12 @@ public static class SimFaultCatalog
         };
         if (engine.IsPetrol)
         {
-            return [.. Petrol(vehicle).Where(f => IsPossible(f.Fault, engine)), Get(SimFault.ThermostatStuckOpen), Get(SimFault.AlternatorWeak), lamp];
+            return [.. Petrol(vehicle).Where(f => IsPossible(f.Fault, engine)), Get(SimFault.ThermostatStuckOpen), Get(SimFault.AlternatorWeak), lamp, .. Chassis];
         }
 
         if (engine.IsUnitInjector)
         {
-            return [.. All.Where(f => f.Fault is not (SimFault.FuelFilterClogged or SimFault.RailRegulator or SimFault.SwirlFlapActuator
+            return [.. All.Except(Chassis).Where(f => f.Fault is not (SimFault.FuelFilterClogged or SimFault.RailRegulator or SimFault.SwirlFlapActuator
                     or SimFault.InjectorCylinder3 or SimFault.LowBeamLeft or SimFault.MafDrift)),
                 new(SimFault.MafDrift, "Luftmassenmesser (G70) verschmutzt",
                     "Der LMM misst zu wenig Luft. Das Motorsteuergerät begrenzt dadurch die Einspritzmenge (Rauchbegrenzung, MWB 003/008).",
@@ -109,10 +121,10 @@ public static class SimFaultCatalog
                 new(SimFault.InjectorCylinder3, "PD-Element Zylinder 3 verschlissen",
                     "Magnetventil oder Pumpenelement der Pumpe-Düse-Einheit arbeitet ungleichmäßig: Mengenabweichung in MWB 013, Schaltzeitabweichung in MWB 023.",
                     "DDE", "P0269", "Unrunder Leerlauf, Nageln, Motor schüttelt"),
-                lamp];
+                lamp, .. Chassis];
         }
 
-        return [.. All.Where(f => f.Fault != SimFault.LowBeamLeft), lamp];
+        return [.. All.Except(Chassis).Where(f => f.Fault != SimFault.LowBeamLeft), lamp, .. Chassis];
     }
 
     /// <summary>Kein Lader: keine Ladedruckfehler. Saugrohreinspritzung: keine Hochdruckfehler.</summary>
