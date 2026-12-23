@@ -1,21 +1,18 @@
-TrackCore 0.9.0 - Diagnose, Codierung, Pruefstand und Kennfeld-Werkstatt
-=========================================================================
+TrackCore - Diagnose, Codierung, Pruefstand und Kennfeld-Werkstatt
+==================================================================
 
-Einrichten:   ZIP ganz entpacken, dann Install-Desktop.bat doppelklicken.
-              TrackCore liegt danach auf dem Desktop und im Startmenue
-              (Programm in %LOCALAPPDATA%\TrackCore, keine Admin-Rechte noetig).
-Starten:      Verknuepfung "TrackCore" oder direkt TrackCore.exe (kein .NET noetig).
+Einrichten:   Am einfachsten mit TrackCore-Setup.exe von der Release-Seite: doppelklicken,
+              danach liegt TrackCore auf dem Desktop und im Startmenue (Programm in
+              %LOCALAPPDATA%\TrackCore, keine Admin-Rechte noetig). Dieses ZIP ist das
+              Update-Paket. Die TrackCore.exe daraus laeuft auch ohne Installation.
               Meldet Windows "Der Computer wurde durch Windows geschuetzt":
-              "Weitere Informationen", dann "Trotzdem ausfuehren" (die EXE ist
-              nicht signiert).
-Aktualisieren: UPDATE.bat doppelklicken - laedt die neueste Version von GitHub
-              und tauscht nur Programmdateien aus, auch in der eingerichteten Kopie.
-Bisher Fluxbolt? Install-Desktop.bat ersetzt die alte Installation. Der erste Start
-              uebernimmt deine Daten aus Dokumente\Fluxbolt.
+              "Weitere Informationen", dann "Trotzdem ausfuehren" (nicht signiert).
+Aktualisieren: in TrackCore oben auf "Nach Updates suchen" klicken. TrackCore laedt die
+              neueste Version von GitHub, tauscht sich aus und startet von selbst neu.
 Startet nicht? Die Fehlermeldung nennt die Ursache, Einzelheiten stehen in
               Dokumente\TrackCore\Logs\crash.log. Ist der Ordner "Dokumente"
               gesperrt, liegen Daten und Logs in %LOCALAPPDATA%\TrackCore\Daten.
-Entfernen:    beide Verknuepfungen und %LOCALAPPDATA%\TrackCore loeschen.
+Entfernen:    Windows-Einstellungen, Apps, TrackCore, Deinstallieren. Deine Daten bleiben.
 
 Deine Daten liegen getrennt vom Programm in:
     Dokumente\TrackCore\
@@ -32,7 +29,7 @@ Deine Daten liegen getrennt vom Programm in:
         3D-Modelle\          importierte .glb/.obj-Modelle
         Pruefstand\          Freigabeliste (SHA-256 je Datenstand)
         Berichte\, Aufzeichnungen\, Traces\
-Ein Update oder das Loeschen des Programmordners fasst diesen Ordner nicht an.
+Update und Deinstallation fassen diesen Ordner nicht an.
 
 Am Auto (nur lesen):
     Seite "Verbindung" oeffnen, "Echtes Fahrzeug" waehlen, den Schritten rechts
@@ -67,9 +64,6 @@ Live Stage-Check (Testfahrt nach dem Flashen, nur lesen):
     Meldet die Seite "Vom Gas gehen", sofort abbrechen; das gilt auch fuer neue
     Eintraege im Fehlerspeicher.
     Nur auf abgesperrtem Gelaende, den Laptop bedient eine zweite Person.
-
-Privates Repository: UPDATE.bat braucht dann die GitHub CLI ("gh auth login")
-oder die Umgebungsvariable TRACKCORE_GITHUB_TOKEN.
 
 Nur fuer Motorsport-, Show- und Testfahrzeuge ohne Strassenzulassung auf
 abgesperrtem Privatgelaende, Pruefstaenden oder Rennstrecken.

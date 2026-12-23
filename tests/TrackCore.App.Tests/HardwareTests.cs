@@ -155,6 +155,11 @@ public sealed class HardwareTests
         connection.PortSource = () => [Ftdi1];
         connection.RefreshPorts();
         Assert.True(vm.State.IsLiveVehicle, connection.ErrorMessage);
+
+        // Am echten Fahrzeug startet kein Update: Der Neustart bräche die Verbindung ab.
+        await vm.Update.UpdateCommand.ExecuteAsync(null);
+        Assert.StartsWith("Trenne zuerst die Verbindung", vm.Notice, StringComparison.Ordinal);
+        vm.Notice = null;
         Assert.Equal(profile.Id, vm.State.Profile.Id);
         Assert.True(connection.HasDetection);
         Assert.Equal(VehicleCatalog.Default.SimulatorVin, connection.DetectionVin);

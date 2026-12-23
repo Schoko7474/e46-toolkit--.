@@ -123,30 +123,26 @@ Ein K+DCAN-Kabel kann das CAN-Protokoll der VAG-Fahrzeuge nicht. Die App sagt da
 |---|---|
 | ![E91](docs/img/15_fahrzeug_e91.png) | ![Fehler auslösen](docs/img/08b_fehler_ausloesen.png) |
 
-## Herunterladen und starten (Windows)
+## Installieren (Windows)
 
-**Am einfachsten:** Unter *Releases → „TrackCore – aktueller Stand“* liegt nach jedem
-erfolgreichen Build `TrackCore-win-x64.zip` (TrackCore.exe, Install-Desktop.bat, UPDATE.bat, LIESMICH.txt).
-ZIP ganz entpacken und **`Install-Desktop.bat` doppelklicken**: Das Programm kommt nach
-`%LOCALAPPDATA%\TrackCore`, „TrackCore“ liegt danach auf dem Desktop und im Startmenü. Administratorrechte
-und .NET sind nicht nötig. Ohne Einrichten geht es auch: `TrackCore.exe` direkt starten.
+1. **[TrackCore-Setup.exe](../../releases/latest/download/TrackCore-Setup.exe)** laden und doppelklicken.
+2. Meldet Windows „Der Computer wurde durch Windows geschützt“: *Weitere Informationen → Trotzdem ausführen*. Das Setup
+   ist nicht signiert.
+3. Fertig. TrackCore liegt mit einem Symbol auf dem Desktop und im Startmenü.
 
-Die EXE ist nicht signiert. Zeigt Windows „Der Computer wurde durch Windows geschützt“, hilft
-*Weitere Informationen → Trotzdem ausführen*.
+Administratorrechte und .NET sind nicht nötig, ein Konsolenfenster erscheint nie. Das Programm liegt in
+`%LOCALAPPDATA%\TrackCore`. Eine ältere Einrichtung mit `Install-Desktop.bat` (bis 0.10) oder unter dem früheren Namen
+Fluxbolt (bis 0.6) löst das Setup ab, samt Verknüpfungen. Alte Ordner mit `START.bat` oder `UPDATE.bat` werden nicht mehr
+gebraucht.
 
-### Umstieg von Fluxbolt
+**Entfernen:** Windows-Einstellungen → Apps → TrackCore → Deinstallieren. Deine Daten bleiben.
 
-Bis Version 0.6 hieß das Programm Fluxbolt. Zwei Wege führen zu TrackCore:
+### Aktualisieren mit einem Klick
 
-- **`UPDATE.bat` zweimal doppelklicken.** Der erste Lauf lädt die neue Version noch unter dem alten Dateinamen und
-  erneuert `UPDATE.bat` selbst. Der zweite ersetzt Programmdateien und Verknüpfungen durch TrackCore.
-- **Oder** `TrackCore-win-x64.zip` laden, entpacken und `Install-Desktop.bat` doppelklicken. Die alte Installation
-  in `%LOCALAPPDATA%\Fluxbolt` und ihre Verknüpfungen werden abgelöst.
-
-Der erste Start übernimmt Einstellungen, Protokolle, Backups und alles andere aus `Dokumente\Fluxbolt` nach
-`Dokumente\TrackCore` und sagt das oben im Fenster. Normalerweise wird der Ordner nur umbenannt. Gibt es
-`Dokumente\TrackCore` schon oder ist eine Datei gerade geöffnet, kopiert TrackCore die fehlenden Dateien, und der alte
-Ordner bleibt als Sicherung stehen. Überschrieben oder gelöscht wird nichts.
+Oben in TrackCore auf **Nach Updates suchen** klicken. TrackCore fragt GitHub nach der neuesten Version, lädt sie, prüft
+die Prüfsumme, tauscht sich unsichtbar aus und startet von selbst neu. `Dokumente\TrackCore` bleibt unverändert. Klappt
+etwas nicht, läuft die bisherige Version weiter, und oben steht, woran es lag. Solange ein echtes Fahrzeug verbunden ist,
+startet kein Update.
 
 ### Wenn TrackCore nicht startet
 
@@ -154,33 +150,13 @@ TrackCore meldet jeden Startfehler in einem Fenster und schreibt ihn nach
 `Dokumente\TrackCore\Logs\crash.log`. Ist „Dokumente“ gesperrt, liegen Protokoll und Daten in
 `%LOCALAPPDATA%\TrackCore\Daten`. `TrackCore.exe --absturztest` löst zur Probe einen Fehler aus.
 
-**Aus dem Quellcode:** Repository klonen und **`START.bat` doppelklicken**. Beim ersten
-Start und nach jedem `git pull` baut die Datei die App nach `app\TrackCore.exe` und startet sie.
-Dafür wird das [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) gebraucht.
+### Aus dem Quellcode
+
+Nur zum Entwickeln, mit dem [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0):
 
 ```
-START.bat           bauen, falls nötig, dann starten
-START.bat /neu      Neubau erzwingen
-START.bat /nurbauen nur bauen (benutzt auch der CI-Build)
-Install-Desktop.bat Verknüpfung auf Desktop und im Startmenü anlegen
-UPDATE.bat          neueste Version von GitHub holen (siehe unten)
+dotnet run --project src/TrackCore.App
 ```
-
-### Aktualisieren mit einem Klick: `UPDATE.bat`
-
-`UPDATE.bat` doppelklicken. Die Datei erkennt selbst, wie TrackCore installiert ist:
-
-- **Git-Ordner** (mit `START.bat`): `git pull`, App schließen, neu bauen, starten. Eigene
-  Änderungen am Quellcode werden vorher mit `git stash` gesichert, nicht gelöscht.
-- **ZIP-Ordner**: lädt `TrackCore-win-x64.zip` aus dem Release „aktuell“ und tauscht nur
-  `TrackCore.exe` (plus die Skripte und LIESMICH.txt) aus. Weil das Repository privat ist,
-  braucht das die [GitHub CLI](https://cli.github.com) (einmal `gh auth login`) oder die
-  Umgebungsvariable `TRACKCORE_GITHUB_TOKEN`.
-
-Eine mit `Install-Desktop.bat` eingerichtete Kopie wird in beiden Fällen mit aktualisiert.
-
-Kein Ordner muss von Hand gelöscht werden. Der CI-Build prüft `UPDATE.bat` bei jedem Push:
-Umstieg von Fluxbolt 0.6, alte EXE wird ersetzt, Benutzerdaten bleiben.
 
 ### Wo deine Daten liegen
 
@@ -200,9 +176,10 @@ Alles, was du erzeugst, liegt **getrennt vom Programm** in `Dokumente\TrackCore\
 | `Traces\` | Raw-Traces der Verbindungen und Telegramm-Exporte (hieß bis 0.3.0 `Mitschnitte\`, wird umbenannt) |
 | `Berichte\`, `Aufzeichnungen\` | Fehlerspeicher-Berichte, CSV |
 
-Ein Update, ein Neubau oder das Löschen des Programmordners fasst diesen Ordner nicht an.
-Daten aus dem früheren Ordner `Dokumente\E46Toolkit` werden beim ersten Start übernommen
-(nichts wird überschrieben oder gelöscht).
+Setup, Update und Deinstallation fassen diesen Ordner nicht an. Daten aus den früheren Ordnern `Dokumente\Fluxbolt`
+(bis 0.6) und `Dokumente\E46Toolkit` (bis 0.1) übernimmt der erste Start: Normalerweise wird der Ordner nur umbenannt.
+Gibt es `Dokumente\TrackCore` schon oder ist eine Datei gerade geöffnet, kopiert TrackCore die fehlenden Dateien, und der
+alte Ordner bleibt als Sicherung stehen. Überschrieben oder gelöscht wird nichts.
 
 ## Was die App kann
 
@@ -216,13 +193,34 @@ Daten aus dem früheren Ordner `Dokumente\E46Toolkit` werden beim ersten Start �
 | Geführte Fehlersuche | Prüfplan je Fehlercode in Werkstatt-Reihenfolge: Sichtprüfung, Stellglied-Test, Live-Werte, Log, Adaption, Löschen. Jeder Schritt mit Bewertung und Notiz für den Bericht | lesen | ja |
 | Stellglieder & Adaptionen | Kühlerlüfter, Vorförderpumpe, Ladedrucksteller, AGR, Zylinder-Selektivtest, Kombi-Zeigertest. Lernwerte zurücksetzen: LMM, Ladedruck, Raildruck, Drosselklappe/AGR, Getriebe, Lenkwinkel (siehe unten) | teilweise, mit Bestätigung | ja |
 | Log-Viewer | Aufgezeichnete Fahrten (`.csv`) öffnen, bis zu acht Kurven übereinanderlegen, zoomen, mit dem Fadenkreuz ablesen | nur Dateien | nur Dateien |
-| Codierung & Fahrzeug | **Vorschau** mit Splitter und Zoom, Umschalter „3D-Fahrzeug / Kombiinstrument“. 3D-Modell (drehen, zoomen, verschieben; Studio oder Straße bei Dämmerung) mit Standlichtringen, Abblend- und Fernlicht, Nebelscheinwerfern, Blinkern, Rück- und Bremslichtern, drehenden Rädern; Import eigener .glb/.gltf/.obj. **Fahren & Bedienen**: Zündung, Motor, Anfahren, schneller, Anhalten, ZV, Blinker, Licht. **Codierliste** passend zur Baureihe, beim E46 mit 42 Funktionen in GM5, LSZ, Kombi, IHKA und PDC (gruppiert, durchsuchbar, Wirkung am virtuellen Auto), Backup und Rücklese-Vergleich. **Lichtspiel-Editor** (siehe unten) | gesperrt | ja |
+| Codierung & Fahrzeug | **Vorschau** mit Splitter und Zoom, Umschalter „3D-Fahrzeug / Kombiinstrument“. 3D-Modell (drehen, zoomen, verschieben; Studio oder Straße bei Dämmerung) mit Standlichtringen, Abblend- und Fernlicht, Nebelscheinwerfern, Blinkern, Rück- und Bremslichtern, drehenden Rädern; Import eigener .glb/.gltf/.obj. **Fahren & Bedienen**: Zündung, Motor, Anfahren, schneller, Anhalten, ZV, Blinker, Licht. **Codierliste** passend zur Baureihe, beim E46 mit 49 Funktionen in GM5, LSZ, Kombi, IHKA und PDC (gruppiert, durchsuchbar, Wirkung am virtuellen Auto), darunter acht Schalter gegen flackernde LED-Rückleuchten (siehe unten), Backup und Rücklese-Vergleich. **Lichtspiel-Editor** (siehe unten) | gesperrt | ja |
 | Service & Check | **Gebrauchtwagen-Check**: Kilometerstand aus Kombi, LSZ/FRM, CAS, DDE und Getriebe gleichzeitig lesen und vergleichen, FIN über alle Steuergeräte abgleichen (Alarm bei Abweichung). **Injektor-Abgleich**: Mengenkorrektur, Laufruhe und bei Pumpe-Düse die Schaltzeit je Zylinder als Balken, mit Warnung vor verschlissenen Injektoren. **Service-Intervalle** zurücksetzen. **Batterie registrieren** (Kapazität, Blei-Säure/AGM, IBS). **DPF**: Ruß, Asche, Differenzdruck, Zwangsregeneration mit Vorbedingungen (Kühlmittel > 75 °C, Motor läuft, Tank, keine Fehler) | lesen (km, FIN) | ja |
 | Prüfstand | **Test-Maps** je Fahrzeug (vier, bei Saugmotoren zwei) oder eigene .bin, Prüfung und Checksummen-Korrektur, Hex-Vergleich mit Serie. **Volllastmessung** im Prüfstandsgang: großes Diagramm PS und Nm über Drehzahl, gestrichelte Serienkurve, die Kurve entsteht während der Messung, das Auto dreht dazu in 3D in der Prüfstandshalle (oder fährt auf der Straße). Schadensmodell je Motor (Lader, Rail, Abgas, Kupplung). Ein Schaden sperrt die Datei (SHA-256). Live-Betrieb mit Fahrpedal. **Hardware-Setup** (siehe unten). Nur für die freigegebenen Fahrzeuge | – | ja |
 | Performance-Timer | Beschleunigungslauf auf der virtuellen Straße: 0–100, 80–120, 100–200 km/h und Viertelmeile, immer mit einem Vergleichslauf auf dem Serienstand. Tempo-Kurve, Streckenbild und Ergebniskarten mit der Differenz zur Serie. Mit Hardware-Setup. Nur für die freigegebenen Fahrzeuge | – | ja |
 | Telegramme | Jeder Rahmen mit Zeitstempel, Filter, Export | ja | ja |
 | Kennfeld-Werkstatt | Stage 1 oder 2 auf das eigene Original anwenden (E46 320cd) oder echte .bin-Dateien vergleichen, Motorschutz und Prüfsummen prüfen, Flash-Datei mit Prüfbericht exportieren (siehe unten) | nur Dateien | nur Dateien |
 | Live Stage-Check | Testfahrt nach dem Flashen: Soll gegen Ist bei Ladedruck, Raildruck und Luftmasse, dazu Einspritzmenge, Kühlmittel und Fehlerspeicher. Warnt sofort, urteilt am Ende und speichert ein Log (siehe unten) | lesen | ja |
+
+### LED-Rückleuchten: Flackern abschalten (Fahrzeuge mit LSZ, z. B. E46)
+
+Das Lichtschaltzentrum prüft Lampen auf Ausfall: ausgeschaltete mit kurzen Stromstößen (Kaltüberwachung), eingeschaltete
+mit kurzen Unterbrechungen (Warmüberwachung). LEDs blitzen oder flackern dabei. Unter *Codierung & Fahrzeug → LSZ* gibt
+es für Rückfahrscheinwerfer, Bremslicht, Standlicht/Rücklicht und Kennzeichenlicht je einen Schalter für beide Prüfungen:
+`KALTUEBERWACHUNG_RFS`, `WARMUEBERWACHUNG_RFS`, `…_BL`, `…_SL`, `…_KZL`. „LED-Rückleuchten nachgerüstet“ zeigt die Wirkung
+am virtuellen Auto.
+
+**Am echten Auto** schreibt TrackCore nicht selbst: Welches Byte zu welcher Lampe gehört, hängt vom Codierindex des LSZ ab
+und ist hier nicht hinterlegt, ein falsches Byte kann andere Lichtfunktionen verstellen. NCS Expert kennt die Zuordnung.
+„LED-Flackern am echten Auto abschalten“ öffnet die dort gelesene `FSW_PSW.TRC`, stellt genau die gewählten Einträge auf
+`nicht_aktiv` und speichert das Ergebnis als `FSW_PSW.MAN` zum Codieren. An einer Datei aus einem echten Fahrzeug ist das
+noch nicht erprobt.
+
+![Schalter für die LED-Nachrüstung](docs/img/41_led_schalter.png)
+
+**Rückfahrscheinwerfer am E46:** Die BMW-Diagnosebeschreibung des LSZ (ab 09/2001) nennt für ihn weder einen Ausgang noch
+einen Fehlercode. Bleibt das Flackern nach dem Codieren, liegt es eher an der LED selbst, an der Masse oder am
+Rückfahrlichtschalter. Blitzt eine Leuchte nur ausgeschaltet auf, ist es die Kaltüberwachung, flackert sie nur
+eingeschaltet, die Warmüberwachung.
 
 ### Stellglieder und Adaptionen am echten Fahrzeug
 
@@ -449,10 +447,10 @@ dotnet run --project src/TrackCore.Cli -- scan --port COM3 --trace scan.txt
 dotnet test TrackCore.slnx
 ```
 
-535 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
+540 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
 Fahrzeugkatalog, Sicherheits-Policy, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher,
 Codierliste mit Wirkung, Lichtspiel, Service-Funktionen, Injektor-Abgleich, Performance-Timer, Bin-Prüfung,
-Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt, Stage-Check, Werkstatt-Module) und 116 App-Tests (alle Seiten, Start mit jedem Fahrzeug
+Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt, Stage-Check, Werkstatt-Module) und 120 App-Tests (alle Seiten, Update-Knopf, Start mit jedem Fahrzeug
 und mit beschädigten Einstellungen, Kabel-Assistent und
 Nur-Lesen-Schutz, Fahrzeugauswahl, gesperrte Fahrzeuge,
 Tacho-Tab nach vielen Wechseln, Fehler-Knöpfe bis zum Löschen, Prüfstand, Fahrzeugwechsel,
@@ -473,7 +471,6 @@ src/TrackCore.Cli           Kommandozeile „trackcore-cli“
 src/TrackCore.App           Desktop-App „TrackCore“ (Avalonia), 3D-Software-Renderer, Import .glb/.obj
 tests/                      xUnit-Tests (Kern + UI)
 docs/ARCHITEKTUR.md         Architektur, Sicherheitskonzept, Protokolle, Phasen
-START.bat, UPDATE.bat Starten/Bauen und Ein-Klick-Update
-Install-Desktop.bat   Einrichten mit Verknüpfungen
-tools/ci/                   Starttest der fertigen EXE auf Windows
+tools/installer/            TrackCore-Setup.exe (Inno Setup)
+tools/ci/                   Windows-Test: Setup, Start, Update-Knopf, Deinstallation
 ```

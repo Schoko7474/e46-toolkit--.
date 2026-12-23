@@ -14,7 +14,7 @@ public static class Branding
     /// <summary>Ordner der Benutzerdaten unter „Dokumente“.</summary>
     public const string DataFolderName = "TrackCore";
 
-    /// <summary>Name bis Version 0.6. Steht nur noch hier, in den Skripten und in der CI, um vorhandene Installationen zu übernehmen.</summary>
+    /// <summary>Name bis Version 0.6. Steht nur noch hier, im Installer und in der CI, um vorhandene Installationen zu übernehmen.</summary>
     public const string FormerName = "Fluxbolt";
 
     /// <summary>Frühere Datenordner, der jüngste zuerst (Fluxbolt bis 0.6, E46Toolkit bis 0.1).</summary>

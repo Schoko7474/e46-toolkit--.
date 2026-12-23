@@ -76,6 +76,7 @@
         <StreamGeometry x:Key="Icon.Guide">M3,5H5V7H3V5M7,5H21V7H7V5M3,11H5V13H3V11M7,11H21V13H7V11M3,17H5V19H3V17M7,17H15V19H7V17M18,20L15.5,17.5L16.9,16.1L18,17.2L21.1,14.1L22.5,15.5L18,20Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Actuator">M8,5V19L19,12L8,5M3,5H5V19H3V5Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Curve">M3,3H5V19H21V21H3V3M7,15L11,9L14,12L19,5L20.6,6.2L14.3,15L11.3,12L8.7,16L7,15Z</StreamGeometry>
+        <StreamGeometry x:Key="Icon.Update">M5,20H19V18H5V20M19,9H15V3H9V9H5L12,16L19,9Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Shield">M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9L10,17Z</StreamGeometry>
         </ResourceDictionary>
     </Application.Resources>
@@ -329,8 +330,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="12,6,12,6" />
-            <Setter Property="MinWidth" Value="380" />
-            <Setter Property="MaxWidth" Value="470" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
         <Style Selector="ToggleButton.vehicle /template/ ContentPresenter#PART_ContentPresenter">

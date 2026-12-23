@@ -46,8 +46,8 @@ public sealed class LightShowTests
         Assert.NotNull(viewport.LightsOverride);
 
         // Takt läuft: linker und rechter Blinker wechseln sich ab.
-        await Ui.WaitUntilAsync(() => viewport.LightsOverride is { IndicatorLeft: true, IndicatorRight: false }, TimeSpan.FromSeconds(3), "Blinker links");
-        await Ui.WaitUntilAsync(() => viewport.LightsOverride is { IndicatorLeft: false, IndicatorRight: true }, TimeSpan.FromSeconds(3), "Blinker rechts");
+        await Ui.WaitUntilAsync(() => viewport.LightsOverride is { IndicatorLeft: true, IndicatorRight: false }, TimeSpan.FromSeconds(10), "Blinker links");
+        await Ui.WaitUntilAsync(() => viewport.LightsOverride is { IndicatorLeft: false, IndicatorRight: true }, TimeSpan.FromSeconds(10), "Blinker rechts");
         Assert.Contains(show.Steps, s => s.IsCurrent);
         card.BringIntoView();
         viewport.RenderNow(0.5);

@@ -3,10 +3,10 @@
 App-Name: **TrackCore** (markenneutral, bis Version 0.6 „Fluxbolt“). Das Logo – Sechskant, Tacho-Ring, Blitz – zeichnet
 `tools/make_icon.py`; daraus entstehen `Brand.axaml` (App), `app.ico` (16–256 px, kleine Größen vereinfacht) und
 `docs/img/logo.svg`.
-Die Lösung heißt intern weiter `TrackCore.slnx`, die Projekte `E46.*` – das Fahrzeug ist ein
-Profil, kein Produktname.
+Auch Lösung, Projekte und Namespaces heißen seit 0.11 `TrackCore`. „E46“ steht nur noch für das Fahrzeug, etwa im
+Profil `e46_m47tu.json` und im 3D-Modell `E46CoupeModel`.
 
-Stand (Version 0.9.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
+Stand (Version 0.11.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
 Codierung, Service-Funktionen und Prüfstand laufen als digitaler Zwilling im Simulator, die
 Kennfeld-Werkstatt arbeitet mit echten .bin-Dateien, der Live Stage-Check wertet Testfahrten am Fahrzeug lesend aus. Der Katalog kennt 501 Modelle von BMW, VW, Audi, Seat und
 Škoda; Tuning ist für alle BMW E- und F-Baureihen und drei VW freigegeben.
@@ -89,7 +89,7 @@ Grundsätze:
 
 | Projekt | Aufgabe |
 |---|---|
-| `src/TrackCore.Core` | Fahrzeuge (`VehicleCatalog`: neun Referenzfahrzeuge mit eigenen Kennlinien, dazu `Vehicles/Data/generations.txt` und `models.txt`; `VehicleSelection` für die Auswahlstufen, `EcuFamilies`), `VinDecoder`, Fahrzeugprofile (Laden + strenge Prüfung), Wert-/Ident-Codierung, Trace-Puffer, Hex-Hilfen, Transport-Vertrag `IKLineTransport`, `LineSettings`, Fehlercodes (SAE J2012) + Reparaturwissen (`Faults/dtc_m47tu.json`, `dtc_pd.json`, `dtc_petrol.json`), VAG-Messwertformeln (`VagFormula`), Codier-Katalog (42 Funktionen), Kennlinien `TuneMap`, Lichtspiel (`Lighting/LightShow`), Service-Telegramme |
+| `src/TrackCore.Core` | Fahrzeuge (`VehicleCatalog`: neun Referenzfahrzeuge mit eigenen Kennlinien, dazu `Vehicles/Data/generations.txt` und `models.txt`; `VehicleSelection` für die Auswahlstufen, `EcuFamilies`), `VinDecoder`, Fahrzeugprofile (Laden + strenge Prüfung), Wert-/Ident-Codierung, Trace-Puffer, Hex-Hilfen, Transport-Vertrag `IKLineTransport`, `LineSettings`, Fehlercodes (SAE J2012) + Reparaturwissen (`Faults/dtc_m47tu.json`, `dtc_pd.json`, `dtc_petrol.json`), VAG-Messwertformeln (`VagFormula`), Codier-Katalog (49 Funktionen beim E46) und NCS-Expert-Auszug (`NcsTrace`), Kennlinien `TuneMap`, Lichtspiel (`Lighting/LightShow`), Service-Telegramme |
 | `src/TrackCore.Protocols` | Gateways für D-CAN, ENET, TP2.0, UDS und KWP1281, SLCAN-Treiber, ISO-TP, DS2- und KWP2000-Rahmen, Clients, `KLineLink` (Echo-Behandlung), `DiagnosticBus` (Sperre, Policy, Wiederholung, Sitzungen, Keepalive), Fehlerklassen |
 | `src/TrackCore.Transport` | `SerialKLineTransport` (Lese-Thread, Fast-Init über Break), `PortDiscovery` (FTDI-Erkennung, Latenz-Timer aus der Registry) |
 | `src/TrackCore.Simulator` | Virtuelle K-Line je Fahrzeug (DDE per KWP2000, Karosserie-Steuergeräte per DS2), Motormodell mit Antriebsstrang und DPF (Common-Rail, Pumpe-Düse und Turbo-Benziner), 18 typische Defekte (Auswahl je Fahrzeug) mit Eigendiagnose, Karosserie (ZV, Licht, Blinker, Kombi, IHKA, PDC) mit Codierspeicher, Service-Modell (km und FIN je Steuergerät, CBS/SIA, Batterie/IBS), Fehler-Einspeisung |
@@ -561,9 +561,10 @@ Richtwerte und nicht am Fahrzeug bestätigt.
   Kontrollleuchten mit Text, Außentemperatur. Fahren & Bedienen: Zündung, Motor an/aus
   (jederzeit; das Auto rollt dann aus), Anfahren 30 km/h, schneller 80 km/h, Anhalten, ZV,
   Blinker, Lichtschalter. Das Auto steht, bis es losfahren soll. Die Seite startet den
-  Simulator selbst, alle Knöpfe sind sofort bedienbar. **Codierliste** je Baureihe, beim E46 42 Funktionen in
+  Simulator selbst, alle Knöpfe sind sofort bedienbar. **Codierliste** je Baureihe, beim E46 49 Funktionen in
   GM5, LSZ, Kombi, IHKA und PDC, nach Themen gruppiert und durchsuchbar, je Funktion Ist-Stand,
-  „geändert“-Markierung und Testanleitung. **Lichtspiel-Editor**: Schritt-Sequenzer (Kanäle
+  „geändert“-Markierung und Testanleitung. Beim LSZ acht Schalter für die Kalt- und Warmüberwachung der Heckleuchten
+  (`CodingCatalog.LampMonitoring`), `NcsTrace` überträgt sie in eine `FSW_PSW.TRC` von NCS Expert. **Lichtspiel-Editor**: Schritt-Sequenzer (Kanäle
   Abblendlicht, Fernlicht, Standlichtringe, Blinker links/rechts, Nebel, Rückleuchten), Takt,
   Wiederholen, Vorlagen, Speichern/Laden (`Lichtspiele\*.json`), live am 3D-Modell.
 - **Werkstatt** (vier Seiten, gemeinsamer Auftrag `WorkshopJob`): Fahrzeugscan (`VehicleScanService`), geführte
@@ -605,7 +606,7 @@ Richtwerte und nicht am Fahrzeug bestätigt.
 - **Telegramme:** jeder gesendete/empfangene Rahmen mit Zeitstempel, Filter, Pause,
   Export.
 - **Kopfzeile:** Fahrzeugauswahl (Marke, Baujahr, Baureihe, Modell/Motor), Modus-Anzeige (Simulation orange / echtes
-  Fahrzeug rot / nicht verbunden) und „Nur-Lesen-Schutz an/aus“.
+  Fahrzeug rot / nicht verbunden), „Nur-Lesen-Schutz an/aus“ und der Update-Knopf (Abschnitt 13).
 - **Design:** dunkle Motorsport-Oberfläche mit Karten, Akzent Orange (#FF8A2B) und Cyan
   (#2BC4E8), Schrift Barlow / Barlow Semi Condensed (OFL, eingebettet), Navigation in Gruppen
   (Diagnose, Fahrzeug, Tuning, Protokoll), Beschriftungen in Satzschreibung.
@@ -616,7 +617,7 @@ Richtwerte und nicht am Fahrzeug bestätigt.
   `Dokumente\E46Toolkit`) und den Ausweichordner `%LOCALAPPDATA%\Fluxbolt\Daten` (`AppFolders.Migrate`): umbenennen, oder
   fehlende Dateien kopieren, wenn es den neuen Ordner schon gibt oder eine Datei offen ist. Nichts wird überschrieben oder
   gelöscht. `Einstellungen\uebernommen.txt` merkt sich das, damit später gelöschte Dateien nicht zurückkommen.
-  `UPDATE.bat` und `START.bat` ersetzen nur Programmdateien.
+  Setup, Update und Deinstallation fassen die Ablage nicht an.
 
 ### Start und Schutznetz
 
@@ -757,20 +758,42 @@ dotnet run --project src/TrackCore.Cli -- scan
 UI-Screenshots erzeugen: Umgebungsvariable `TRACKCORE_SCREENSHOT_DIR` auf einen Ordner setzen und
 `dotnet test tests/TrackCore.App.Tests` ausführen.
 
-Windows-Build: `.github/workflows/windows-build.yml` baut und testet jeden Push auf Windows.
-Danach erzeugt der Build über `START.bat /nurbauen` die eigenständige `TrackCore.exe` (mit
-eingebettetem Symbol `app.ico`) und prüft Produktname und Symbol. `tools/ci/Starttest.ps1` entpackt das fertige
-ZIP, richtet es mit `Install-Desktop.bat` über einer nachgestellten Fluxbolt-Installation ein, prüft die Verknüpfungen
-und startet `TrackCore.exe` in zehn Ausgangslagen, darunter drei mit Daten aus `Dokumente\Fluxbolt` (Fenster da, reagiert, hat ein Symbol, liegt auf dem Bildschirm, schließt mit Rückgabewert 0).
-Dazu löst er einen Startfehler aus und prüft Meldung und `crash.log`. Erst danach geht das ZIP als Artefakt und als
-Release „aktuell“ (`TrackCore-win-x64.zip` mit `Install-Desktop.bat`, `UPDATE.bat` und `LIESMICH.txt`) hoch.
-Daneben liegt `Fluxbolt-win-x64.zip`: derselbe Inhalt, die EXE noch als `Fluxbolt.exe`. Nur diesen Namen findet der
-`UPDATE.bat` von Version 0.6. Anschließend prüft `tools/ci/Updatetest.ps1` am veröffentlichten Release den Umstieg mit
-diesem alten `UPDATE.bat`, den Umzug der alten Installation und das normale Update.
+### Windows-Build und Release
 
-Update auf dem PC: `UPDATE.bat` (Git-Ordner: `git fetch`, eigene Änderungen per `git stash`
-sichern, `git pull --ff-only`, App schließen, `START.bat /neu`; ZIP-Ordner: Release „aktuell“
-laden – bei privatem Repository über `gh` oder `TRACKCORE_GITHUB_TOKEN` –, App schließen, nur
-`TrackCore.exe` tauschen; die eingerichtete Kopie in `%LOCALAPPDATA%\TrackCore` wird mit erneuert). Die Datei läuft aus einer Kopie in `%TEMP%`, damit `git pull` sie
-selbst ersetzen darf. Weil der Repository-Name auf einen Punkt endet
-(den Windows im Ordnernamen entfernt), holt der Workflow den Code selbst nach `C:\e46`.
+`.github/workflows/windows-build.yml` baut und testet jeden Push auf Windows. Danach entstehen:
+
+| Datei | Zweck |
+|---|---|
+| `TrackCore-Setup.exe` | Installer (Inno Setup, `tools/installer/TrackCore.iss`): je Benutzer nach `%LOCALAPPDATA%\TrackCore`, ohne Administratorrechte und Rückfragen, je ein Symbol auf dem Desktop und im Startmenü. Ersetzt ältere Einrichtungen mit .bat-Dateien und unter dem Namen Fluxbolt, Daten bleiben |
+| `TrackCore-win-x64.zip` | Paket für den Update-Knopf: `TrackCore.exe` (eine Datei, .NET enthalten) und `LIESMICH.txt` |
+
+`tools/ci/Windowstest.ps1` prüft beide auf dem Windows-Rechner, bevor etwas veröffentlicht wird: installieren über
+nachgestellte alte Einrichtungen, Start in neun Ausgangslagen (Fenster da, reagiert, hat ein Symbol, liegt auf dem
+Bildschirm, schließt mit Rückgabewert 0), Setup bei laufendem Programm, Update-Knopf, Startfehler mit `crash.log`,
+Deinstallation. Kein Konsolenfenster heißt: Setup und Programm sind im PE-Kopf Fensterprogramme, und TrackCore startet
+nirgends `cmd` oder PowerShell.
+
+Auf `main` erscheint danach das Release `v<Version>`, je `<Version>` aus `Directory.Build.props` einmal, mit dem
+Abschnitt aus `CHANGELOG.md`. Das Vorab-Release „aktuell“ enthält nur noch das ZIP: Dort holt das `UPDATE.bat` der
+Versionen 0.7 bis 0.10 sein Paket, danach hat auch diese Kopie den Update-Knopf.
+
+Weil der Repository-Name auf einen Punkt endet (den Windows im Ordnernamen entfernt), holt der Workflow den Code selbst
+nach `C:\TrackCore`.
+
+### Update-Knopf
+
+`UpdateViewModel` (Kopfzeile) steuert `AppUpdater`:
+
+1. Neuestes Release über die GitHub-API lesen (`UpdateSource` in `TrackCore.App.csproj`, ohne Anmeldung) und die
+   Version vergleichen. TrackCore übermittelt dabei nur seinen Namen.
+2. `TrackCore-win-x64.zip` nach `%LOCALAPPDATA%\TrackCore\Update` laden, SHA-256 mit der Angabe von GitHub vergleichen,
+   `TrackCore.exe` auspacken.
+3. Die neue EXE mit `--austauschen <Ziel> <Prozess>` starten und die alte beenden. Die neue EXE ist der unsichtbare
+   Helfer: Sie wartet auf das Ende der alten, kopiert sich als `.neu` daneben, benennt um (`.alt` bleibt als Rückweg),
+   trägt die Version unter „Installierte Apps“ ein und startet das Programm. Ein laufendes Einzeldatei-Programm kann
+   sich nicht selbst ersetzen, weil es Bibliotheken erst bei Bedarf aus der EXE liest.
+4. Der erste gelungene Start löscht `Update` und `.alt`.
+
+Scheitert der Austausch (20 Versuche in zehn Sekunden, etwa wegen eines Virenscanners), startet die alte Version wieder
+und meldet es. Am echten Fahrzeug startet kein Update, weil der Neustart die Verbindung abbräche. Die Prüfsumme schützt vor
+beschädigten Downloads, nicht vor einem übernommenen GitHub-Konto: Dafür bräuchte es ein Signaturzertifikat.

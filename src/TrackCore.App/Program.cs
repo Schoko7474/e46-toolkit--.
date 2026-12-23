@@ -34,6 +34,11 @@ internal static class Program
             }
         }
 
+        if (args is [AppUpdater.SwapArgument, var target, var oldProcess])
+        {
+            return AppUpdater.Swap(target, oldProcess);
+        }
+
         if (args.Contains(CrashGuard.TestArgument))
         {
             throw new InvalidOperationException("Absichtlicher Testfehler (--absturztest)");

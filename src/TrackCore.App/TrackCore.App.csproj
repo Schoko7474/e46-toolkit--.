@@ -6,7 +6,15 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Hier fragt der Update-Knopf nach. Nach dem Umbenennen des Repositorys leitet GitHub die alte Adresse weiter. -->
+    <UpdateSource>https://api.github.com/repos/Schoko7474/e46-toolkit--./releases/latest</UpdateSource>
     <Description>Desktop-App (Avalonia): Verbindung, Tacho, Live-Daten, Fehlerspeicher, Codierung, Prüfstand, Trace.</Description>
+  </PropertyGroup>
+  <!-- „dotnet publish -c Release -r win-x64 -o app“ ergibt eine einzige TrackCore.exe, die ohne installiertes .NET läuft. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
@@ -35,6 +43,7 @@
     <None Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Lizenzen\Barlow-OFL.txt" />
   </ItemGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="UpdateSource" Value="$(UpdateSource)" />
     <InternalsVisibleTo Include="TrackCore.App.Tests" />
   </ItemGroup>
 </Project>

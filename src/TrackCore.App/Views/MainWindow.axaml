@@ -17,7 +17,13 @@
         <!-- Kopfzeile: Marke links, das gewählte Fahrzeug als zentrales Element, Zustand rechts -->
         <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,10">
-            <Grid ColumnDefinitions="218,Auto,*,Auto">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="218" />
+                    <ColumnDefinition Width="9*" MaxWidth="440" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                     <Image x:Name="BrandLogo" Source="{StaticResource Brand.Logo}" Width="50" Height="50" />
                     <StackPanel VerticalAlignment="Center" Spacing="0">
@@ -91,6 +97,13 @@
                            VerticalAlignment="Center" Margin="14,0" TextTrimming="CharacterEllipsis" />
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="UpdateButton" Command="{Binding Update.UpdateCommand}" Padding="10,5" VerticalAlignment="Center"
+                            ToolTip.Tip="Neueste Version suchen, laden und installieren. TrackCore startet danach von selbst neu, deine Daten bleiben unverändert.">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource Icon.Update}" Width="13" Height="13" />
+                            <TextBlock x:Name="UpdateText" Text="{Binding Update.Text}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Border x:Name="SafeReadBadge" CornerRadius="5" Padding="10,5" BorderThickness="1" BorderBrush="{StaticResource LineBrush}"
                             ToolTip.Tip="{Binding PolicyHint}">
                         <Panel>

@@ -2,7 +2,7 @@ namespace TrackCore.App.Services;
 
 /// <summary>
 /// Ablageorte der Benutzerdaten: <c>Dokumente\TrackCore\…</c> – getrennt vom Programmordner, damit ein
-/// Update (UPDATE.bat) die Programmdateien ersetzen kann, ohne Backups, Einstellungen, Logs,
+/// Update (<see cref="AppUpdater"/>) das Programm ersetzen kann, ohne Backups, Einstellungen, Logs,
 /// Maps oder 3D-Modelle anzufassen. Ist „Dokumente“ gesperrt (überwachter Ordnerzugriff, OneDrive,
 /// fehlende Rechte), weicht die App nach <c>%LOCALAPPDATA%\TrackCore\Daten</c> aus, statt beim Start zu scheitern.
 /// Daten aus der Zeit vor der Umbenennung (<c>Dokumente\Fluxbolt</c>) übernimmt der erste Start.

@@ -1,5 +1,28 @@
 # Änderungen
 
+## 0.11.0 – 2026-12-23: Setup, Update-Knopf und LED-Schalter
+
+Download: `TrackCore-Setup.exe` unter *Releases*, doppelklicken, fertig. Eine vorhandene Einrichtung löst das Setup ab,
+deine Daten in `Dokumente\TrackCore` bleiben.
+
+### Neu
+- **TrackCore-Setup.exe:** Installiert TrackCore wie jedes Windows-Programm, ohne Administratorrechte und Konsolenfenster. Danach gibt es ein Symbol auf dem Desktop und eines im Startmenü, entfernt wird es über die Windows-Einstellungen.
+- **„Nach Updates suchen“** oben in der App: Ein Klick sucht die neueste Version auf GitHub, lädt und prüft sie, tauscht das Programm unsichtbar aus und startet es neu. Klappt etwas nicht, läuft die bisherige Version weiter, und der Grund steht oben im Fenster.
+- **LED-Rückleuchten (LSZ):** Acht Schalter für die Kalt- und Warmüberwachung von Rückfahrscheinwerfer, Bremslicht, Standlicht/Rücklicht und Kennzeichenlicht (`KALTUEBERWACHUNG_RFS`, `WARMUEBERWACHUNG_RFS` …). Mit „LED-Rückleuchten nachgerüstet“ zeigt das virtuelle Auto das Flackern und was die Schalter bewirken.
+- **Für das echte Auto:** TrackCore überträgt diese Schalter in die Datei `FSW_PSW.TRC` von NCS Expert und speichert sie als `FSW_PSW.MAN` zum Codieren.
+- Der Fehlerspeicher hat jetzt den Knopf „Geführte Fehlersuche“.
+
+### Geändert
+- Projektordner, Lösung, Namespaces und Release-Dateien heißen einheitlich TrackCore.
+- `START.bat`, `UPDATE.bat`, `Install-Desktop.bat` und `Fluxbolt-win-x64.zip` entfallen. Ein vorhandenes `UPDATE.bat` aus 0.7 bis 0.10 bringt noch auf den neuesten Stand, danach übernimmt der Knopf in der App.
+
+### Grenzen
+- TrackCore codiert das LSZ im echten Auto nicht selbst. Der Weg über NCS Expert ist noch an keiner Datei aus einem Fahrzeug erprobt.
+- Für den Rückfahrscheinwerfer nennt die BMW-Diagnosebeschreibung des E46-LSZ (ab 09/2001) keinen eigenen Ausgang. Flackert er weiter, liegt es eher an der LED, der Masse oder dem Rückfahrlichtschalter.
+- Setup und Programm sind nicht signiert. Windows fragt beim ersten Start des Setups deshalb nach.
+
+Getestet: 540 Kern-Tests, 120 UI-Tests, dazu Setup, Start, Update-Knopf und Deinstallation auf Windows in der CI.
+
 ## 0.10.0 – 2026-12-23: Werkstatt-Module
 
 Download: `TrackCore-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken;

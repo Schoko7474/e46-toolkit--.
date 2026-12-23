@@ -336,13 +336,6 @@ public sealed class StartupTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_pc, "Lokal", "Fluxbolt", "Daten")));
     }
 
-    [Fact]
-    public void Alte_Programmdatei_fordert_zum_zweiten_Update_auf()
-    {
-        Assert.Contains("UPDATE.bat noch einmal", App.RenameNote(Path.Combine(_pc, "Fluxbolt.exe")), StringComparison.Ordinal);
-        Assert.Null(App.RenameNote(Path.Combine(_pc, "TrackCore.exe")));
-    }
-
     [Theory]
     [InlineData(2560, 1392, 1.0, true)]
     [InlineData(1920, 1032, 1.0, true)]

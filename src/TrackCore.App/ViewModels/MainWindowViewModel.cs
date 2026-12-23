@@ -53,6 +53,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public MainWindowViewModel(AppState state)
     {
         Picker = new VehiclePickerViewModel(state.Vehicle, ApplyPickedVehicleAsync);
+        Update = new UpdateViewModel(this);
         BuildWorkspace(state);
         _statusTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => UpdateStatus());
         _statusTimer.Start();
@@ -110,6 +111,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     /// <summary>Fahrzeugauswahl Marke → Baureihe → Modell → Baujahr.</summary>
     public VehiclePickerViewModel Picker { get; }
+
+    /// <summary>App-Update über den Knopf in der Kopfzeile.</summary>
+    public UpdateViewModel Update { get; }
 
     /// <summary>Auswahl in der Kopfzeile ist aufgeklappt.</summary>
     [ObservableProperty]

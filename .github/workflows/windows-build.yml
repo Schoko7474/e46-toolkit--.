@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: Bauen, testen, TrackCore.exe erzeugen
+    name: Bauen, testen, TrackCore-Setup.exe erzeugen
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -24,10 +24,10 @@ jobs:
       AVALONIA_TELEMETRY_OPTOUT: "1"
     # Der Repository-Name endet auf einen Punkt. Windows entfernt Punkte am Ende von
     # Ordnernamen, daher funktioniert der Standard-Arbeitsordner (und actions/checkout)
-    # nicht. Der Code wird deshalb selbst nach C:\e46 geholt.
+    # nicht. Der Code wird deshalb selbst nach C:\TrackCore geholt.
     defaults:
       run:
-        working-directory: C:\e46
+        working-directory: C:\TrackCore
 
     steps:
       - name: Quellcode holen
@@ -36,11 +36,11 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          git init --quiet C:\e46
-          git -C C:\e46 remote add origin "https://x-access-token:$env:TOKEN@github.com/${{ github.repository }}.git"
-          git -C C:\e46 fetch --quiet --depth 1 origin "${{ github.sha }}"
-          git -C C:\e46 checkout --quiet FETCH_HEAD
-          git -C C:\e46 log -1 --oneline
+          git init --quiet C:\TrackCore
+          git -C C:\TrackCore remote add origin "https://x-access-token:$env:TOKEN@github.com/${{ github.repository }}.git"
+          git -C C:\TrackCore fetch --quiet --depth 1 origin "${{ github.sha }}"
+          git -C C:\TrackCore checkout --quiet FETCH_HEAD
+          git -C C:\TrackCore log -1 --oneline
 
       - name: .NET 10 einrichten
         uses: actions/setup-dotnet@v4
@@ -61,76 +61,78 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Testergebnisse
-          path: C:\e46\TestResults
+          path: C:\TrackCore\TestResults
           if-no-files-found: ignore
 
-      - name: EXE über START.bat bauen (wie auf deinem PC)
-        shell: cmd
-        run: call START.bat /nurbauen
+      - name: TrackCore.exe, Setup und Update-Paket bauen
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = dotnet msbuild src/TrackCore.App -getProperty:Version
+          "VERSION=$version" >> $env:GITHUB_ENV
+          dotnet publish src/TrackCore.App -c Release -r win-x64 -o app
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
+          & $iscc /Qp "/DAppVersion=$version" tools\installer\TrackCore.iss
+          Compress-Archive app\TrackCore.exe, tools\release\LIESMICH.txt TrackCore-win-x64.zip -Force
+          Get-Item app\TrackCore.exe, TrackCore-Setup.exe, TrackCore-win-x64.zip | Format-Table Name, Length
 
       - name: EXE prüfen (Name, Symbol)
         shell: powershell
         run: |
           $exe = Get-Item app/TrackCore.exe
-          "{0:N1} MB" -f ($exe.Length / 1MB)
           if ($exe.VersionInfo.ProductName -ne 'TrackCore') { throw "Produktname: $($exe.VersionInfo.ProductName)" }
           Add-Type -AssemblyName System.Drawing
           $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe.FullName)
           if ($null -eq $icon) { throw 'Kein Symbol in der EXE' }
           "Produkt: $($exe.VersionInfo.ProductName) $($exe.VersionInfo.ProductVersion), Symbol $($icon.Width)x$($icon.Height)"
 
-      - name: ZIP erstellen
-        shell: pwsh
-        run: |
-          $dateien = 'Install-Desktop.bat', 'UPDATE.bat', 'tools/release/LIESMICH.txt'
-          Compress-Archive -Path (@('app/TrackCore.exe') + $dateien) -DestinationPath TrackCore-win-x64.zip -Force
-          # Der UPDATE.bat bis Version 0.6 sucht genau diesen Namen mit einer Fluxbolt.exe darin. Ohne die Datei
-          # fänden vorhandene Installationen das Update nicht.
-          New-Item uebergang -ItemType Directory -Force | Out-Null
-          Copy-Item app/TrackCore.exe uebergang/Fluxbolt.exe
-          Compress-Archive -Path (@('uebergang/Fluxbolt.exe') + $dateien) -DestinationPath Fluxbolt-win-x64.zip -Force
+      - name: Alte Version für den Update-Test bauen
+        run: dotnet publish src/TrackCore.App -c Release -r win-x64 -o alt -p:Version=0.0.1 -p:UpdateSource=http://127.0.0.1:8123/latest.json
 
-      # Startet das fertige Programm wirklich. Scheitert ein Start, gibt es kein Release.
-      - name: Starttest (Einrichten, TrackCore.exe starten, Fehlermeldung)
+      # Installiert, startet, aktualisiert und deinstalliert das fertige Programm. Scheitert etwas davon, gibt es kein Release.
+      - name: Windows-Test (Setup, Start, Update-Knopf, Deinstallation)
         shell: pwsh
-        run: ./tools/ci/Starttest.ps1 -Zip TrackCore-win-x64.zip
+        run: ./tools/ci/Windowstest.ps1 -Version $env:VERSION
 
-      - name: Bilder vom Starttest sichern
+      - name: Bilder vom Windows-Test sichern
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Starttest
-          path: C:\starttest
+          name: Windows-Test
+          path: C:\windowstest
           if-no-files-found: ignore
 
-      - name: EXE als Artefakt hochladen
+      - name: Setup und ZIP als Artefakt hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: TrackCore-win-x64
+          name: TrackCore
           path: |
-            C:\e46\app\TrackCore.exe
-            C:\e46\Install-Desktop.bat
-            C:\e46\UPDATE.bat
-            C:\e46\tools\release\LIESMICH.txt
+            C:\TrackCore\TrackCore-Setup.exe
+            C:\TrackCore\TrackCore-win-x64.zip
           if-no-files-found: error
 
-      - name: Download-Seite "aktuell" aktualisieren
+      # Der Update-Knopf fragt nach dem neuesten Release. Es erscheint einmal je Version aus Directory.Build.props.
+      - name: Release veröffentlichen
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release delete aktuell --yes --cleanup-tag || true
-          gh release create aktuell TrackCore-win-x64.zip Fluxbolt-win-x64.zip \
-            --prerelease \
-            --target "$GITHUB_SHA" \
-            --title "TrackCore – aktueller Stand" \
-            --notes "Automatisch gebaut aus Commit ${GITHUB_SHA::7}. **TrackCore-win-x64.zip** laden, entpacken und Install-Desktop.bat doppelklicken: TrackCore liegt dann auf dem Desktop und im Startmenü. Oder TrackCore.exe direkt starten (kein .NET nötig). Vor der Veröffentlichung wurde das Programm auf Windows gestartet und geprüft. Später einfach UPDATE.bat doppelklicken – deine Daten in Dokumente\\TrackCore bleiben erhalten. Bis Version 0.6 hieß das Programm Fluxbolt: Install-Desktop.bat löst die alte Installation ab, und der erste Start übernimmt die Daten aus Dokumente\\Fluxbolt. Fluxbolt-win-x64.zip braucht nur der alte UPDATE.bat. Nur für Testfahrzeuge auf abgesperrtem Gelände."
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "Version $VERSION ist schon veröffentlicht."
+            exit 0
+          fi
+          {
+            echo "**TrackCore-Setup.exe** laden und doppelklicken. Danach liegt TrackCore auf dem Desktop und im Startmenü, .NET ist nicht nötig. Meldet Windows „Der Computer wurde durch Windows geschützt“: *Weitere Informationen*, dann *Trotzdem ausführen* (das Setup ist nicht signiert). Spätere Versionen holt der Knopf „Nach Updates suchen“ in TrackCore, deine Daten in Dokumente\\TrackCore bleiben. Nur für Testfahrzeuge auf abgesperrtem Gelände."
+            awk -v version="$VERSION" '/^## /{ show = ($2 == version); next } show' CHANGELOG.md
+          } > notizen.md
+          gh release create "v$VERSION" TrackCore-Setup.exe TrackCore-win-x64.zip \
+            --target "$GITHUB_SHA" --latest --title "TrackCore $VERSION" --notes-file notizen.md
 
-      - name: UPDATE.bat testen (Umstieg von Fluxbolt 0.6, normales Update)
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./tools/ci/Updatetest.ps1
+          # Brücke für alte Kopien: Das UPDATE.bat der Versionen 0.7 bis 0.10 lädt sein Paket aus diesem Release.
+          gh release delete aktuell --yes --cleanup-tag || true
+          gh release create aktuell TrackCore-win-x64.zip --prerelease --target "$GITHUB_SHA" \
+            --title "Nur für UPDATE.bat (TrackCore 0.7 bis 0.10)" \
+            --notes "Alte Kopien holen sich hier ein letztes Mal ihr Paket. Zum Installieren bitte TrackCore-Setup.exe aus dem [neuesten Release](https://github.com/$GITHUB_REPOSITORY/releases/latest) nehmen."
