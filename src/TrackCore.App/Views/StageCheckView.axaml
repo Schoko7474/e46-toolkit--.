@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TrackCore.App.ViewModels"
+             xmlns:ctl="using:TrackCore.App.Controls"
              x:Class="TrackCore.App.Views.StageCheckView"
              x:DataType="vm:StageCheckViewModel">
 
@@ -18,24 +19,25 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid ColumnDefinitions="340,*" Margin="24,20,24,20">
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="340,*" Margin="24,20,24,20">
+        <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,14">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Live Stage-Check" Classes="h1" />
+                <TextBlock Text="{Binding Intro}" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+            <ctl:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
+        </Grid>
 
         <!-- Ablauf und Start -->
-        <ScrollViewer Grid.Column="0">
+        <ScrollViewer Grid.Row="1" Grid.Column="0">
             <StackPanel Spacing="12" Margin="0,0,12,0">
-                <StackPanel Spacing="2" Margin="0,0,0,4">
-                    <TextBlock Text="Live Stage-Check" Classes="h1" />
-                    <TextBlock Text="{Binding Intro}" Classes="muted" TextWrapping="Wrap" />
-                </StackPanel>
-
                 <Border Classes="notice warn">
                     <TextBlock TextWrapping="Wrap"
                                Text="Nur auf der Rennstrecke oder abgesperrtem Gelände. Den Laptop bedient eine zweite Person, nicht der Fahrer." />
                 </Border>
 
-                <Border Classes="card">
+                <Expander Classes="card" Header="Testfahrt">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="Testfahrt" Classes="caption" />
                         <Button x:Name="ConnectButton" Classes="accent" Content="Fahrzeug verbinden" Command="{Binding OpenConnectionCommand}"
                                 IsVisible="{Binding ShowConnect}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,10" />
                         <Button x:Name="StartButton" Classes="accent" Content="Testfahrt starten" Command="{Binding StartCommand}"
@@ -46,11 +48,10 @@
                                 IsVisible="{Binding IsBusy}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,10" />
                         <TextBlock x:Name="CoverageText" Text="{Binding CoverageNote}" IsVisible="{Binding HasCoverageNote}" Classes="warn" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
-                </Border>
+                </Expander>
 
-                <Border Classes="card">
+                <Expander Classes="card" Header="So gehst du vor">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="So gehst du vor" Classes="caption" />
                         <TextBlock TextWrapping="Wrap" Text="1. Zündung an, verbinden und im Leerlauf unter „Live-Daten“ prüfen, ob die Werte plausibel sind." />
                         <TextBlock TextWrapping="Wrap" Text="2. Motor warm fahren, dann die Testfahrt starten." />
                         <TextBlock TextWrapping="Wrap" Text="3. Zwei- bis dreimal im 3. oder 4. Gang Vollgas geben und jeweils einige Sekunden halten." />
@@ -59,12 +60,12 @@
                         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                                    Text="Am Fahrzeug werden nur Messwerte und Fehlercodes gelesen. Messprotokoll und Auswertung landen in Dokumente\TrackCore\Logs." />
                     </StackPanel>
-                </Border>
+                </Expander>
             </StackPanel>
         </ScrollViewer>
 
         <!-- Messung und Auswertung -->
-        <ScrollViewer x:Name="MainScroll" Grid.Column="1">
+        <ScrollViewer x:Name="MainScroll" Grid.Row="1" Grid.Column="1">
             <StackPanel Spacing="12" Margin="4,0,12,0">
 
                 <Border x:Name="StatusBox" Classes="card" Padding="16,14" IsVisible="{Binding !IsDone}">
@@ -78,15 +79,15 @@
                     </Grid>
                 </Border>
 
-                <Border x:Name="ResultBox" Classes="card" Padding="16,14" IsVisible="{Binding IsDone}">
+                <Expander x:Name="ResultBox" Classes="card" IsVisible="{Binding IsDone}">
+                    <Expander.Header>
+                        <TextBlock x:Name="VerdictText" Text="{Binding Headline}" Classes.ok="{Binding IsClean}" Classes.danger="{Binding IsDeviation}"
+                                   FontSize="22" TextWrapping="Wrap" />
+                    </Expander.Header>
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                         <Border Classes="bar" Classes.good="{Binding IsClean}" Classes.bad="{Binding IsDeviation}" />
                         <StackPanel Grid.Column="1" Spacing="10">
-                            <StackPanel Spacing="2">
-                                <TextBlock x:Name="VerdictText" Text="{Binding Headline}" Classes.ok="{Binding IsClean}" Classes.danger="{Binding IsDeviation}"
-                                           FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
-                            </StackPanel>
+                            <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
                             <ItemsControl x:Name="ResultRows" ItemsSource="{Binding Rows}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:StageRow">
@@ -105,7 +106,7 @@
                             </WrapPanel>
                         </StackPanel>
                     </Grid>
-                </Border>
+                </Expander>
 
                 <ItemsControl x:Name="PairTiles" ItemsSource="{Binding PairTiles}">
                     <ItemsControl.ItemsPanel>
@@ -168,19 +169,17 @@
                     </Border>
                 </UniformGrid>
 
-                <Border Classes="card" Padding="14,14,14,8" IsVisible="{Binding HasCharts}">
+                <Expander Classes="card" Padding="14,0,14,8" IsVisible="{Binding HasCharts}" Header="Soll und Ist über der Zeit">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="Soll und Ist über der Zeit" Classes="caption" />
                         <ContentControl x:Name="ChartLegend" />
                         <TextBlock x:Name="ChartReadout" FontSize="12" Classes="muted" Text="Maus über ein Diagramm: Werte zum Zeitpunkt" />
                         <ContentControl x:Name="BoostHost" Height="210" IsVisible="{Binding HasBoost}" />
                         <ContentControl x:Name="RailHost" Height="210" IsVisible="{Binding HasRail}" />
                     </StackPanel>
-                </Border>
+                </Expander>
 
-                <Border x:Name="EventBox" Classes="card" IsVisible="{Binding HasEvents}">
+                <Expander x:Name="EventBox" Classes="card" IsVisible="{Binding HasEvents}" Header="Vorkommnisse">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="Vorkommnisse" Classes="caption" />
                         <ItemsControl x:Name="EventList" ItemsSource="{Binding Events}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:StageEventItem">
@@ -189,7 +188,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
-                </Border>
+                </Expander>
             </StackPanel>
         </ScrollViewer>
     </Grid>

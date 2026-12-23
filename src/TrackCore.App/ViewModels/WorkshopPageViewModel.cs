@@ -145,6 +145,12 @@ public abstract partial class WorkshopPageViewModel : PageViewModel
     /// <summary>Bus der Verbindung. Ist nichts verbunden, startet der Simulator.</summary>
     protected async Task<DiagnosticBus> BusAsync()
     {
+        if (!State.IsConnected && State.Job is { IsSimulated: false, LastScan: not null })
+        {
+            // Der Simulator würde den Auftrag des echten Fahrzeugs ersetzen und dessen Fehler gegen simulierte tauschen.
+            throw new InvalidOperationException("Die Verbindung zum Fahrzeug ist getrennt. Unter „Verbindung“ neu verbinden oder dort den Simulator starten.");
+        }
+
         if (!State.IsConnected && !await State.EnsureSimulatorAsync())
         {
             throw new InvalidOperationException("Nicht verbunden. Unter „Verbindung“ Simulator oder Kabel wählen.");

@@ -1,19 +1,35 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TrackCore.App.ViewModels"
-             xmlns:s="using:TrackCore.App.Services"
+             xmlns:ctl="using:TrackCore.App.Controls"
              x:Class="TrackCore.App.Views.VehicleScanView"
              x:DataType="vm:VehicleScanViewModel">
 
     <UserControl.Styles>
+        <!-- Möglichst wenige Reihen, damit die Fehler darunter ohne Scrollen zu sehen sind. -->
+        <Style Selector="UniformGrid.modules"><Setter Property="Columns" Value="3" /></Style>
+        <ContainerQuery Name="modules" Query="min-width:820">
+            <Style Selector="UniformGrid.modules"><Setter Property="Columns" Value="4" /></Style>
+        </ContainerQuery>
+        <ContainerQuery Name="modules" Query="min-width:1040">
+            <Style Selector="UniformGrid.modules"><Setter Property="Columns" Value="5" /></Style>
+        </ContainerQuery>
         <Style Selector="Button.module">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="MinHeight" Value="96" />
+            <Setter Property="MinHeight" Value="84" />
         </Style>
+        <!-- Kachel: ganze Fläche getönt, grün = kein Fehler, rot = Fehler vorhanden, gelb = nur gespeichert -->
+        <Style Selector="Border.state">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+        <Style Selector="Border.state.good"><Setter Property="Background" Value="{StaticResource OkSoftBrush}" /></Style>
+        <Style Selector="Border.state.stored"><Setter Property="Background" Value="{StaticResource WarnSoftBrush}" /></Style>
+        <Style Selector="Border.state.faults"><Setter Property="Background" Value="{StaticResource DangerSoftBrush}" /></Style>
         <Style Selector="Border.lamp">
             <Setter Property="Width" Value="6" />
             <Setter Property="CornerRadius" Value="3" />
@@ -23,20 +39,40 @@
         <Style Selector="Border.lamp.good"><Setter Property="Background" Value="{StaticResource OkBrush}" /></Style>
         <Style Selector="Border.lamp.stored"><Setter Property="Background" Value="{StaticResource WarnBrush}" /></Style>
         <Style Selector="Border.lamp.faults"><Setter Property="Background" Value="{StaticResource DangerBrush}" /></Style>
+        <Style Selector="Button.faultButton">
+            <Setter Property="Background" Value="#1FFF5A5F" />
+            <Setter Property="BorderBrush" Value="#66FF5A5F" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="MinHeight" Value="48" />
+        </Style>
+        <Style Selector="Button.faultButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#36FF5A5F" />
+            <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
+        </Style>
+        <Style Selector="Button.faultButton.random">
+            <Setter Property="Background" Value="#C9474B" />
+            <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
+        </Style>
     </UserControl.Styles>
 
-    <ScrollViewer>
-        <StackPanel Spacing="16" Margin="24,20,24,24">
-            <StackPanel Spacing="2">
-                <TextBlock Text="Komplett-Fahrzeugscan" Classes="h1" />
-                <TextBlock Classes="muted" TextWrapping="Wrap"
-                           Text="{Binding VehicleName, StringFormat='{}{0}: alle Steuergeräte abfragen, Fehler ansehen, löschen und den Diagnosebericht erstellen.'}" />
-            </StackPanel>
+    <Grid RowDefinitions="Auto,*">
+        <!-- Feste Kopfzeile: Scan, Löschen, Meldung und Rückfrage sind immer zu sehen. -->
+        <StackPanel Spacing="12" Margin="24,20,24,14">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Diagnose &amp; Fehlerspeicher" Classes="h1" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="{Binding VehicleName, StringFormat='{}{0}: alle Steuergeräte abfragen, gefundene Fehler Schritt für Schritt prüfen und löschen.'}" />
+                </StackPanel>
+                <ctl:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
+            </Grid>
 
             <WrapPanel ItemSpacing="8" LineSpacing="8">
                 <Button x:Name="ScanButton" Classes="accent" Content="Komplett-Fahrzeugscan starten" Command="{Binding ScanCommand}" IsEnabled="{Binding IsIdle}" />
                 <Button x:Name="StopScanButton" Content="Abbrechen" Command="{Binding StopCommand}" IsVisible="{Binding IsBusy}" />
-                <Button x:Name="ClearAllButton" Content="Alle Fehlerspeicher löschen …" Command="{Binding ClearAllCommand}" IsVisible="{Binding HasFaults}" IsEnabled="{Binding IsIdle}" />
+                <Button x:Name="ClearAllButton" Classes="danger" Content="Alle Fehler löschen …" Command="{Binding ClearAllCommand}" IsEnabled="{Binding CanClear}" />
                 <Button x:Name="ReportButton" Content="Diagnosebericht erstellen" Command="{Binding CreateReportCommand}" IsEnabled="{Binding IsIdle}" />
                 <Button Content="Bericht öffnen" Command="{Binding OpenReportCommand}" IsVisible="{Binding HasReport}" />
                 <Button Content="Ordner öffnen" Command="{Binding OpenReportFolderCommand}" IsVisible="{Binding HasReport}" />
@@ -60,110 +96,267 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-
-            <!-- Steuergeräte als Kacheln. Farbe und Text sagen dasselbe. -->
-            <ItemsControl x:Name="ModuleTiles" ItemsSource="{Binding Modules}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Columns="3" ColumnSpacing="10" RowSpacing="10" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ModuleTileViewModel">
-                        <Button Classes="module"
-                                Command="{Binding $parent[ItemsControl].((vm:VehicleScanViewModel)DataContext).SelectModuleCommand}"
-                                CommandParameter="{Binding}">
-                            <Grid ColumnDefinitions="Auto,*" Margin="10">
-                                <Border Classes="lamp" Classes.good="{Binding IsOk}" Classes.stored="{Binding IsStored}" Classes.faults="{Binding IsFaults}" Classes.scanning="{Binding IsScanning}" />
-                                <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="3" VerticalAlignment="Center">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="16" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Address}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
-                                    </Grid>
-                                    <TextBlock Text="{Binding Name}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" TextWrapping="Wrap"
-                                               Classes.ok="{Binding IsOk}" Classes.warn="{Binding IsStored}" Classes.danger="{Binding IsFaults}" Classes.muted="{Binding IsDim}" />
-                                </StackPanel>
-                            </Grid>
-                        </Button>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-
-            <!-- Einzelheiten zum gewählten Steuergerät -->
-            <Border Classes="card" IsVisible="{Binding HasSelection}">
-                <StackPanel Spacing="10" DataContext="{Binding SelectedModule}" x:DataType="vm:ModuleTileViewModel">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="{Binding Name}" Classes="h2" Margin="0" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding IdentText}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" Classes="warn" FontSize="12" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                            <Button x:Name="OpenFaultsButton" Content="Im Fehlerspeicher öffnen"
-                                    Command="{Binding $parent[UserControl].((vm:VehicleScanViewModel)DataContext).OpenFaultsCommand}" CommandParameter="{Binding}" />
-                            <Button x:Name="ClearModuleButton" Content="Löschen …" IsVisible="{Binding HasEntries}"
-                                    Command="{Binding $parent[UserControl].((vm:VehicleScanViewModel)DataContext).ClearModuleCommand}" CommandParameter="{Binding}" />
-                        </StackPanel>
-                    </Grid>
-                    <TextBlock Text="Keine Fehler gespeichert." Classes="ok" IsVisible="{Binding IsOk}" />
-                    <ItemsControl ItemsSource="{Binding Entries}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:FaultEntryViewModel">
-                                <Border Classes="panel" Margin="0,0,0,6" Padding="12,8">
-                                    <Grid ColumnDefinitions="64,*,Auto,Auto" ColumnSpacing="10">
-                                        <TextBlock Text="{Binding Code}" Classes="mono" FontWeight="Bold" VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <Panel Grid.Column="2" VerticalAlignment="Center">
-                                            <Border Classes="badge danger" IsVisible="{Binding IsPresent}"><TextBlock Text="{Binding StateText}" /></Border>
-                                            <Border Classes="badge warn" IsVisible="{Binding !IsPresent}"><TextBlock Text="{Binding StateText}" /></Border>
-                                        </Panel>
-                                        <Button Grid.Column="3" Content="Geführte Fehlersuche" VerticalAlignment="Center"
-                                                Command="{Binding $parent[UserControl].((vm:VehicleScanViewModel)DataContext).OpenGuideCommand}" CommandParameter="{Binding}" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-
-            <!-- Kabel und Schalter -->
-            <Border Classes="card">
-                <StackPanel Spacing="10">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="Kabel, Schalter und Stecker" Classes="caption" />
-                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="Kabel nur bei ausgeschalteter Zündung stecken oder umschalten. Danach Zündung an und unter „Verbindung“ verbinden." />
-                    </StackPanel>
-                    <ItemsControl ItemsSource="{Binding Interfaces}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="s:InterfaceHint">
-                                <Expander IsExpanded="{Binding IsCurrent, Mode=OneTime}" Margin="0,0,0,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                                    <Expander.Header>
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            <Border Classes="badge ok" IsVisible="{Binding IsCurrent}"><TextBlock Text="dieses Fahrzeug" /></Border>
-                                        </StackPanel>
-                                    </Expander.Header>
-                                    <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
-                                        <TextBlock Text="Fahrzeuge" Classes="muted" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Vehicles}" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Row="1" Text="Kabel" Classes="muted" />
-                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Cable}" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Row="2" Text="Schalter" Classes="muted" />
-                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Switch}" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Row="3" Text="Pins" Classes="muted" />
-                                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Pins}" TextWrapping="Wrap" />
-                                    </Grid>
-                                </Expander>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
         </StackPanel>
-    </ScrollViewer>
+
+        <ScrollViewer Grid.Row="1">
+            <StackPanel Spacing="14" Margin="24,0,24,24">
+                <Border Classes="notice info" IsVisible="{Binding DisconnectedHint, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Text="{Binding DisconnectedHint}" TextWrapping="Wrap" />
+                </Border>
+                <Border Classes="notice warn" IsVisible="{Binding IsLiveVehicle}">
+                    <TextBlock TextWrapping="Wrap"
+                               Text="Echtes Fahrzeug: Die Zuordnung der Rohcodes (KWP 0x18 / DS2 0x04) ist noch unbestätigt. Codes immer mit Werkstattunterlagen gegenprüfen." />
+                </Border>
+
+                <!-- Steuergeräte als Kacheln. Farbe und Text sagen dasselbe. -->
+                <Expander Classes="card" Header="Steuergeräte">
+                    <StackPanel Spacing="12">
+                        <ItemsControl x:Name="ModuleTiles" ItemsSource="{Binding Modules}" Container.Name="modules" Container.Sizing="Width">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Classes="modules" ColumnSpacing="10" RowSpacing="10" Margin="0,0,4,0" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ModuleTileViewModel">
+                                    <Button Classes="module" Click="OnModuleClick"
+                                            Command="{Binding $parent[ItemsControl].((vm:VehicleScanViewModel)DataContext).SelectModuleCommand}"
+                                            CommandParameter="{Binding}">
+                                        <Border Classes="state" Classes.good="{Binding IsOk}" Classes.stored="{Binding IsStored}" Classes.faults="{Binding IsFaults}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <Border Classes="lamp" Classes.good="{Binding IsOk}" Classes.stored="{Binding IsStored}" Classes.faults="{Binding IsFaults}" Classes.scanning="{Binding IsScanning}" />
+                                                <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="2" VerticalAlignment="Center">
+                                                    <Grid ColumnDefinitions="*,Auto">
+                                                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="16" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Address}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding Name}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                               Classes.ok="{Binding IsOk}" Classes.warn="{Binding IsStored}" Classes.danger="{Binding IsFaults}" Classes.muted="{Binding IsDim}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Einzelheiten zum angeklickten Steuergerät -->
+                        <Border Classes="panel" IsVisible="{Binding HasSelection}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" DataContext="{Binding SelectedModule}" x:DataType="vm:ModuleTileViewModel">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding IdentText}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" Classes="warn" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="1" x:Name="ClearModuleButton" Content="Nur dieses löschen …" IsVisible="{Binding HasEntries}" VerticalAlignment="Center"
+                                        IsEnabled="{Binding $parent[UserControl].((vm:VehicleScanViewModel)DataContext).CanClear}"
+                                        Command="{Binding $parent[UserControl].((vm:VehicleScanViewModel)DataContext).ClearModuleCommand}" CommandParameter="{Binding}" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Expander>
+
+                <!-- Gefundene Fehler: jeder klappt mit Reparaturhilfe und Prüfplan auf. -->
+                <Expander x:Name="FaultSection" Classes="card section">
+                    <Expander.Header>
+                        <Grid Classes="cardHead" ColumnDefinitions="Auto,*">
+                            <TextBlock Text="Gefundene Fehler" />
+                            <Border Grid.Column="1" Classes="badge danger" IsVisible="{Binding HasFaults}" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding Faults.Count}" />
+                            </Border>
+                        </Grid>
+                    </Expander.Header>
+                    <StackPanel Spacing="10">
+                        <TextBlock x:Name="FaultsHint" Text="{Binding FaultsHint}" Classes="muted" TextWrapping="Wrap" />
+                        <ItemsControl x:Name="FaultList" ItemsSource="{Binding Faults}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FaultViewModel">
+                                    <Expander Classes="card" IsExpanded="{Binding IsExpanded}">
+                                        <Expander.Header>
+                                            <Grid Classes="cardHead" ColumnDefinitions="64,*,Auto">
+                                                <TextBlock Text="{Binding Code}" Classes="mono" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding EcuLabel}" Classes="muted" FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="Normal" />
+                                                </StackPanel>
+                                                <Panel Grid.Column="2" VerticalAlignment="Center">
+                                                    <Border Classes="badge danger" IsVisible="{Binding IsPresent}"><TextBlock Text="{Binding StateText}" /></Border>
+                                                    <Border Classes="badge warn" IsVisible="{Binding !IsPresent}"><TextBlock Text="{Binding StateText}" /></Border>
+                                                </Panel>
+                                            </Grid>
+                                        </Expander.Header>
+                                        <Grid ColumnDefinitions="2*,3*" ColumnSpacing="28">
+
+                                            <!-- Links: was der Fehler bedeutet und woran es meist liegt -->
+                                            <StackPanel Spacing="10">
+                                                <TextBlock Text="{Binding Meaning}" TextWrapping="Wrap" />
+                                                <Border Classes="notice danger" IsVisible="{Binding HasWarning}">
+                                                    <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                                </Border>
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding EnvironmentText}" IsVisible="{Binding HasEnvironment}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <Border Classes="badge warn" IsVisible="{Binding IsUnverifiedCode}" HorizontalAlignment="Left">
+                                                    <TextBlock Text="Zuordnung unbestätigt" />
+                                                </Border>
+                                                <StackPanel Spacing="4" IsVisible="{Binding HasSymptoms}">
+                                                    <TextBlock Text="Symptome" Classes="caption" />
+                                                    <ItemsControl ItemsSource="{Binding Symptoms}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="x:String">
+                                                                <TextBlock Text="{Binding StringFormat='• {0}'}" FontSize="13" TextWrapping="Wrap" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                                <StackPanel Spacing="6" IsVisible="{Binding HasCauses}">
+                                                    <TextBlock Text="Typische Ursachen" Classes="caption" />
+                                                    <ItemsControl ItemsSource="{Binding Causes}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:CauseViewModel">
+                                                                <Grid ColumnDefinitions="62,*" ColumnSpacing="10" Margin="0,0,0,8">
+                                                                    <Panel VerticalAlignment="Top" HorizontalAlignment="Left">
+                                                                        <Border Classes="badge danger" IsVisible="{Binding IsHigh}"><TextBlock Text="{Binding Likelihood}" /></Border>
+                                                                        <Border Classes="badge warn" IsVisible="{Binding IsMedium}"><TextBlock Text="{Binding Likelihood}" /></Border>
+                                                                        <Border Classes="badge ok" IsVisible="{Binding IsLow}"><TextBlock Text="{Binding Likelihood}" /></Border>
+                                                                    </Panel>
+                                                                    <StackPanel Grid.Column="1">
+                                                                        <TextBlock Text="{Binding Part}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                                        <TextBlock Text="{Binding Why}" Classes="muted" FontSize="12.5" TextWrapping="Wrap" />
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <!-- Rechts: geführte Fehlersuche -->
+                                            <StackPanel Grid.Column="1" Spacing="12">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                    <TextBlock Text="Geführte Fehlersuche, Schritt für Schritt" Classes="caption" TextWrapping="Wrap" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding ProgressText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                                </Grid>
+                                                <ItemsControl ItemsSource="{Binding Steps}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:GuideStepViewModel">
+                                                            <Border Classes="panel">
+                                                                <Grid ColumnDefinitions="36,*">
+                                                                    <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource Surface3Brush}" VerticalAlignment="Top" HorizontalAlignment="Left">
+                                                                        <TextBlock Text="{Binding Number}" FontWeight="Bold" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                    </Border>
+                                                                    <StackPanel Grid.Column="1" Spacing="5">
+                                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                                                        <TextBlock Text="{Binding How}" FontSize="13.5" TextWrapping="Wrap" />
+                                                                        <TextBlock Text="{Binding Expected, StringFormat='Sollzustand: {0}'}" IsVisible="{Binding HasExpected}" Classes="ok" FontSize="13" TextWrapping="Wrap" />
+                                                                        <ItemsControl ItemsSource="{Binding Live}" IsVisible="{Binding HasLive}">
+                                                                            <ItemsControl.ItemsPanel>
+                                                                                <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
+                                                                            </ItemsControl.ItemsPanel>
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate x:DataType="vm:LiveChipViewModel">
+                                                                                    <Border Background="{StaticResource Surface3Brush}" CornerRadius="6" Padding="8,3">
+                                                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                                            <TextBlock Text="{Binding Name}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                                                                            <TextBlock Text="{Binding ValueText}" Classes="mono" FontWeight="SemiBold" />
+                                                                                        </StackPanel>
+                                                                                    </Border>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                        <WrapPanel ItemSpacing="8" LineSpacing="8" Margin="0,4,0,0">
+                                                                            <Button Classes="accent" Content="{Binding ActionText}" IsVisible="{Binding HasAction}"
+                                                                                    Command="{Binding $parent[UserControl].((vm:VehicleScanViewModel)DataContext).RunStepCommand}" CommandParameter="{Binding}" />
+                                                                            <ToggleButton Content="In Ordnung" IsChecked="{Binding IsOk}" />
+                                                                            <ToggleButton Content="Auffällig" IsChecked="{Binding IsBad}" />
+                                                                            <TextBox Text="{Binding Note}" PlaceholderText="Notiz für den Bericht" Width="220" AutomationProperties.Name="Notiz zum Prüfschritt" />
+                                                                        </WrapPanel>
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Expander>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Expander>
+
+                <!-- Nur am virtuellen Fahrzeug: Fehler einbauen, um den Ablauf oben auszuprobieren -->
+                <Expander x:Name="FaultTriggerCard" Classes="card" Header="Simulator: Fehler einbauen" DataContext="{Binding Simulator}" x:DataType="vm:FaultSimulatorViewModel"
+                          IsVisible="{Binding CanTriggerFaults}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Classes="muted" TextWrapping="Wrap"
+                                   Text="Schreibt einen Fehler sofort ins virtuelle Steuergerät. Danach oben scannen, dem Prüfplan folgen und löschen." />
+                        <Border Classes="notice warn" IsVisible="{Binding HasFaultMessage}">
+                            <TextBlock x:Name="FaultMessageText" Text="{Binding FaultMessage}" TextWrapping="Wrap" />
+                        </Border>
+                        <ItemsControl x:Name="FaultTriggerList" ItemsSource="{Binding FaultTriggers}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="3" ColumnSpacing="8" RowSpacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FaultTriggerItem">
+                                    <Button Classes="faultButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Command="{Binding $parent[ItemsControl].((vm:FaultSimulatorViewModel)DataContext).TriggerFaultCommand}"
+                                            CommandParameter="{Binding}">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Code}" Classes="mono" FontSize="11" Foreground="#FFB4B6" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <WrapPanel ItemSpacing="8" LineSpacing="8">
+                            <Button x:Name="RandomFaultButton" Classes="faultButton random" Command="{Binding TriggerFaultCommand}" CommandParameter="{Binding RandomFaultTrigger}" VerticalContentAlignment="Center">
+                                <TextBlock Text="{Binding RandomFaultTrigger.Label}" FontWeight="SemiBold" />
+                            </Button>
+                            <Button x:Name="RepairFaultsButton" Content="Alle Defekte reparieren" Command="{Binding RepairAllCommand}" VerticalAlignment="Stretch" VerticalContentAlignment="Center" />
+                        </WrapPanel>
+                        <Expander Header="Einzelne Defekte, die erst unter Last auffallen" IsVisible="{Binding IsSimulation}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="8">
+                                <TextBlock Classes="muted" FontSize="12.5" TextWrapping="Wrap"
+                                           Text="Viele Fehler erkennt das Motorsteuergerät nur unter Last. Defekt einbauen, kurz Volllast fahren, dann oben neu scannen." />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="LoadTestButton" Content="Volllastzüge starten" Command="{Binding StartLoadTestCommand}" />
+                                    <Button Content="Leerlauf" Command="{Binding StopLoadTestCommand}" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding SimFaults}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SimFaultToggleViewModel">
+                                            <ToggleButton IsChecked="{Binding IsActive}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                          Margin="0,0,0,4" Padding="10,6">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="13" />
+                                                        <TextBlock Text="{Binding Symptom}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Code}" Classes="mono muted" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </ToggleButton>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

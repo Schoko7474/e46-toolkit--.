@@ -65,7 +65,7 @@ public sealed class StageCheckViewTests
         Assert.False(page.IsAlarm);
         Assert.NotEqual("–", page.PairTiles[0].ActualText);
         Assert.True(view.ChartPoints.Boost > 40);
-        Assert.Equal((false, true), (view.FindControl<Border>("ResultBox")!.IsVisible, view.FindControl<Border>("StatusBox")!.IsVisible));
+        Assert.Equal((false, true), (view.FindControl<Expander>("ResultBox")!.IsVisible, view.FindControl<Border>("StatusBox")!.IsVisible));
         Ui.Screenshot(window, "32_stage_check_fahrt.png");
 
         Drive(vm, () => false);
@@ -120,7 +120,7 @@ public sealed class StageCheckViewTests
         Assert.True(view.BoostAlarms > 0);
         Assert.Contains("P0299", page.FaultNote, StringComparison.Ordinal);
         Assert.Contains(page.Result!.Events, e => e.Topic == StageTopic.Faults);
-        Assert.True(view.FindControl<Border>("EventBox")!.IsVisible);
+        Assert.True(view.FindControl<Expander>("EventBox")!.IsVisible);
         Assert.Contains("P0299", await File.ReadAllTextAsync(page.ReportPath!, Ct), StringComparison.Ordinal);
         window.Height = 1300;
         Ui.Pump();

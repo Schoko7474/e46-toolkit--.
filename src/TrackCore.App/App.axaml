@@ -73,10 +73,10 @@
         <StreamGeometry x:Key="Icon.Service">M10,17L6,13L7.41,11.58L10,14.17L16.59,7.58L18,9M12,3A1,1 0 0,1 13,4A1,1 0 0,1 12,5A1,1 0 0,1 11,4A1,1 0 0,1 12,3M19,3H14.82C14.4,1.84 13.3,1 12,1C10.7,1 9.6,1.84 9.18,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Lights">M13,4.8C9,4.8 9,19.2 13,19.2C17,19.2 22,16.5 22,12C22,7.5 17,4.8 13,4.8M13.1,17.2C12.7,16.8 12,15.1 12,12C12,8.9 12.7,7.2 13.1,6.8C16,6.9 20,8.7 20,12C20,15.3 16,17.1 13.1,17.2M2,5H9.5C9.3,5.6 9,6.4 8.8,7H2V5M8.2,11C8.1,11.6 8.1,12.4 8.1,13H2V11H8.2M8.8,17C9,17.6 9.2,18.4 9.5,19H2V17H8.8Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Scan">M3,3H9V9H3V3M15,3H21V9H15V3M3,15H9V21H3V15M15,15H21V21H15V15M11,3H13V21H11V3M3,11H21V13H3V11Z</StreamGeometry>
-        <StreamGeometry x:Key="Icon.Guide">M3,5H5V7H3V5M7,5H21V7H7V5M3,11H5V13H3V11M7,11H21V13H7V11M3,17H5V19H3V17M7,17H15V19H7V17M18,20L15.5,17.5L16.9,16.1L18,17.2L21.1,14.1L22.5,15.5L18,20Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Actuator">M8,5V19L19,12L8,5M3,5H5V19H3V5Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Curve">M3,3H5V19H21V21H3V3M7,15L11,9L14,12L19,5L20.6,6.2L14.3,15L11.3,12L8.7,16L7,15Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Update">M5,20H19V18H5V20M19,9H15V3H9V9H5L12,16L19,9Z</StreamGeometry>
+        <StreamGeometry x:Key="Icon.Settings">M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Shield">M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9L10,17Z</StreamGeometry>
         </ResourceDictionary>
     </Application.Resources>
@@ -98,6 +98,11 @@
             <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         </Style>
 
+        <Style Selector="FlyoutPresenter">
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        </Style>
+
         <!-- Karten: flach, Haarlinie, keine Schatten. Radien nach Hierarchie: Karte 8, Kachel 6, Marke 3. -->
         <Style Selector="Border.card">
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
@@ -113,6 +118,67 @@
             <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="12,10" />
+        </Style>
+
+        <!--
+            Zuklappbare Karte: sieht aus wie Border.card, die ganze Überschrift ist der Schalter.
+            „section“ ist ein Abschnitt, der selbst Karten enthält: nur die Überschrift hat eine Fläche.
+        -->
+        <Style Selector="Expander.card">
+            <Setter Property="IsExpanded" Value="True" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="46" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="18,2,18,16" />
+        </Style>
+        <Style Selector="Expander.card /template/ ToggleButton#ExpanderHeader">
+            <Setter Property="Background" Value="{Binding $parent[Expander].Background}" />
+            <Setter Property="BorderBrush" Value="{Binding $parent[Expander].BorderBrush}" />
+            <Setter Property="Padding" Value="18,8,0,8" />
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Expander.card:expanded /template/ ToggleButton#ExpanderHeader">
+            <Setter Property="BorderThickness" Value="1,1,1,0" />
+        </Style>
+        <Style Selector="Expander.card /template/ ToggleButton#ExpanderHeader:pointerover /template/ Border#ToggleButtonBackground">
+            <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
+            <Setter Property="BorderBrush" Value="{Binding $parent[Expander].BorderBrush}" />
+        </Style>
+        <Style Selector="Expander.card /template/ ToggleButton#ExpanderHeader /template/ PathIcon#ExpandCollapseChevron">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="Expander.card.target">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <Style Selector="Expander.card.section">
+            <Setter Property="Padding" Value="0,10,0,0" />
+        </Style>
+        <Style Selector="Expander.card.section /template/ ToggleButton#ExpanderHeader">
+            <Setter Property="FontSize" Value="19" />
+        </Style>
+        <Style Selector="Expander.card.section:expanded /template/ ToggleButton#ExpanderHeader">
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="Expander.card.section /template/ Border#ExpanderContent">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <!-- Überschrift mit Knopf oder Marke daneben -->
+        <Style Selector="Grid.cardHead">
+            <Setter Property="ColumnSpacing" Value="12" />
+        </Style>
+        <Style Selector="Grid.cardHead > Button">
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
         <!-- Typografie -->
@@ -257,7 +323,7 @@
             <Setter Property="Padding" Value="0" />
         </Style>
         <Style Selector="ListBox.nav ListBoxItem">
-            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Padding" Value="12,8,4,8" />
             <Setter Property="Margin" Value="0,1" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="BorderThickness" Value="3,0,0,0" />

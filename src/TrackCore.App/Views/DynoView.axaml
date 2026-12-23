@@ -32,14 +32,20 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid ColumnDefinitions="400,*" Margin="24,20,24,20">
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="400,*" Margin="24,20,24,20">
+        <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,14">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Virtueller Prüfstand" Classes="h1" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding MeasurementInfo}" />
+            </StackPanel>
+            <controls:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
+        </Grid>
 
         <!-- Datenstand, Datei, Live-Betrieb, Grenzen -->
-        <ScrollViewer Grid.Column="0">
+        <ScrollViewer Grid.Row="1" Grid.Column="0">
             <StackPanel Spacing="12" Margin="0,0,8,0">
-                <Border Classes="card">
+                <Expander Classes="card" Header="Test-Maps (.bin)">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="Test-Maps (.bin)" Classes="caption" />
                         <ItemsControl x:Name="TestMapList" ItemsSource="{Binding TestMapItems}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -82,16 +88,18 @@
                         <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
                                    Text="Nur Simulator-Datenstände (64 KiB, Kennung E46-SIM-DDE) lassen sich testen. Abbilder echter Steuergeräte gehören in die Kennfeld-Werkstatt." />
                     </StackPanel>
-                </Border>
+                </Expander>
 
                 <views:HardwareSetupView x:Name="HardwarePanel" DataContext="{Binding Hardware}" />
 
-                <Border Classes="card">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="Eigene Einstellung" Classes="caption" VerticalAlignment="Center" />
+                <Expander Classes="card">
+                    <Expander.Header>
+                        <Grid Classes="cardHead" ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Eigene Einstellung" VerticalAlignment="Center" />
                             <Button Grid.Column="1" Content="Auf Serie" Command="{Binding ResetSlidersCommand}" FontSize="11" Padding="8,2" />
                         </Grid>
+                    </Expander.Header>
+                    <StackPanel Spacing="8">
                         <Button x:Name="UseSlidersButton" Content="Regler statt Test-Map verwenden" Command="{Binding UseSlidersCommand}"
                                 IsVisible="{Binding UsesFile}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
 
@@ -138,14 +146,16 @@
                             <Slider Minimum="{Binding BoostLimitMinimum}" Maximum="{Binding BoostLimitMaximum}" Value="{Binding BoostLimit}" TickFrequency="10" IsSnapToTickEnabled="True" />
                         </StackPanel>
                     </StackPanel>
-                </Border>
+                </Expander>
 
-                <Border Classes="card" IsVisible="{Binding UsesFile}">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="Datei" Classes="caption" VerticalAlignment="Center" />
+                <Expander Classes="card" IsVisible="{Binding UsesFile}">
+                    <Expander.Header>
+                        <Grid Classes="cardHead" ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Datei" VerticalAlignment="Center" />
                             <Button Grid.Column="1" Content="Eigene Einstellung" Command="{Binding UseSlidersCommand}" FontSize="11" Padding="8,2" />
                         </Grid>
+                    </Expander.Header>
+                    <StackPanel Spacing="8">
                         <TextBlock x:Name="FileNameText" Text="{Binding FileName}" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding FileInfo}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                         <ItemsControl x:Name="FindingList" ItemsSource="{Binding Findings}">
@@ -175,11 +185,10 @@
                             </ItemsControl>
                         </StackPanel>
                     </StackPanel>
-                </Border>
+                </Expander>
 
-                <Border Classes="card">
+                <Expander Classes="card" Header="Live im Simulator">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="Live im Simulator" Classes="caption" />
                         <TextBlock IsVisible="{Binding !IsSimulation}" Classes="muted" FontSize="12" TextWrapping="Wrap"
                                    Text="„In den Motor laden“ startet den Simulator automatisch. Dann steuert das Fahrpedal Leistung, Ladedruck, Rail, Abgastemperatur und Rauch live – die Rollen drehen mit." />
                         <StackPanel Spacing="8">
@@ -240,11 +249,10 @@
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
-                </Border>
+                </Expander>
 
-                <Border Classes="card">
+                <Expander Classes="card" Header="Schadensgrenzen">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="Schadensgrenzen" Classes="caption" />
                         <ItemsControl ItemsSource="{Binding Limits}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:LimitItem">
@@ -268,19 +276,13 @@
                         <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
                                    Text="Eine Grenze zählt, wenn sie länger als 0,3 s überschritten wird. Ein Schaden sperrt die Datei endgültig (SHA-256) für das Fahrzeug." />
                     </StackPanel>
-                </Border>
+                </Expander>
             </StackPanel>
         </ScrollViewer>
 
         <!-- Messung und Ergebnis -->
-        <ScrollViewer Grid.Column="1">
-            <StackPanel Spacing="14" Margin="8,0,0,0">
-                <StackPanel Spacing="2">
-                    <TextBlock Text="Virtueller Prüfstand" Classes="h1" />
-                    <TextBlock Classes="muted" TextWrapping="Wrap"
-                               Text="{Binding MeasurementInfo}" />
-                </StackPanel>
-
+        <ScrollViewer Grid.Row="1" Grid.Column="1">
+            <StackPanel Spacing="14" Margin="8,0,12,0">
                 <Border Classes="notice warn" IsVisible="{Binding IsLiveVehicle}">
                     <TextBlock TextWrapping="Wrap" FontSize="12"
                                Text="Verbunden mit dem echten Fahrzeug: Der Prüfstand rechnet trotzdem nur mit dem simulierten Motor. Es wird nichts geflasht." />
@@ -324,8 +326,8 @@
                     <TextBlock Text="{Binding HardwareNote}" FontSize="12" TextWrapping="Wrap" />
                 </Border>
 
-                <Border Classes="card" Padding="0" ClipToBounds="True" Height="330">
-                    <Grid>
+                <Expander Classes="card" Padding="0" ClipToBounds="True" Header="3D-Ansicht">
+                    <Grid Height="330">
                         <controls:CarViewport x:Name="DynoScene" Scene="{Binding SceneKind}" SpeedKmh="{Binding SceneSpeedKmh}"
                                               DrivingLights="True" Model="{Binding CarModels.Current}" />
                         <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="12" Padding="10,5" CornerRadius="6" Background="#B30F1115">
@@ -340,9 +342,9 @@
                         <TextBlock VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="12,8" FontSize="11" Foreground="#C9CED6"
                                    Text="Ziehen: drehen · Rechts/Shift: verschieben · Mausrad: zoomen · Doppelklick: zurück" />
                     </Grid>
-                </Border>
+                </Expander>
 
-                <Border x:Name="PowerCard" Classes="card" Padding="12,10,12,6" />
+                <Expander x:Name="PowerCard" Classes="card" Padding="12,0,12,6" Header="Leistung und Drehmoment über Drehzahl" />
 
                 <Border Classes="notice" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource LineBrush}" IsVisible="{Binding HasMessage}">
                     <Panel>
@@ -430,8 +432,9 @@
                     <TextBlock Text="{Binding DtcText}" FontSize="12" TextWrapping="Wrap" />
                 </Border>
 
-                <TextBlock Text="Weitere Messgrößen" Classes="caption" Margin="4,4,0,0" IsVisible="{Binding HasResult}" />
-                <UniformGrid x:Name="ChartHost" Columns="2" ColumnSpacing="10" RowSpacing="10" IsVisible="{Binding HasResult}" />
+                <Expander Classes="card section" Header="Weitere Messgrößen" IsVisible="{Binding HasResult}">
+                    <UniformGrid x:Name="ChartHost" Columns="2" ColumnSpacing="10" RowSpacing="10" />
+                </Expander>
             </StackPanel>
         </ScrollViewer>
     </Grid>

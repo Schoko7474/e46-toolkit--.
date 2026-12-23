@@ -1,4 +1,9 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using TrackCore.App.Controls;
 using TrackCore.App.Services;
 using TrackCore.App.ViewModels;
 using TrackCore.App.Views;
@@ -65,39 +70,50 @@ public sealed class WorkshopPagesTests
         vm.State.Simulator!.Engine.SetFault(SimFault.WheelSpeedFrontLeft, true);
         vm.SelectedPage = vm.Scan;
         await vm.Scan.ScanCommand.ExecuteAsync(null);
-        var entry = vm.Scan.Modules.Single(m => m.EcuId == "DSC").Entries[0];
+        var scan = vm.Scan;
 
-        vm.Scan.OpenGuide(entry);
-        Ui.Pump();
-        var guide = vm.Guide;
-        Assert.Same(guide, vm.SelectedPage);
-        Assert.Equal(("DSC", entry.Code, true), (guide.SelectedTopic!.EcuId, guide.SelectedTopic.Code, guide.SelectedTopic.IsFound));
+        // Nur der gefundene Fehler steht da, und sein Prüfplan ist gleich offen.
+        var only = Assert.Single(scan.Faults);
+        Assert.Equal("DSC", only.EcuId);
+        Assert.True(only.IsExpanded);
 
         // Ladedruckregelung: Prüfen → VTG ansteuern → Log → Adaption → Löschen, jeder Schritt führt auf seine Seite.
-        guide.SelectedTopic = guide.Topics.First(t => t.Knowledge.ActuatorId == WorkshopCatalog.Boost && t.Knowledge.AdaptationId == WorkshopCatalog.AdaptBoost);
-        guide.Steps[0].IsOk = true;
-        guide.Steps[0].Note = "Schläuche dicht <ok>";
-        Assert.StartsWith("1 von", guide.ProgressText);
-        await Ui.WaitUntilAsync(() => guide.Steps.SelectMany(s => s.Live).Any(c => c.ValueText != "–"), TimeSpan.FromSeconds(5), "Live-Werte im Prüfplan");
+        await scan.Simulator.TriggerFaultCommand.ExecuteAsync(scan.Simulator.FaultTriggers.Single(t => t.Fault == SimFault.VntVacuumLeak));
+        await scan.ScanCommand.ExecuteAsync(null);
+        Assert.Equal(2, scan.Faults.Count);
+        var boost = scan.Faults.Single(f => f.EcuId == "DDE");
+        Assert.False(boost.IsExpanded);
+        only.IsExpanded = false;
+        boost.IsExpanded = true;
+        boost.Steps[0].IsOk = true;
+        boost.Steps[0].Note = "Schläuche dicht <ok>";
+        Assert.StartsWith("1 von", boost.ProgressText);
+        await Ui.WaitUntilAsync(() => boost.Steps.SelectMany(s => s.Live).Any(c => c.ValueText != "–"), TimeSpan.FromSeconds(5), "Live-Werte im Prüfplan");
+        Ui.FindView<VehicleScanView>(window).FindControl<ItemsControl>("FaultList")!.Reveal(boost);
         Ui.Screenshot(window, "51_gefuehrte_fehlersuche.png");
         var record = Assert.Single(vm.State.Job.Guides);
         Assert.Equal((true, "Schläuche dicht <ok>"), (record.Steps[0].Ok, record.Steps[0].Note));
 
-        var topic = guide.SelectedTopic;
-        guide.RunStep(guide.Steps.First(s => s.ActionText == "Stellglied-Test öffnen"));
+        scan.RunStep(boost.Steps.First(s => s.ActionText == "Stellglied-Test öffnen"));
         Assert.Same(vm.Actuators, vm.SelectedPage);
         Assert.Equal(WorkshopCatalog.Boost, vm.Actuators.Tests.Single(t => t.IsHighlighted).Test.Id);
-        vm.SelectedPage = guide;
-        Assert.Equal(topic, guide.SelectedTopic);
-        Assert.True(guide.Steps[0].IsOk);
-        guide.RunStep(guide.Steps.First(s => s.ActionText == "Adaption öffnen"));
+        vm.SelectedPage = scan;
+        scan.RunStep(boost.Steps.First(s => s.ActionText == "Adaption öffnen"));
         Assert.Equal(WorkshopCatalog.AdaptBoost, vm.Actuators.Adaptations.Single(t => t.IsHighlighted).Adaptation.Id);
-        vm.SelectedPage = guide;
-        guide.RunStep(guide.Steps.First(s => s.ActionText == "Log-Viewer öffnen"));
+        vm.SelectedPage = scan;
+        scan.RunStep(boost.Steps.First(s => s.ActionText == "Log-Viewer öffnen"));
         Assert.Same(vm.LogViewer, vm.SelectedPage);
-        vm.SelectedPage = guide;
-        guide.RunStep(guide.Steps.Last());
-        Assert.Same(vm.Scan, vm.SelectedPage);
+
+        // Zurück auf der Seite: aufgeklappt wie vorher, Bewertung und Notiz überstehen auch einen neuen Scan.
+        vm.SelectedPage = scan;
+        await scan.ScanCommand.ExecuteAsync(null);
+        Assert.Same(boost, scan.Faults.Single(f => f.EcuId == "DDE"));
+        Assert.True(boost.IsExpanded);
+        Assert.True(boost.Steps[0].IsOk);
+
+        // Letzter Schritt: nur dieses Steuergerät löschen, nach Rückfrage.
+        scan.RunStep(boost.Steps[^1]);
+        Assert.Contains("Fehlerspeicher von DDE 5.0", scan.ConfirmText);
     }
 
     [AvaloniaFact]
@@ -118,8 +134,41 @@ public sealed class WorkshopPagesTests
         page.RateOk(fan);
         Assert.True(vm.State.Job.Work[^1].Ok);
 
-        // Zylindervergleich braucht den laufenden Motor.
+        // Injektor-Abschaltung: gesperrt, bis der Sicherheitsschalter fünfmal angeklickt wurde.
         var cut = page.Tests.Single(t => t.Test.Id == WorkshopCatalog.InjectorCut);
+        Assert.Equal(cut, Assert.Single(page.Tests, t => t.NeedsRelease));
+        await page.RunTestAsync(cut.Levels[0]);
+        Assert.Null(cut.Result);
+        Assert.False(page.MessageIsError, page.Message);
+        var release = window.GetVisualDescendants().OfType<Button>().Single(b => b.Command == cut.ReleaseCommand);
+        Ui.Pump();
+        release.FindAncestorOfType<Expander>()!.BringIntoView();
+        Ui.Screenshot(window, "52a_injektor_gesichert.png");
+        var spot = release.TranslatePoint(new Point(release.Bounds.Width / 2, release.Bounds.Height / 2), window)!.Value;
+        for (var i = 1; i <= 6; i++)
+        {
+            Assert.Equal(i > ActuatorTestRow.ReleaseClicks, cut.IsFree);
+            window.MouseDown(spot, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(spot, Avalonia.Input.MouseButton.Left);
+            Ui.Pump();
+        }
+
+        // Ein Klick zu viel an derselben Stelle startet nichts.
+        Assert.False(page.IsBusy);
+        Assert.Null(cut.Result);
+        Ui.Screenshot(window, "52b_injektor_frei.png");
+
+        // Seite verlassen sperrt wieder.
+        window.Navigate(vm.Scan);
+        Ui.Pump();
+        window.Navigate(page);
+        Assert.False(cut.IsFree);
+        for (var i = 0; i < ActuatorTestRow.ReleaseClicks; i++)
+        {
+            cut.Release();
+        }
+
+        // Zylindervergleich braucht den laufenden Motor.
         await page.RunTestAsync(cut.Levels[0]);
         Assert.True(page.MessageIsError);
         await page.StartEngineCommand.ExecuteAsync(null);
@@ -134,6 +183,7 @@ public sealed class WorkshopPagesTests
         Assert.True(page.HasPendingConfirmation);
         await page.ConfirmCommand.ExecuteAsync(null);
         Assert.Contains("Lernwert vorher", maf.Result);
+        Ui.FindView<ActuatorView>(window).FindControl<ItemsControl>("ActuatorTests")!.Reveal(fan);
         Ui.Screenshot(window, "52_stellglieder.png");
 
         // Beim Trennen wird ein laufender Test beendet, bevor die Verbindung weg ist.

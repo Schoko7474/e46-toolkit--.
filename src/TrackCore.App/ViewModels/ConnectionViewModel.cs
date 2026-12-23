@@ -41,6 +41,9 @@ public sealed class EcuResultViewModel(EcuScanResult result)
     public string RawHex => result.RawIdentHex;
 
     public bool Unverified => !result.Ecu.Verified;
+
+    /// <summary>Karte aufgeklappt. Steht hier, weil Karten in Listen beim Seitenwechsel neu entstehen.</summary>
+    public bool IsExpanded { get; set; } = true;
 }
 
 public sealed partial class ConnectionViewModel : PageViewModel

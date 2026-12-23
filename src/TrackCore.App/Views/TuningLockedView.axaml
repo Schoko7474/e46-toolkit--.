@@ -15,9 +15,8 @@
                 <TextBlock x:Name="LockedNote" Text="{Binding Note}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
             </StackPanel>
         </Border>
-        <Border Classes="card">
+        <Expander Classes="card" Header="Freigeschaltete Fahrzeuge">
             <StackPanel Spacing="10">
-                <TextBlock Text="Freigeschaltete Fahrzeuge" Classes="caption" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
                            Text="Prüfstand, Test-Maps, Performance-Timer (alle im Simulator) und die Kennfeld-Werkstatt gibt es für:" />
                 <ItemsControl x:Name="UnlockedList" ItemsSource="{Binding Unlocked}">
@@ -29,6 +28,6 @@
                 </ItemsControl>
                 <Button Content="Fahrzeug wählen" Classes="accent" Command="{Binding ChooseVehicleCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
             </StackPanel>
-        </Border>
+        </Expander>
     </StackPanel>
 </UserControl>

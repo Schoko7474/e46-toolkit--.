@@ -23,7 +23,7 @@ public sealed class LightShowTests
         var view = Ui.FindView<CodingView>(window);
         await Ui.WaitUntilAsync(() => coding.Snapshot is not null, TimeSpan.FromSeconds(10), "Simulator läuft");
 
-        var card = view.FindControl<Border>("LightShowCard")!;
+        var card = view.FindControl<Expander>("LightShowCard")!;
         Assert.True(card.IsVisible);
         var show = coding.LightShow;
         Assert.Equal(LightShow.Channels.Count, show.Steps[0].Cells.Count);
@@ -88,7 +88,7 @@ public sealed class LightShowTests
 
         // Seite verlassen stoppt das Lichtspiel.
         show.Play();
-        vm.SelectedPage = vm.Faults;
+        vm.SelectedPage = vm.Scan;
         Ui.Pump();
         Assert.False(show.IsPlaying);
     }

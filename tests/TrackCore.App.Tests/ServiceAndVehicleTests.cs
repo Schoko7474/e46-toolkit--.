@@ -248,12 +248,12 @@ public sealed class ServiceAndVehicleTests
         Ui.Pump();
 
         // Tacho: Skalen, Gänge und Messwerte des Fahrzeugs.
+        await vm.Connection.ConnectCommand.ExecuteAsync(null);
         window.Navigate(vm.Dashboard);
         Ui.Pump();
         Assert.Equal(tachMax, vm.Dashboard.Gauges[0].Maximum);
         Assert.Equal(vehicle.Drivetrain.GearRatios.Count, vm.Dashboard.GearOptions.Count);
         Assert.All(vm.Dashboard.Gauges, g => Assert.NotNull(g.Definition));
-        await vm.Connection.ConnectCommand.ExecuteAsync(null);
         vm.Dashboard.StartEngineCommand.Execute(null);
         vm.Dashboard.Pedal = 60;
         await Ui.WaitUntilAsync(() => vm.Dashboard.Gauges.All(g => g.Value is not null), TimeSpan.FromSeconds(10), "Tachowerte");
@@ -274,11 +274,10 @@ public sealed class ServiceAndVehicleTests
         Ui.Screenshot(window, $"21_{id}_kombi.png");
 
         // Fehlerspeicher: Auslöser passen zum Motor, Code landet im Steuergerät.
-        var item = vm.Faults.FaultTriggers.Single(t => t.Label == trigger);
-        await vm.Faults.TriggerFaultCommand.ExecuteAsync(item);
-        await vm.Faults.ReadAllCommand.ExecuteAsync(null);
-        var entry = vm.Faults.Groups.SelectMany(g => g.Entries).First(e => e.Entry.Code == item.Code);
-        Assert.NotNull(entry.Entry.Knowledge);
+        var item = vm.Scan.Simulator.FaultTriggers.Single(t => t.Label == trigger);
+        await vm.Scan.Simulator.TriggerFaultCommand.ExecuteAsync(item);
+        await vm.Scan.ScanCommand.ExecuteAsync(null);
+        Assert.NotEmpty(vm.Scan.Faults.First(f => f.Code == item.Code).Steps);
 
         // Prüfstand: vier Test-Maps, Serienmessung ohne Schaden, Diagramme bis zur Höchstdrehzahl.
         window.Navigate(vm.Dyno);

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Avalonia;
+using TrackCore.App.Rendering;
 using TrackCore.App.Services;
 
 namespace TrackCore.App;
@@ -44,6 +45,7 @@ internal static class Program
             throw new InvalidOperationException("Absichtlicher Testfehler (--absturztest)");
         }
 
+        _ = Task.Run(() => E46CoupeModel.Instance); // rechnet über eine Sekunde, sonst wartet das Hauptfenster darauf
         var builder = BuildAvaloniaApp();
         if (StartMarker.Begin(typeof(Program).Assembly.GetName().Version?.ToString() ?? string.Empty))
         {
@@ -54,7 +56,9 @@ internal static class Program
             });
         }
 
-        return builder.StartWithClassicDesktopLifetime(args);
+        var exitCode = builder.StartWithClassicDesktopLifetime(args);
+        StartMarker.Succeeded(); // Wer TrackCore gleich nach dem Intro schließt, hat keinen Absturz erlebt.
+        return exitCode;
     }
 
     // Wird auch vom Designer und von den Headless-Tests benutzt.

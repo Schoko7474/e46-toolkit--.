@@ -57,45 +57,47 @@ public sealed class DigitalTwinTests
     {
         var (window, vm) = Ui.OpenMainWindow(Fast);
         await vm.Connection.ConnectCommand.ExecuteAsync(null);
-        vm.SelectedPage = vm.Faults;
+        var scan = vm.Scan;
+        vm.SelectedPage = scan;
         Ui.Pump();
-        var faults = vm.Faults;
-        faults.SimFaults.Single(f => f.Info.Fault == SimFault.EgrStuckOpen).IsActive = true;
-        faults.SimFaults.Single(f => f.Info.Fault == SimFault.LowBeamLeft).IsActive = true;
+        scan.Simulator.SimFaults.Single(f => f.Info.Fault == SimFault.EgrStuckOpen).IsActive = true;
+        scan.Simulator.SimFaults.Single(f => f.Info.Fault == SimFault.LowBeamLeft).IsActive = true;
         await Ui.WaitAsync(TimeSpan.FromSeconds(3.5));
 
-        await faults.ReadAllCommand.ExecuteAsync(null);
-        var entries = faults.Groups.SelectMany(g => g.Entries).ToList();
-        var egr = entries.Single(e => e.Code == "P0402");
+        await scan.ScanCommand.ExecuteAsync(null);
+        var egr = scan.Faults.Single(f => f.Code == "P0402");
         Assert.NotEmpty(egr.Causes);
-        Assert.NotEmpty(egr.Steps);
-        Assert.NotEmpty(egr.BeforeClear);
-        Assert.Contains(entries, e => e.EcuId == "LSZ" && e.Code == "21");
-        faults.SelectEntry(egr);
+        Assert.True(egr.Steps.Count > 1);
+        Assert.False(string.IsNullOrWhiteSpace(egr.Steps[^1].How)); // Hinweise vor dem Löschen
+        Assert.Contains(scan.Faults, f => f.EcuId == "LSZ" && f.Code == "21");
+
+        // Ein Klick auf die Kachel klappt die Fehler des Steuergeräts auf und springt hin.
         Ui.Pump();
+        var dde = scan.Modules.Single(m => m.EcuId == "DDE");
+        Ui.Click(window, Ui.FindView<VehicleScanView>(window).FindControl<ItemsControl>("ModuleTiles")!.ContainerFromItem(dde)!);
+        Assert.True(egr.IsExpanded);
         Ui.Screenshot(window, "07_fehlerspeicher_reparaturhilfe.png");
 
-        // Löschen ohne Bestätigung geht nicht; mit Bestätigung, aber Defekt noch drin: Fehler kommt sofort wieder.
-        var dde = faults.Groups.Single(g => g.Id == "DDE");
-        faults.RequestClear(dde);
-        Assert.False(faults.ConfirmClearCommand.CanExecute(null));
-        faults.ConfirmRepaired = true;
-        faults.ConfirmNoted = true;
-        await faults.ConfirmClearCommand.ExecuteAsync(null);
-        Assert.Null(faults.ErrorMessage);
-        Assert.True(faults.ClearResultIsBad);
-        Assert.Contains("P0402", faults.ClearResult);
+        // Ohne Bestätigung wird nichts gelöscht; mit Bestätigung, aber Defekt noch drin, ist der Fehler sofort wieder da.
+        scan.ClearModuleCommand.Execute(dde);
+        Assert.True(scan.HasPendingConfirmation);
+        scan.CancelConfirmCommand.Execute(null);
+        Assert.Contains(vm.State.Simulator!.Engine.Dtc.Entries, e => e.Code == 0x0402);
+        scan.ClearModuleCommand.Execute(dde);
+        await scan.ConfirmCommand.ExecuteAsync(null);
+        Assert.True(scan.MessageIsError);
+        Assert.Contains("Sofort wieder da: DDE 5.0 P0402", scan.Message);
+        var saved = Assert.Single(Directory.GetFiles(AppFolders.Get(AppFolders.Reports), "fehlerspeicher_*.txt"));
+        Assert.Contains("P0402", await File.ReadAllTextAsync(saved, TestContext.Current.CancellationToken));
 
-        // Repariert: jetzt bleibt der Speicher leer.
-        faults.RepairAll();
+        // Repariert: jetzt bleibt der Speicher leer, der andere Fehler steht weiter da.
+        scan.Simulator.RepairAll();
         await Ui.WaitAsync(TimeSpan.FromSeconds(0.5));
-        faults.RequestClear(dde);
-        faults.ConfirmRepaired = true;
-        faults.ConfirmNoted = true;
-        await faults.ConfirmClearCommand.ExecuteAsync(null);
-        Assert.False(faults.ClearResultIsBad, faults.ClearResult);
-        Assert.DoesNotContain(dde.Entries, e => e.Code == "P0402");
-        Assert.NotEmpty(Directory.GetFiles(AppFolders.Get("Berichte")));
+        scan.ClearModuleCommand.Execute(dde);
+        await scan.ConfirmCommand.ExecuteAsync(null);
+        Assert.False(scan.MessageIsError, scan.Message);
+        Assert.True(dde.IsOk);
+        Assert.Equal(["21"], scan.Faults.Select(f => f.Code));
 
         await vm.Connection.DisconnectCommand.ExecuteAsync(null);
     }
@@ -179,12 +181,12 @@ public sealed class DigitalTwinTests
         var viewport = view.FindControl<CarViewport>("Vehicle3D")!;
         Assert.Equal(CarScene.Showroom, viewport.Scene);
         Assert.Same(E46CoupeModel.Instance, viewport.EffectiveModel);
-        var faults = vm.Faults;
+        var faults = vm.Scan.Simulator;
         Assert.Equal(["Fehler auslösen: LMM", "Fehler: Ladedruck", "Fehler: Glühkerze"], faults.FaultTriggers.Take(3).Select(f => f.Label));
         Assert.Equal("Zufälligen M47TU-Fehler erzeugen", faults.RandomFaultTrigger.Label);
         Assert.Equal("LSZ 21", faults.FaultTriggers[^1].Code);
 
-        // Der Codier-Tab zeigt nur noch Fahrzeug und Codierung – „Fehler auslösen“ wohnt im Fehlerspeicher.
+        // Der Codier-Tab zeigt nur noch Fahrzeug und Codierung – „Fehler einbauen“ wohnt unter „Diagnose & Fehlerspeicher“.
         Assert.Null(view.FindControl<Control>("FaultTriggerList"));
         Assert.True(viewport.IsVisible);
 
@@ -231,23 +233,25 @@ public sealed class DigitalTwinTests
         await Ui.WaitUntilAsync(() => coding.Snapshot is { SpeedKmh: < 0.5 }, TimeSpan.FromSeconds(40), "ausrollen");
         Assert.Equal(0, coding.Snapshot!.Rpm);
 
-        // Fehler-Knöpfe im Fehlerspeicher: Code sofort im DDE-Speicher.
-        vm.SelectedPage = faults;
+        // Fehler-Knöpfe unter „Diagnose & Fehlerspeicher“: Code sofort im DDE-Speicher.
+        vm.SelectedPage = vm.Scan;
         Ui.Pump();
-        var faultView = Ui.FindView<FaultMemoryView>(window);
+        var faultView = Ui.FindView<VehicleScanView>(window);
         Assert.True(faultView.FindControl<Control>("FaultTriggerCard")!.IsVisible);
         await faults.TriggerFaultCommand.ExecuteAsync(faults.FaultTriggers[0]);
         Assert.Equal("P0101", faults.LastTriggeredFault!.Code);
-        Assert.Contains("Fehlerspeicher lesen", faults.FaultMessage, StringComparison.Ordinal);
+        Assert.Contains("Komplett-Fahrzeugscan starten", faults.FaultMessage, StringComparison.Ordinal);
         await faults.TriggerFaultCommand.ExecuteAsync(faults.FaultTriggers[1]);
         await faults.TriggerFaultCommand.ExecuteAsync(faults.FaultTriggers[2]);
         await faults.TriggerFaultCommand.ExecuteAsync(faults.RandomFaultTrigger);
         Assert.Equal("DDE", faults.LastTriggeredFault!.EcuId);
         Ui.Pump();
+        faultView.FindControl<Control>("FaultTriggerCard")!.BringIntoView();
+        Ui.Pump();
         Ui.Screenshot(window, "08b_fehler_ausloesen.png");
 
-        await vm.Faults.ReadAllCommand.ExecuteAsync(null);
-        var codes = vm.Faults.Groups.SelectMany(g => g.Entries).Select(e => e.Code).ToList();
+        await vm.Scan.ScanCommand.ExecuteAsync(null);
+        var codes = vm.Scan.Faults.Select(f => f.Code).ToList();
         Assert.Contains("P0101", codes);
         Assert.Contains("P0299", codes);
         Assert.Contains("P0672", codes);
@@ -255,13 +259,11 @@ public sealed class DigitalTwinTests
         // Reparieren und löschen.
         faults.RepairAllCommand.Execute(null);
         Assert.Empty(vm.State.Simulator!.Engine.ActiveFaults);
-        var dde = vm.Faults.Groups.Single(g => g.Id == "DDE");
-        vm.Faults.RequestClear(dde);
-        vm.Faults.ConfirmRepaired = true;
-        vm.Faults.ConfirmNoted = true;
-        await vm.Faults.ConfirmClearCommand.ExecuteAsync(null);
-        Assert.False(vm.Faults.ClearResultIsBad, vm.Faults.ClearResult);
-        Assert.Empty(dde.Entries);
+        vm.Scan.ClearAllCommand.Execute(null);
+        await vm.Scan.ConfirmCommand.ExecuteAsync(null);
+        Assert.False(vm.Scan.MessageIsError, vm.Scan.Message);
+        Assert.Empty(vm.Scan.Faults);
+        Assert.False(vm.Scan.CanClear);
     }
 
     [AvaloniaFact]
@@ -326,7 +328,7 @@ public sealed class DigitalTwinTests
         Assert.InRange(dyno.Result!.PeakPower.PowerPs, 178, 192);
         Assert.InRange(dyno.Result.PeakTorque.TorqueNm, 385, 410);
         Assert.StartsWith("gegenüber Serie +", dyno.ResultDelta);
-        view.FindControl<Avalonia.Controls.Border>("PowerCard")!.BringIntoView();
+        view.FindControl<Avalonia.Controls.Expander>("PowerCard")!.BringIntoView();
         Ui.Screenshot(window, "10_pruefstand_stage1.png");
 
         // Verändert, ohne Checksummen anzupassen: erst korrigieren, dann messen.

@@ -1,11 +1,16 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TrackCore.App.Services;
 using TrackCore.Core;
+using TrackCore.Core.Faults;
 using TrackCore.Core.Profiles;
+using TrackCore.Core.Service;
 using TrackCore.Diagnostics;
+using TrackCore.Protocols.Bus;
 
 namespace TrackCore.App.ViewModels;
 
@@ -13,7 +18,7 @@ namespace TrackCore.App.ViewModels;
 public sealed partial class ModuleTileViewModel(EcuDefinition ecu) : ViewModelBase
 {
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOk), nameof(IsStored), nameof(IsFaults), nameof(IsUnreadable), nameof(IsScanning), nameof(IsDim), nameof(StatusText), nameof(Address), nameof(IdentText), nameof(Note), nameof(HasNote), nameof(HasEntries), nameof(Entries))]
+    [NotifyPropertyChangedFor(nameof(IsOk), nameof(IsStored), nameof(IsFaults), nameof(IsUnreadable), nameof(IsScanning), nameof(IsDim), nameof(StatusText), nameof(Address), nameof(IdentText), nameof(Note), nameof(HasNote), nameof(HasEntries))]
     public partial ModuleScan Scan { get; set; } = new(ecu, ModuleState.Pending, [], [], null);
 
     public string EcuId { get; } = ecu.Id;
@@ -54,29 +59,47 @@ public sealed partial class ModuleTileViewModel(EcuDefinition ecu) : ViewModelBa
     public bool HasNote => !string.IsNullOrWhiteSpace(Scan.Note);
 
     public bool HasEntries => Scan.Entries.Count > 0;
-
-    public IReadOnlyList<FaultEntryViewModel> Entries => [.. Scan.Entries.Select(e => new FaultEntryViewModel(e, new Dictionary<string, LiveChipViewModel>()))];
 }
 
 /// <summary>
-/// Komplett-Fahrzeugscan: fragt mit einem Klick alle Steuergeräte ab, zeigt sie als Kacheln mit Ampel, löscht auf
-/// Wunsch alle Fehlerspeicher und scannt danach zur Kontrolle noch einmal. Von hier entsteht auch der Diagnosebericht.
+/// Diagnose &amp; Fehlerspeicher: fragt mit einem Klick alle Steuergeräte ab und zeigt sie als Kacheln mit Ampel. Darunter
+/// stehen nur die Fehler, die das Fahrzeug wirklich gemeldet hat, jeder mit Reparaturhilfe und Prüfplan (geführte
+/// Fehlersuche mit Live-Werten, Sprung zu Stellglied-Test, Log und Adaption, Bewertung je Schritt). Löscht auf Wunsch
+/// alle Fehlerspeicher und scannt danach zur Kontrolle noch einmal. Von hier entsteht auch der Diagnosebericht.
 /// </summary>
 public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
 {
+    private readonly Dictionary<string, LiveChipViewModel> _chips;
+    private readonly Dictionary<(string Ecu, int RawCode), FaultViewModel> _known = [];
+    private WorkshopJob _job;
+    private IDisposable? _subscription;
+    private bool _scanning;
+
     public VehicleScanViewModel(AppState state)
-        : base(state, "Komplett-Fahrzeugscan", "Icon.Scan")
+        : base(state, "Diagnose & Fehlerspeicher", "Icon.Scan")
     {
+        _job = state.Job;
+        _chips = state.Profile.Measurements.ToDictionary(m => m.Id, m => new LiveChipViewModel(m), StringComparer.Ordinal);
         Modules = [.. VehicleScanService.Plan(state.Vehicle, state.Profile).Select(e => new ModuleTileViewModel(e))];
-        Interfaces = InterfaceGuide.For(state.Vehicle);
+        Simulator = new FaultSimulatorViewModel(state);
+        ShowResult();
         State.PropertyChanged += OnStateChanged;
     }
 
     public string VehicleName => State.Vehicle.Name;
 
+    public string? DisconnectedHint => State.IsConnected ? null
+        : State.Job.IsSimulated || State.Job.LastScan is null
+            ? "Nicht verbunden: Der Scan läuft am virtuellen Fahrzeug. Für dein Auto zuerst unter „Verbindung“ das Kabel verbinden."
+            : "Nicht verbunden: Zu sehen ist der letzte Scan deines Fahrzeugs. Für einen neuen Scan unter „Verbindung“ neu verbinden.";
+
     public ObservableCollection<ModuleTileViewModel> Modules { get; }
 
-    public IReadOnlyList<InterfaceHint> Interfaces { get; }
+    /// <summary>Fehler aus dem letzten Lesen, vorhandene zuerst.</summary>
+    public ObservableCollection<FaultViewModel> Faults { get; } = [];
+
+    /// <summary>Fehler am virtuellen Fahrzeug einbauen.</summary>
+    public FaultSimulatorViewModel Simulator { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
@@ -88,10 +111,17 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
     public partial double Progress { get; private set; }
 
     [ObservableProperty]
-    public partial string Summary { get; private set; } = "Noch kein Scan. Zündung an, dann „Komplett-Fahrzeugscan starten“.";
+    public partial string Summary { get; private set; } = string.Empty;
+
+    /// <summary>Satz unter „Gefundene Fehler“.</summary>
+    [ObservableProperty]
+    public partial string FaultsHint { get; private set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanClear))]
     public partial bool HasFaults { get; private set; }
+
+    public bool CanClear => HasFaults && IsIdle && State.IsConnected;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReport))]
@@ -103,48 +133,78 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
     internal Func<string, CancellationToken, Task<string?>> PdfPrint { get; set; } = (html, token) => PdfPrinter.PrintAsync(html, token);
 
     [RelayCommand]
-    public Task ScanAsync() => RunAsync(async token =>
-    {
-        var scan = await ScanCoreAsync(token);
-        SetMessage($"Scan fertig in {scan.Duration.TotalSeconds:0} s.", false);
-    });
+    public Task ScanAsync() => RunAsync(ScanCoreAsync);
 
+    /// <summary>Einzelheiten zum Steuergerät zeigen und seine Fehler aufklappen.</summary>
     [RelayCommand]
-    public void SelectModule(ModuleTileViewModel tile) => SelectedModule = tile;
+    public void SelectModule(ModuleTileViewModel tile)
+    {
+        SelectedModule = tile;
+        foreach (var fault in Faults.Where(f => f.EcuId == tile.EcuId))
+        {
+            fault.IsExpanded = true;
+        }
+    }
 
     /// <summary>Alle Fehlerspeicher löschen (nach Rückfrage), danach automatisch der Kontroll-Scan.</summary>
     [RelayCommand]
     public void ClearAll()
     {
-        var modules = Modules.Where(m => m.HasEntries).ToList();
-        if (modules.Count == 0)
-        {
-            SetMessage("Es gibt nichts zu löschen. Erst scannen.", false);
-            return;
-        }
-
-        Ask(
-            $"{modules.Sum(m => m.Scan.Entries.Count)} Fehler in {modules.Count} Steuergeräten löschen ({string.Join(", ", modules.Select(m => m.Label))})? " +
-            "Erst löschen, wenn die Ursachen behoben sind. Die gefundenen Fehler bleiben im Diagnosebericht. Danach folgt ein Kontroll-Scan.",
-            token => ClearAsync([.. modules.Select(m => m.Scan)], fullScan: true, token));
+        var tiles = Modules.Where(m => m.HasEntries).ToList();
+        AskClear(
+            $"{Faults.Count} Fehler in {tiles.Count} Steuergeräten löschen ({string.Join(", ", tiles.Select(m => m.Label))})?",
+            "Danach folgt ein Kontroll-Scan.",
+            tiles,
+            fullScan: true);
     }
 
     [RelayCommand]
     public void ClearModule(ModuleTileViewModel? tile)
     {
-        if (tile is { HasEntries: true })
+        if (tile is not null)
         {
-            Ask(
-                $"Fehlerspeicher von {tile.Name} löschen ({tile.Scan.Entries.Count} Fehler)? Danach wird dieses Steuergerät neu gelesen.",
-                token => ClearAsync([tile.Scan], fullScan: false, token));
+            AskClear(
+                $"Fehlerspeicher von {tile.Name} löschen ({tile.Scan.Entries.Count} Fehler)?",
+                "Danach wird dieses Steuergerät neu gelesen.",
+                tile.HasEntries ? [tile] : [],
+                fullScan: false);
         }
     }
 
-    [RelayCommand]
-    public void OpenFaults(ModuleTileViewModel? tile) => State.RequestNavigation<FaultMemoryViewModel>(tile?.EcuId);
+    private void AskClear(string question, string afterwards, IReadOnlyList<ModuleTileViewModel> tiles, bool fullScan)
+    {
+        if (!State.IsConnected || tiles.Count == 0)
+        {
+            SetMessage(State.IsConnected ? "Es gibt nichts zu löschen. Erst scannen." : "Nicht verbunden. Zum Löschen unter „Verbindung“ neu verbinden und noch einmal scannen.", !State.IsConnected);
+            return;
+        }
 
+        Ask(
+            $"{question} Erst löschen, wenn die Ursachen behoben und die Hinweise im Prüfplan gelesen sind. " +
+            $"TrackCore sichert die Fehler vorher in einer Textdatei, im Diagnosebericht bleiben sie stehen. {afterwards}",
+            token => ClearAsync(tiles, fullScan, token));
+    }
+
+    /// <summary>Knopf eines Prüfschritts: zum Stellglied-Test, zum Log, zur Adaption oder das Steuergerät löschen.</summary>
     [RelayCommand]
-    public void OpenGuide(FaultEntryViewModel? entry) => State.RequestNavigation<GuideViewModel>(entry?.Entry);
+    public void RunStep(GuideStepViewModel? row)
+    {
+        switch (row?.Step)
+        {
+            case { Kind: GuideStepKind.Actuator } step when WorkshopCatalog.FindTest(State.Vehicle, step.TargetId) is { } test:
+                State.RequestNavigation<ActuatorViewModel>(test);
+                break;
+            case { Kind: GuideStepKind.Adaptation } step when WorkshopCatalog.FindAdaptation(State.Vehicle, step.TargetId) is { } adaptation:
+                State.RequestNavigation<ActuatorViewModel>(adaptation);
+                break;
+            case { Kind: GuideStepKind.Log } step:
+                State.RequestNavigation<LogViewerViewModel>(step.Signals);
+                break;
+            case { Kind: GuideStepKind.Clear }:
+                ClearModule(Modules.FirstOrDefault(m => Faults.Any(f => f.EcuId == m.EcuId && f.Steps.Contains(row))));
+                break;
+        }
+    }
 
     [RelayCommand]
     public Task CreateReportAsync() => RunAsync(async token =>
@@ -189,14 +249,51 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
 
     protected override void OnActivated()
     {
+        Simulator.Refresh();
         ShowJob();
-        if (State.TakeArgument<string>() is { } ecuId)
+        Resubscribe();
+        if (State.TakeArgument<string>() is { } ecuId && Modules.FirstOrDefault(m => m.EcuId == ecuId) is { } tile)
         {
-            SelectedModule = Modules.FirstOrDefault(m => m.EcuId == ecuId);
+            _ = OpenModuleAsync(tile);
         }
     }
 
-    private async Task<VehicleScan> ScanCoreAsync(CancellationToken token)
+    protected override void OnDeactivated() => Resubscribe();
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(IsBusy))
+        {
+            // Während eines Scans ruhen die Live-Werte, sonst dauert er länger.
+            OnPropertyChanged(nameof(CanClear));
+            Resubscribe();
+        }
+    }
+
+    /// <summary>Aus dem Stage-Check geöffnet: dieses Steuergerät gleich lesen und seine Fehler aufklappen.</summary>
+    private async Task OpenModuleAsync(ModuleTileViewModel tile)
+    {
+        if (State.IsConnected && tile.Scan.Ecu.Faults is not null)
+        {
+            await RunAsync(async token =>
+            {
+                await ReadModuleAsync(await BusAsync(), tile, token);
+                ShowResult();
+            });
+        }
+
+        SelectModule(tile);
+    }
+
+    private async Task ReadModuleAsync(DiagnosticBus bus, ModuleTileViewModel tile, CancellationToken token)
+    {
+        var result = await new FaultMemoryService(bus, State.Knowledge).ReadAsync(tile.Scan.Ecu, token);
+        State.Job.Update(result);
+        tile.Scan = tile.Scan with { State = VehicleScanService.StateOf(result), Entries = result.Entries, Note = result.Error };
+    }
+
+    private async Task ScanCoreAsync(CancellationToken token)
     {
         var bus = await BusAsync();
         var service = new VehicleScanService(bus, State.Knowledge);
@@ -208,52 +305,68 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
 
         var done = 0;
         Progress = 0;
+        _scanning = true;
+        ShowResult();
         try
         {
-            var scan = await service.RunAsync(plan, new Progress<ModuleScan>(m =>
+            State.Job.AddScan(await service.RunAsync(plan, new Progress<ModuleScan>(m =>
             {
                 Modules.First(t => t.EcuId == m.Ecu.Id).Scan = m;
                 if (m.State != ModuleState.Scanning)
                 {
                     Progress = 100.0 * ++done / plan.Count;
+                    ShowResult();
                 }
-            }), token);
-            State.Job.AddScan(scan);
-            return scan;
+            }), token));
         }
         finally
         {
             // Auch nach einem Abbruch: letzter vollständiger Stand statt halb gefüllter Kacheln.
+            _scanning = false;
             ShowJob();
+            if (Faults.Count == 1)
+            {
+                Faults[0].IsExpanded = true;
+            }
         }
     }
 
-    private async Task ClearAsync(IReadOnlyList<ModuleScan> modules, bool fullScan, CancellationToken token)
+    private async Task ClearAsync(IReadOnlyList<ModuleTileViewModel> tiles, bool fullScan, CancellationToken token)
     {
         var bus = await BusAsync();
         var service = new VehicleScanService(bus, State.Knowledge);
+
+        // Erst sichern: Klappt das nicht, wird auch nichts gelöscht.
+        var report = await SaveFaultsAsync($"vor dem Löschen ({string.Join(", ", tiles.Select(t => t.Label))})", token);
         SetMessage("Fehlerspeicher werden gelöscht …", false);
-        var cleared = await service.ClearAsync(modules, token);
+        var cleared = await service.ClearAsync([.. tiles.Select(t => t.Scan)], token);
         foreach (var result in cleared)
         {
             State.Job.AddCleared(result.Ecu, result.Before, result.Error);
         }
 
-        // Kurz warten, damit die Eigendiagnose neu prüfen kann, dann kontrollieren.
-        await Task.Delay(State.IsSimulation ? 1500 : 3000, token);
-        if (fullScan)
+        try
         {
-            await ScanCoreAsync(token);
-        }
-        else
-        {
-            var faults = new FaultMemoryService(bus, State.Knowledge);
-            foreach (var module in modules)
+            // Kurz warten, damit die Eigendiagnose neu prüfen kann, dann kontrollieren.
+            await Task.Delay(State.IsSimulation ? 1500 : 3000, token);
+            if (fullScan)
             {
-                State.Job.Update(await faults.ReadAsync(module.Ecu, token));
+                await ScanCoreAsync(token);
             }
+            else
+            {
+                foreach (var tile in tiles)
+                {
+                    await ReadModuleAsync(bus, tile, token);
+                }
 
-            ShowJob();
+                ShowResult();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            SetMessage("Gelöscht, aber die Kontrolle wurde abgebrochen. Die Anzeige zeigt noch den Stand vor dem Löschen, bitte neu scannen.", true);
+            return;
         }
 
         var before = cleared.Where(c => c.Error is null).SelectMany(c => c.Before.Select(e => (c.Ecu.Id, e.Code))).ToHashSet();
@@ -270,28 +383,140 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
             text += $" Nicht gelöscht: {string.Join(", ", refused)} (Steuergerät hat abgelehnt).";
         }
 
-        SetMessage(back.Count + refused.Count == 0 ? $"{text} Kontroll-Scan ohne diese Fehler." : text, back.Count + refused.Count > 0);
+        if (back.Count + refused.Count == 0)
+        {
+            text += " Kontroll-Scan ohne diese Fehler.";
+        }
+
+        SetMessage($"{text} Stand vor dem Löschen: {report}", back.Count + refused.Count > 0);
+    }
+
+    /// <summary>Hält alle gelesenen Fehler mit Umgebungsdaten in einer Textdatei fest.</summary>
+    private async Task<string> SaveFaultsAsync(string label, CancellationToken token)
+    {
+        var text = new StringBuilder();
+        text.AppendLine(CultureInfo.InvariantCulture, $"TrackCore – Fehlerspeicher {label}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{DateTime.Now:dd.MM.yyyy HH:mm:ss} · {VehicleName} · {(State.IsSimulation ? "Simulator" : "Fahrzeug")}");
+        text.AppendLine("Hinweis: Code-Zuordnung am echten Fahrzeug noch unbestätigt.");
+        text.AppendLine();
+        foreach (var tile in Modules)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"{tile.Name}: {tile.StatusText}{(tile.HasNote ? " – " + tile.Note : string.Empty)}");
+            foreach (var fault in Faults.Where(f => f.EcuId == tile.EcuId))
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {fault.Code}  {fault.Title}  [{fault.Summary}]");
+                if (fault.EnvironmentText is { } environment)
+                {
+                    text.AppendLine(CultureInfo.InvariantCulture, $"        {environment}");
+                }
+            }
+        }
+
+        var path = Path.Combine(AppFolders.Get(AppFolders.Reports), $"fehlerspeicher_{DateTime.Now:yyyyMMdd_HHmmss_fff}.txt");
+        await File.WriteAllTextAsync(path, text.ToString(), token);
+        return path;
     }
 
     private void ShowJob()
     {
-        if (State.Job.LastScan is not { } scan)
+        foreach (var tile in Modules)
         {
-            HasFaults = false;
-            Summary = "Noch kein Scan. Zündung an, dann „Komplett-Fahrzeugscan starten“.";
+            tile.Scan = State.Job.LastScan?.Modules.FirstOrDefault(m => m.Ecu.Id == tile.EcuId)
+                        ?? (tile.IsScanning ? tile.Scan with { State = ModuleState.Pending } : tile.Scan);
+        }
+
+        ShowResult();
+    }
+
+    /// <summary>Fehlerliste und Zusammenfassung folgen den Kacheln.</summary>
+    private void ShowResult()
+    {
+        if (!ReferenceEquals(_job, State.Job))
+        {
+            // Neuer Auftrag (Simulator neu gestartet oder anderes Fahrzeug): alte Bewertungen gelten nicht mehr.
+            _job = State.Job;
+            _known.Clear();
+        }
+
+        var faults = Modules.SelectMany(m => m.Scan.Entries).OrderBy(e => e.State == DtcState.Present ? 0 : 1).Select(FaultFor).ToList();
+        if (!faults.SequenceEqual(Faults))
+        {
+            Faults.Clear();
+            foreach (var fault in faults)
+            {
+                Faults.Add(fault);
+            }
+
+            Resubscribe();
+        }
+
+        HasFaults = Faults.Count > 0;
+        var read = Modules.Where(m => m.Scan.State is not (ModuleState.Pending or ModuleState.Scanning)).ToList();
+        var reachable = read.Count(m => m.Scan.Reachable);
+        var unreadable = read.Count(m => m.IsUnreadable);
+        var found = (HasFaults ? $"{Faults.Count} Fehler gespeichert" : "keine Fehler gespeichert") +
+                    (unreadable == 0 ? "." : $", {unreadable} Fehlerspeicher nicht lesbar.");
+        Summary = read.Count == Modules.Count ? $"{reachable} von {Modules.Count} Steuergeräten erreichbar, {found}"
+            : read.Count > 0 ? $"{(_scanning ? "Scan läuft: " : string.Empty)}{read.Count} von {Modules.Count} Steuergeräten abgefragt, {found}"
+            : _scanning ? "Scan läuft …"
+            : "Noch kein Scan. Zündung an, dann „Komplett-Fahrzeugscan starten“.";
+        FaultsHint = HasFaults ? "Fehler anklicken: Der Prüfplan öffnet sich direkt darunter."
+            : read.Count == 0 ? "Nach dem Scan stehen hier nur die Fehler, die im Fahrzeug wirklich gespeichert sind."
+            : reachable == 0 ? "Es hat kein Steuergerät geantwortet. Zündung und Kabel prüfen."
+            : unreadable > 0 ? "In den lesbaren Steuergeräten ist kein Fehler gespeichert."
+            : "Kein Fehler gespeichert.";
+    }
+
+    /// <summary>Derselbe Fehler behält über mehrere Scans seine Bewertungen und bleibt auf- oder zugeklappt.</summary>
+    private FaultViewModel FaultFor(FaultEntry entry)
+    {
+        if (_known.TryGetValue((entry.Ecu.Id, entry.RawCode), out var known))
+        {
+            known.Entry = entry;
+            return known;
+        }
+
+        var fault = new FaultViewModel(entry, State.Vehicle, _chips);
+        fault.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(FaultViewModel.IsExpanded))
+            {
+                Resubscribe();
+            }
+            else if (e.PropertyName == nameof(FaultViewModel.ProgressText))
+            {
+                _job.SetGuide(fault.EcuId, new GuideRecord(
+                    fault.EcuLabel, fault.Code, fault.Title, [.. fault.Steps.Select(s => new GuideStepRecord(s.Title, s.Verdict, s.Note.Trim()))]));
+            }
+        };
+        return _known[(entry.Ecu.Id, entry.RawCode)] = fault;
+    }
+
+    /// <summary>Live-Werte nur für die aufgeklappten Fehler abfragen.</summary>
+    private void Resubscribe()
+    {
+        _subscription?.Dispose();
+        _subscription = null;
+        var ids = Faults.Where(f => f.IsExpanded).SelectMany(f => f.Steps).SelectMany(s => s.Live).Select(c => c.Id).Distinct(StringComparer.Ordinal).ToList();
+        if (!IsActive || IsBusy || ids.Count == 0)
+        {
             return;
         }
 
-        foreach (var tile in Modules)
+        _subscription = State.Hub.Subscribe(ids, sample =>
         {
-            tile.Scan = scan.Modules.FirstOrDefault(m => m.Ecu.Id == tile.EcuId) ?? tile.Scan;
-        }
-
-        HasFaults = scan.FaultCount > 0;
-        var unreadable = scan.Modules.Count(m => m.State == ModuleState.Unreadable);
-        Summary = $"{scan.Reachable} von {scan.Modules.Count} Steuergeräten erreichbar, " +
-                  (scan.FaultCount == 0 ? "keine Fehler gespeichert" : $"{scan.FaultCount} Fehler gespeichert") +
-                  (unreadable == 0 ? "." : $", {unreadable} Fehlerspeicher nicht lesbar.");
+            foreach (var id in ids)
+            {
+                if (sample.Values.TryGetValue(id, out var value))
+                {
+                    _chips[id].Update(value);
+                }
+                else if (sample.Errors.TryGetValue(id, out var error))
+                {
+                    _chips[id].ValueText = error;
+                }
+            }
+        }, TimeSpan.FromMilliseconds(250));
     }
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
@@ -302,6 +527,14 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
         }
 
         OnPropertyChanged(nameof(IsLiveVehicle));
+        OnPropertyChanged(nameof(DisconnectedHint));
+        OnPropertyChanged(nameof(CanClear));
+        Simulator.Refresh();
+        foreach (var chip in _chips.Values)
+        {
+            chip.ValueText = "–";
+        }
+
         if (State.Job.LastScan is null && !IsBusy)
         {
             foreach (var tile in Modules)
