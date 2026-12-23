@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>TrackCore.App</RootNamespace>
+    <AssemblyName>TrackCore</AssemblyName>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <Description>Desktop-App (Avalonia): Verbindung, Tacho, Live-Daten, Fehlerspeicher, Codierung, Prüfstand, Trace.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="ScottPlot.Avalonia" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TrackCore.Core\TrackCore.Core.csproj" />
+    <ProjectReference Include="..\TrackCore.Protocols\TrackCore.Protocols.csproj" />
+    <ProjectReference Include="..\TrackCore.Transport\TrackCore.Transport.csproj" />
+    <ProjectReference Include="..\TrackCore.Simulator\TrackCore.Simulator.csproj" />
+    <ProjectReference Include="..\TrackCore.Diagnostics\TrackCore.Diagnostics.csproj" />
+    <ProjectReference Include="..\TrackCore.Tuning\TrackCore.Tuning.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\app.ico" />
+    <AvaloniaResource Include="Assets\Fonts\*.ttf" />
+    <EmbeddedResource Include="..\..\docs\img\logo.svg" LogicalName="logo.svg" />
+    <None Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Lizenzen\Barlow-OFL.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TrackCore.App.Tests" />
+  </ItemGroup>
+</Project>

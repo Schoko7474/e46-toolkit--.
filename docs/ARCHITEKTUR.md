@@ -3,7 +3,7 @@
 App-Name: **TrackCore** (markenneutral, bis Version 0.6 „Fluxbolt“). Das Logo – Sechskant, Tacho-Ring, Blitz – zeichnet
 `tools/make_icon.py`; daraus entstehen `Brand.axaml` (App), `app.ico` (16–256 px, kleine Größen vereinfacht) und
 `docs/img/logo.svg`.
-Die Lösung heißt intern weiter `E46Toolkit.slnx`, die Projekte `E46.*` – das Fahrzeug ist ein
+Die Lösung heißt intern weiter `TrackCore.slnx`, die Projekte `E46.*` – das Fahrzeug ist ein
 Profil, kein Produktname.
 
 Stand (Version 0.9.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
@@ -25,35 +25,37 @@ Referenzfahrzeug ist der BMW E46 320cd von 2004, M47D20TÜ (M47TU, 150 PS), Moto
 ## 1. Überblick
 
 ```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ E46.App (Avalonia, MVVM)                    E46.Cli (Kommandozeile „e46“)      │
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ TrackCore.App (Avalonia, MVVM)              TrackCore.Cli (Kommandozeile)      │
 │  Verbindung · Tacho · Live-Daten ·          ports · profile · scan · live ·    │
-│  Fehlerspeicher · Codierung & Fahrzeug ·    probe · fehler · pruefstand        │
-│  Service & Check · Prüfstand · Timer ·      fahrzeuge                         │
-│  Kennfeld-Werkstatt · Stage-Check · Telegramme (LiveDataHub)                  │
-└───────┬──────────────────────────────────────────┬──────────────────┬────────┘
+│  Fehlerspeicher · Codierung & Fahrzeug ·    probe · fehler · pruefstand ·      │
+│  Service & Check · Prüfstand · Timer ·      fahrzeuge                          │
+│  Kennfeld-Werkstatt · Stage-Check · Telegramme (LiveDataHub)                   │
+└───────┬──────────────────────────────────────────┬──────────────────┬──────────┘
         │                                          │                  │
-┌───────▼──────────────────────────────────────────▼───────┐ ┌────────▼────────┐
-│ E46.Diagnostics  VehicleDetector · EcuScanner · Live ·   │ │ E46.Tuning       │
-│  FaultMemoryService · CodingService · CsvRecorder · Probe│ │ SimBin · Dyno ·  │
-└───────┬──────────────────────────────────────────────────┘ │ DamageMonitor ·  │
-        │                                                    │ ApprovalStore    │
-┌───────▼──────────────────────────────────────────────────┐ └────────┬────────┘
-│ E46.Protocols  DiagnosticBus (Sperre, Policy je Anfrage, │          │
-│  Wiederholung, Keepalive) · DS2 · KWP2000 · KLineLink ·  │          │
-│  Gateways: ENET · CAN (D-CAN, TP2.0, UDS) · KWP1281      │          │
+┌───────▼──────────────────────────────────────────▼───────┐ ┌────────▼──────────┐
+│ TrackCore.Diagnostics  VehicleDetector · EcuScanner ·    │ │ TrackCore.Tuning  │
+│  Live · FaultMemoryService · CodingService ·             │ │ SimBin · Dyno ·   │
+│  CsvRecorder · Probe                                     │ │ DamageMonitor ·   │
+└───────┬──────────────────────────────────────────────────┘ │ ApprovalStore     │
+        │                                                    └────────┬──────────┘
+┌───────▼──────────────────────────────────────────────────┐          │
+│ TrackCore.Protocols  DiagnosticBus (Sperre, Policy je    │          │
+│  Anfrage, Wiederholung, Keepalive) · DS2 · KWP2000 ·     │          │
+│  KLineLink · Gateways: ENET · CAN (D-CAN, TP2.0, UDS) ·  │          │
+│  KWP1281                                                 │          │
 └───────┬──────────────────────────────────────────────────┘          │
         │ IKLineTransport (Bytes, Baudrate/Parität, Fast-Init)        │
    ┌────┴─────────────────────────┐                                   │
-┌──▼─────────────────────────┐ ┌──▼─────────────────────────────────────▼──────┐
-│ E46.Transport              │ │ E46.Simulator  VirtualKLineBus ·               │
-│ SerialKLineTransport (FTDI)│ │ DDE/GM5/LSZ/Kombi · EngineModel (Kennlinien,   │
-│ PortDiscovery (Latenz)     │ │ Defekte, Eigendiagnose) · BodyModel (ZV, Licht)│
-└────────────────────────────┘ └────────────────────────────────────────────────┘
-        │                                          │
-┌───────▼──────────────────────────────────────────▼────────────────────────────┐
-│ E46.Core  Fahrzeugprofil (JSON) · Fehlercode-Wissen · Codier-Katalog ·          │
-│           Kennlinien (TuneMap) · Wertecodierung · Trace · Transport-Vertrag     │
+┌──▼─────────────────────────┐ ┌──▼───────────────────────────────────▼──────────┐
+│ TrackCore.Transport        │ │ TrackCore.Simulator  VirtualKLineBus ·          │
+│ SerialKLineTransport (FTDI)│ │ DDE/GM5/LSZ/Kombi · EngineModel (Kennlinien,    │
+│ PortDiscovery (Latenz)     │ │ Defekte, Eigendiagnose) · BodyModel (ZV, Licht) │
+└───────┬────────────────────┘ └──────────────────┬──────────────────────────────┘
+        │                                         │
+┌───────▼─────────────────────────────────────────▼──────────────────────────────┐
+│ TrackCore.Core  Fahrzeugprofil (JSON) · Fehlercode-Wissen · Codier-Katalog ·   │
+│           Kennlinien (TuneMap) · Wertecodierung · Trace · Transport-Vertrag    │
 └────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -87,16 +89,16 @@ Grundsätze:
 
 | Projekt | Aufgabe |
 |---|---|
-| `src/E46.Core` | Fahrzeuge (`VehicleCatalog`: neun Referenzfahrzeuge mit eigenen Kennlinien, dazu `Vehicles/Data/generations.txt` und `models.txt`; `VehicleSelection` für die Auswahlstufen, `EcuFamilies`), `VinDecoder`, Fahrzeugprofile (Laden + strenge Prüfung), Wert-/Ident-Codierung, Trace-Puffer, Hex-Hilfen, Transport-Vertrag `IKLineTransport`, `LineSettings`, Fehlercodes (SAE J2012) + Reparaturwissen (`Faults/dtc_m47tu.json`, `dtc_pd.json`, `dtc_petrol.json`), VAG-Messwertformeln (`VagFormula`), Codier-Katalog (42 Funktionen), Kennlinien `TuneMap`, Lichtspiel (`Lighting/LightShow`), Service-Telegramme |
-| `src/E46.Protocols` | Gateways für D-CAN, ENET, TP2.0, UDS und KWP1281, SLCAN-Treiber, ISO-TP, DS2- und KWP2000-Rahmen, Clients, `KLineLink` (Echo-Behandlung), `DiagnosticBus` (Sperre, Policy, Wiederholung, Sitzungen, Keepalive), Fehlerklassen |
-| `src/E46.Transport` | `SerialKLineTransport` (Lese-Thread, Fast-Init über Break), `PortDiscovery` (FTDI-Erkennung, Latenz-Timer aus der Registry) |
-| `src/E46.Simulator` | Virtuelle K-Line je Fahrzeug (DDE per KWP2000, Karosserie-Steuergeräte per DS2), Motormodell mit Antriebsstrang und DPF (Common-Rail, Pumpe-Düse und Turbo-Benziner), 18 typische Defekte (Auswahl je Fahrzeug) mit Eigendiagnose, Karosserie (ZV, Licht, Blinker, Kombi, IHKA, PDC) mit Codierspeicher, Service-Modell (km und FIN je Steuergerät, CBS/SIA, Batterie/IBS), Fehler-Einspeisung |
-| `src/E46.Diagnostics` | Automatische Erkennung (`Detection/`), Steuergeräte-Suche, Live-Daten-Schleife (blockweise), Fehlerspeicher lesen/löschen, Codieren mit Backup und Rücklese-Vergleich, Service-Client (km/FIN lesen, Service, Batterie, DPF), Injektor-Abgleich (`InjectorBalance`), Stage-Check (`StageCheck`, `StageReport`), CSV-Aufzeichnung, Probe-Werkzeug für das echte Fahrzeug |
-| `src/E46.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste; `EcuFiles/` für echte .bin-Dateien (Kennung, Vergleich, Kennfeldsuche, Definitionen, Motorschutz, Prüfsummen) |
-| `src/E46.Cli` | Kommandozeile `e46` |
-| `src/E46.App` | Desktop-App `TrackCore.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
-| `tests/E46.Tests` | 535 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt, Stage-Check |
-| `tests/E46.App.Tests` | 111 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
+| `src/TrackCore.Core` | Fahrzeuge (`VehicleCatalog`: neun Referenzfahrzeuge mit eigenen Kennlinien, dazu `Vehicles/Data/generations.txt` und `models.txt`; `VehicleSelection` für die Auswahlstufen, `EcuFamilies`), `VinDecoder`, Fahrzeugprofile (Laden + strenge Prüfung), Wert-/Ident-Codierung, Trace-Puffer, Hex-Hilfen, Transport-Vertrag `IKLineTransport`, `LineSettings`, Fehlercodes (SAE J2012) + Reparaturwissen (`Faults/dtc_m47tu.json`, `dtc_pd.json`, `dtc_petrol.json`), VAG-Messwertformeln (`VagFormula`), Codier-Katalog (42 Funktionen), Kennlinien `TuneMap`, Lichtspiel (`Lighting/LightShow`), Service-Telegramme |
+| `src/TrackCore.Protocols` | Gateways für D-CAN, ENET, TP2.0, UDS und KWP1281, SLCAN-Treiber, ISO-TP, DS2- und KWP2000-Rahmen, Clients, `KLineLink` (Echo-Behandlung), `DiagnosticBus` (Sperre, Policy, Wiederholung, Sitzungen, Keepalive), Fehlerklassen |
+| `src/TrackCore.Transport` | `SerialKLineTransport` (Lese-Thread, Fast-Init über Break), `PortDiscovery` (FTDI-Erkennung, Latenz-Timer aus der Registry) |
+| `src/TrackCore.Simulator` | Virtuelle K-Line je Fahrzeug (DDE per KWP2000, Karosserie-Steuergeräte per DS2), Motormodell mit Antriebsstrang und DPF (Common-Rail, Pumpe-Düse und Turbo-Benziner), 18 typische Defekte (Auswahl je Fahrzeug) mit Eigendiagnose, Karosserie (ZV, Licht, Blinker, Kombi, IHKA, PDC) mit Codierspeicher, Service-Modell (km und FIN je Steuergerät, CBS/SIA, Batterie/IBS), Fehler-Einspeisung |
+| `src/TrackCore.Diagnostics` | Automatische Erkennung (`Detection/`), Steuergeräte-Suche, Live-Daten-Schleife (blockweise), Fehlerspeicher lesen/löschen, Codieren mit Backup und Rücklese-Vergleich, Service-Client (km/FIN lesen, Service, Batterie, DPF), Injektor-Abgleich (`InjectorBalance`), Stage-Check (`StageCheck`, `StageReport`), CSV-Aufzeichnung, Probe-Werkzeug für das echte Fahrzeug |
+| `src/TrackCore.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste; `EcuFiles/` für echte .bin-Dateien (Kennung, Vergleich, Kennfeldsuche, Definitionen, Motorschutz, Prüfsummen) |
+| `src/TrackCore.Cli` | Kommandozeile `trackcore-cli` |
+| `src/TrackCore.App` | Desktop-App `TrackCore.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
+| `tests/TrackCore.Tests` | 535 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt, Stage-Check |
+| `tests/TrackCore.App.Tests` | 111 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 
@@ -173,7 +175,7 @@ Fehlercodes sind auf diesem Weg BMW-Nummern, keine P-Codes.
 **Messwerte lesen:** `2C 10 <Kennung> …` (eine bis zehn Kennungen zu 2 Byte) → `6C 10 <Wert> …` (je 2 Byte, High zuerst).
 Zehn Werte passen in ein Telegramm, das ergibt mit dem zweiten Block rund fünf Messungen je Sekunde.
 
-### Gateways (`E46.Protocols/Gateway`)
+### Gateways (`TrackCore.Protocols/Gateway`)
 
 Oberhalb von `IKLineTransport` bleibt alles gleich: `DiagnosticBus`, Policy, Fehlerspeicher und Live-Daten
 arbeiten immer mit KWP-Rahmen. Ein `GatewayTransport` nimmt den Rahmen entgegen, übersetzt ihn und liefert die
@@ -295,7 +297,7 @@ SHA-256 als „gesperrt“ oder „Prüfstand bestanden“ eingetragen. Eine Spe
 Erst eine geänderte Datei (neuer Hash) bekommt eine neue Chance. „Bestanden“ gilt für das Motormodell und ist
 **keine** Freigabe für ein echtes Fahrzeug.
 
-Die **Kennfeld-Werkstatt** (`E46.Tuning/EcuFiles`) bearbeitet echte .bin-Dateien und spricht nie mit dem Fahrzeug:
+Die **Kennfeld-Werkstatt** (`TrackCore.Tuning/EcuFiles`) bearbeitet echte .bin-Dateien und spricht nie mit dem Fahrzeug:
 
 | Schritt | Klasse | Regel |
 |---|---|---|
@@ -359,7 +361,7 @@ Performance-Timer, Kennfeld-Werkstatt oder Stage-Check an und zeigt den Hinweis 
 Kommandozeile lehnt `pruefstand` ab, und das Hardware-Setup bleibt Serie. Am Zugriff auf das echte Fahrzeug ändert
 die Freigabe nichts.
 
-### Profile (`src/E46.Core/Profiles/`)
+### Profile (`src/TrackCore.Core/Profiles/`)
 
 `e46_m47tu.json` (E46 320cd), `e46_m57tu.json` (E46 330d), `e91_n47.json` (E91 318d),
 `e90_n54.json` (E90/E92 335i), `f06_n57.json` (F06 640d), `golf4_arl.json`, `golf5_bkd.json` und
@@ -450,7 +452,7 @@ Klemme 15, Zentralverriegelung (GM5), Licht und Blinker (LSZ) und Kombi lesen ih
 | Kaltüberwachung | LSZ | Lampendefekt wird auch bei ausgeschaltetem Licht erkannt |
 | Digitale Geschwindigkeit | Kombi | „xx km/h“ im Display |
 
-### Prüfstand, Datenstände und Schadensmodell (`E46.Tuning`)
+### Prüfstand, Datenstände und Schadensmodell (`TrackCore.Tuning`)
 
 - **Simulator-Datenstand (.bin, 64 KiB):** Kennung `E46-SIM-DDE` / `1037SIM001`, Beschreibung,
   Kennlinienbereich `0x1000–0x1FFF`, Programmcode `0x2000–0xEFFF`, zwei Checksummen wie bei
@@ -690,15 +692,15 @@ ab. Ergebnisse gehen per Dispatcher auf den UI-Thread.
 ## 10. Kommandozeile
 
 ```
-e46 ports                                   COM-Ports (FTDI markiert, Latenz)
-e46 fahrzeuge                               Fahrzeuge mit Kabel-Schalterstellung
-e46 profile                                 Profil mit verified-Status
-e46 scan  [--port COM3]                     Steuergeräte suchen
-e46 live  [--port COM3] --values rpm,boost_act --csv lauf.csv --duration 30
-e46 probe --port COM3 --ecu DDE --detect --lids 00-FF --ident 80-9F --out probe.json
-e46 fehler [--port COM3] [--defekt VntVacuumLeak]   Fehlerspeicher mit Reparaturhilfe
-e46 pruefstand --preset serie|stage1|stage2|motorschaden [--export datei.bin]
-e46 pruefstand --bin datei.bin              Datei prüfen und messen (Exit-Code 2 bei Schaden)
+trackcore-cli ports                                   COM-Ports (FTDI markiert, Latenz)
+trackcore-cli fahrzeuge                               Fahrzeuge mit Kabel-Schalterstellung
+trackcore-cli profile                                 Profil mit verified-Status
+trackcore-cli scan  [--port COM3]                     Steuergeräte suchen
+trackcore-cli live  [--port COM3] --values rpm,boost_act --csv lauf.csv --duration 30
+trackcore-cli probe --port COM3 --ecu DDE --detect --lids 00-FF --ident 80-9F --out probe.json
+trackcore-cli fehler [--port COM3] [--defekt VntVacuumLeak]   Fehlerspeicher mit Reparaturhilfe
+trackcore-cli pruefstand --preset serie|stage1|stage2|motorschaden [--export datei.bin]
+trackcore-cli pruefstand --bin datei.bin              Datei prüfen und messen (Exit-Code 2 bei Schaden)
 ```
 
 `--fahrzeug id` wählt das Fahrzeug (Standard `e46-320cd`), `--baujahr` das Baujahr. Am Kabel liest die CLI nur E46-Diesel über K-Line. Ohne `--port` arbeitet die CLI **immer** mit dem Simulator. `--trace datei.txt` schreibt den
@@ -715,11 +717,11 @@ kann die Fahrgestellnummer enthalten).
 
 1. FTDI-Latenz auf 1 ms stellen (siehe Abschnitt 4), Kabel-Schalter auf K-Line.
 2. Ladegerät anschließen, Zündung an (Klemme 15), Motor aus.
-3. `e46 ports` → COM-Port des Kabels notieren.
-4. `e46 scan --port COM3 --trace scan.txt`
+3. `trackcore-cli ports` → COM-Port des Kabels notieren.
+4. `trackcore-cli scan --port COM3 --trace scan.txt`
    - Keine Antwort? Echo-Einstellung (`--echo on/off`) und `--dtr`/`--rts` probieren.
-5. `e46 probe --port COM3 --ecu DDE --detect --lids 00-FF --ident 80-9F --out dde.json --trace probe.txt`
-6. Motor im Leerlauf: `e46 live --port COM3 --duration 30 --csv leerlauf.csv`
+5. `trackcore-cli probe --port COM3 --ecu DDE --detect --lids 00-FF --ident 80-9F --out dde.json --trace probe.txt`
+6. Motor im Leerlauf: `trackcore-cli live --port COM3 --duration 30 --csv leerlauf.csv`
    - Plausibel? Drehzahl ~800 1/min, Kühlmittel wie im Kombi, Batteriespannung ~14 V.
 7. `scan.txt`, `probe.txt`, `dde.json` und `leerlauf.csv` zurückgeben: Damit werden
    Adressen, Blöcke und Byte-Positionen im Profil korrigiert und auf `verified: true`
@@ -746,14 +748,14 @@ mit „unbestätigt“-Markierung können falsch umgerechnet sein.
 ## 13. Bauen und Testen
 
 ```
-dotnet build E46Toolkit.slnx
-dotnet test  E46Toolkit.slnx
-dotnet run --project src/E46.App
-dotnet run --project src/E46.Cli -- scan
+dotnet build TrackCore.slnx
+dotnet test  TrackCore.slnx
+dotnet run --project src/TrackCore.App
+dotnet run --project src/TrackCore.Cli -- scan
 ```
 
-UI-Screenshots erzeugen: Umgebungsvariable `E46_SCREENSHOT_DIR` auf einen Ordner setzen und
-`dotnet test tests/E46.App.Tests` ausführen.
+UI-Screenshots erzeugen: Umgebungsvariable `TRACKCORE_SCREENSHOT_DIR` auf einen Ordner setzen und
+`dotnet test tests/TrackCore.App.Tests` ausführen.
 
 Windows-Build: `.github/workflows/windows-build.yml` baut und testet jeden Push auf Windows.
 Danach erzeugt der Build über `START.bat /nurbauen` die eigenständige `TrackCore.exe` (mit

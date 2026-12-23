@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TrackCore.Transport</RootNamespace>
+    <Description>Echte Hardware: K+DCAN-Kabel (FTDI) über virtuellen COM-Port.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TrackCore.Core\TrackCore.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" />
+  </ItemGroup>
+</Project>

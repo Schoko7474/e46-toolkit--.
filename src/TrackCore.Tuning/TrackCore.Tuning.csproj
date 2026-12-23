@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TrackCore.Tuning</RootNamespace>
+    <Description>Simulator-Datenstände (.bin) mit Checksummen, virtueller Leistungsprüfstand, Schadensmodell und Freigabeliste.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="EcuFiles\Vorlagen\EDC16C1-Vorlage.csv" LogicalName="TrackCore.Tuning.EDC16C1-Vorlage.csv" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TrackCore.Core\TrackCore.Core.csproj" />
+    <ProjectReference Include="..\TrackCore.Simulator\TrackCore.Simulator.csproj" />
+  </ItemGroup>
+</Project>

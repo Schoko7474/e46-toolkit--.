@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TrackCore.App/TrackCore.App.csproj" />
+    <Project Path="src/TrackCore.Cli/TrackCore.Cli.csproj" />
+    <Project Path="src/TrackCore.Core/TrackCore.Core.csproj" />
+    <Project Path="src/TrackCore.Diagnostics/TrackCore.Diagnostics.csproj" />
+    <Project Path="src/TrackCore.Protocols/TrackCore.Protocols.csproj" />
+    <Project Path="src/TrackCore.Simulator/TrackCore.Simulator.csproj" />
+    <Project Path="src/TrackCore.Transport/TrackCore.Transport.csproj" />
+    <Project Path="src/TrackCore.Tuning/TrackCore.Tuning.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TrackCore.App.Tests/TrackCore.App.Tests.csproj" />
+    <Project Path="tests/TrackCore.Tests/TrackCore.Tests.csproj" />
+  </Folder>
+</Solution>

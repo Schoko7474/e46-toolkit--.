@@ -1,0 +1,502 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TrackCore.App.ViewModels"
+             xmlns:ctl="using:TrackCore.App.Controls"
+             xmlns:light="using:TrackCore.Core.Lighting"
+             x:Class="TrackCore.App.Views.CodingView"
+             x:DataType="vm:CodingViewModel">
+
+    <UserControl.Styles>
+        <!-- Überlagerungen auf der Vorschau: dunkles Glas, damit sie auf jeder Szene lesbar bleiben -->
+        <Style Selector="Border.overlay">
+            <Setter Property="Background" Value="#CC121820" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="Margin" Value="12" />
+        </Style>
+        <Style Selector="Button.overlayButton">
+            <Setter Property="Background" Value="#CC121820" />
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="MinWidth" Value="32" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <!-- „Ansicht wechseln“: ein Knopf, zwei Segmente – das aktive leuchtet orange -->
+        <Style Selector="Button#PreviewSwitchButton">
+            <Setter Property="Background" Value="#CC121820" />
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="4" />
+        </Style>
+        <!-- Lichtspiel-Raster -->
+        <Style Selector="ToggleButton.lightCell">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="MinWidth" Value="22" />
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="Padding" Value="2" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="ToggleButton.lightCell:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ToggleButton.lightCell:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource Surface3Brush}" />
+        </Style>
+        <Style Selector="Border.stepColumn">
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="1" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.stepColumn.current">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+        </Style>
+        <Style Selector="Button.stepHeader">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="MinWidth" Value="22" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.segment">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="10,4" />
+        </Style>
+        <Style Selector="Border.segment > TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="Border.segment.active">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <Style Selector="Border.segment.active > TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource AccentInkBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,Auto,*" Margin="24,18,24,16">
+        <StackPanel Spacing="2" Margin="0,0,0,12">
+            <TextBlock Text="Codierung &amp; Fahrzeug" Classes="h1" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding IntroText}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Spacing="8">
+            <Border Classes="notice danger" IsVisible="{Binding IsLiveVehicle}" Margin="0,0,0,12">
+                <TextBlock TextWrapping="Wrap" FontSize="12"
+                           Text="Codieren ist nur im Simulator freigegeben. Das Codier-Layout (Byte/Bit) ist am echten Fahrzeug nicht bestätigt – der Bus blockiert die Codier-Telegramme am Kabel." />
+            </Border>
+            <Border Classes="notice info" IsVisible="{Binding !IsSimulation}" Margin="0,0,0,12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <TextBlock TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"
+                               Text="Das virtuelle Fahrzeug startet automatisch. Falls nicht: hier den Simulator starten." />
+                    <Button Grid.Column="1" x:Name="StartSimulatorButton" Content="Simulator starten" Command="{Binding StartSimulatorCommand}" Classes="accent" />
+                </Grid>
+            </Border>
+        </StackPanel>
+
+        <Grid Grid.Row="2" x:Name="MainGrid">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="420" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="440" MinWidth="320" MaxWidth="720" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Links: Vorschau (Größe per Splitter oder +/−), darunter Bedienung -->
+            <Grid x:Name="LeftGrid">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="430" MinHeight="200" />
+                    <RowDefinition Height="10" />
+                    <RowDefinition Height="*" MinHeight="120" />
+                </Grid.RowDefinitions>
+
+                <Border x:Name="PreviewCard" Classes="card" Padding="0" ClipToBounds="True">
+                    <Grid>
+                        <ctl:CarViewport x:Name="Vehicle3D" Snapshot="{Binding Snapshot}" Scene="{Binding SceneKind}"
+                                         Model="{Binding CarModels.Current}" IsVisible="{Binding PreviewIs3D}"
+                                         LightsOverride="{Binding LightShow.Lights}" />
+                        <ctl:ClusterPreview x:Name="Cluster" Snapshot="{Binding Snapshot}" Style="{Binding ClusterStyle}"
+                                            IsVisible="{Binding PreviewCluster}" Margin="20,56,20,44"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+
+                        <!-- Kopfzeile: Zustand links (kürzt sich), Umschalter rechts – nichts überdeckt sich. -->
+                        <Grid VerticalAlignment="Top" ColumnDefinitions="*,Auto">
+                            <Border Classes="overlay" HorizontalAlignment="Left" MinWidth="0">
+                                <TextBlock x:Name="StatusLine" Text="{Binding StatusLine}" FontSize="12" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusLine}" />
+                            </Border>
+
+                            <StackPanel Grid.Column="1" Margin="0,12,12,0" Spacing="8" Orientation="Horizontal">
+                                <Border Classes="overlay" Margin="0" Padding="4" IsVisible="{Binding PreviewIs3D}">
+                                    <StackPanel Orientation="Horizontal" Spacing="2">
+                                        <RadioButton x:Name="SceneStudioRadio" GroupName="CarScene" Content="Studio" IsChecked="{Binding SceneStudio}" FontSize="12" />
+                                        <RadioButton x:Name="SceneRoadRadio" GroupName="CarScene" Content="Straße" IsChecked="{Binding SceneRoad}" FontSize="12" />
+                                    </StackPanel>
+                                </Border>
+                                <Button x:Name="PreviewSwitchButton" Command="{Binding TogglePreviewCommand}"
+                                        ToolTip.Tip="Ansicht wechseln: 3D-Fahrzeug / Kombiinstrument">
+                                    <StackPanel Orientation="Horizontal" Spacing="2">
+                                        <Border Classes="segment" Classes.active="{Binding PreviewIs3D}">
+                                            <TextBlock Text="3D-Fahrzeug" />
+                                        </Border>
+                                        <Border Classes="segment" Classes.active="{Binding PreviewCluster}">
+                                            <TextBlock Text="Kombiinstrument" />
+                                        </Border>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="12" Spacing="4" Orientation="Horizontal">
+                            <Button x:Name="PreviewSmallerButton" Classes="overlayButton" Content="−" Click="OnPreviewSmaller" ToolTip.Tip="Vorschau kleiner" />
+                            <Button x:Name="PreviewLargerButton" Classes="overlayButton" Content="+" Click="OnPreviewLarger" ToolTip.Tip="Vorschau größer" />
+                        </StackPanel>
+                        <TextBlock VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="12,14" FontSize="11" Foreground="#B8C2CE"
+                                   IsVisible="{Binding PreviewIs3D}"
+                                   Text="Ziehen: drehen · Rechts/Shift: verschieben · Mausrad: zoomen · Doppelklick: zurück" />
+                    </Grid>
+                </Border>
+
+                <GridSplitter Grid.Row="1" x:Name="PreviewSplitter" Classes="preview" ResizeDirection="Rows"
+                              ToolTip.Tip="Ziehen: Vorschau größer oder kleiner" />
+
+                <ScrollViewer Grid.Row="2">
+                    <StackPanel Spacing="12" Margin="0,0,6,0">
+                        <Border Classes="card" IsVisible="{Binding IsSimulation}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Fahren &amp; Bedienen" Classes="caption" />
+                                <WrapPanel ItemSpacing="6" LineSpacing="6">
+                                    <Button x:Name="IgnitionOnButton" Content="Zündung ein" Command="{Binding IgnitionOnCommand}" />
+                                    <Button x:Name="IgnitionOffButton" Content="Zündung aus" Command="{Binding IgnitionOffCommand}" />
+                                    <Button x:Name="StartEngineButton" Content="Motor starten" Command="{Binding StartEngineCommand}" />
+                                    <Button x:Name="StopEngineButton" Content="Motor aus" Command="{Binding StopEngineCommand}" />
+                                    <Button x:Name="DriveOffButton" Content="Losfahren (30 km/h)" Command="{Binding DriveOffCommand}" Classes="accent" />
+                                    <Button x:Name="DriveFastButton" Content="Schneller (80 km/h)" Command="{Binding DriveFastCommand}" />
+                                    <Button x:Name="HaltButton" Content="Anhalten" Command="{Binding HaltCommand}" />
+                                    <Button x:Name="LockButton" Content="Abschließen" Command="{Binding LockCarCommand}" />
+                                    <Button Content="Aufschließen" Command="{Binding UnlockCarCommand}" />
+                                    <Button x:Name="IndicatorLeftButton" Content="Blinker links" Command="{Binding IndicatorLeftCommand}" />
+                                    <Button Content="Blinker rechts" Command="{Binding IndicatorRightCommand}" />
+                                </WrapPanel>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <TextBlock Text="Lichtschalter" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" x:Name="LightSwitch" Orientation="Horizontal" Spacing="16">
+                                        <RadioButton GroupName="Licht" Content="0" IsChecked="{Binding IsLightOff}" />
+                                        <RadioButton GroupName="Licht" Content="Standlicht" IsChecked="{Binding IsLightParking}" />
+                                        <RadioButton x:Name="LowBeamRadio" GroupName="Licht" Content="Abblendlicht" IsChecked="{Binding IsLightLowBeam}" />
+                                    </StackPanel>
+                                </Grid>
+                                <ToggleSwitch IsChecked="{Binding LowBeamLeftDefect}"
+                                              OnContent="Abblendlicht links defekt (Simulator)" OffContent="Abblendlicht links defekt (Simulator)" />
+                                <ToggleSwitch x:Name="LedRetrofitSwitch" IsChecked="{Binding LedRetrofit}" IsVisible="{Binding HasLampMonitoring}"
+                                              OnContent="LED-Rückleuchten nachgerüstet (Simulator)" OffContent="LED-Rückleuchten nachgerüstet (Simulator)" />
+                                <ToggleSwitch x:Name="ReverseGearSwitch" IsChecked="{Binding ReverseGear}"
+                                              OnContent="Rückwärtsgang eingelegt" OffContent="Rückwärtsgang eingelegt" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Lichtspiel (Show-Modus) -->
+                        <Border x:Name="LightShowCard" Classes="card" IsVisible="{Binding !IsLiveVehicle}">
+                            <StackPanel Spacing="10" DataContext="{Binding LightShow}" x:DataType="vm:LightShowViewModel">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Title}" Classes="caption" />
+                                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                                   Text="Frei programmierbare Lichtshow: Vorlage wählen oder Zellen anklicken, Takt wählen, live am 3D-Modell testen. Läuft nur am virtuellen Fahrzeug – Lichtspiele nur auf abgesperrtem Gelände zeigen." />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" x:Name="LightShowPlayButton" Classes="accent" Content="{Binding PlayText}"
+                                            Command="{Binding TogglePlayCommand}" VerticalAlignment="Top" MinWidth="100" Margin="12,0,0,0" />
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding Presets}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel ItemSpacing="6" LineSpacing="6" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="light:LightShow">
+                                            <Button Content="{Binding Name}" FontSize="12" Padding="10,4"
+                                                    Command="{Binding $parent[ItemsControl].((vm:LightShowViewModel)DataContext).ApplyPresetCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Raster: Zeilen = Leuchten, Spalten = Schritte -->
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <ItemsControl ItemsSource="{Binding Channels}" Margin="0,25,10,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="3" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="light:LightChannelInfo">
+                                                <TextBlock Text="{Binding Name}" Height="22" FontSize="12" VerticalAlignment="Center"
+                                                           Padding="0,3,0,0" Foreground="{StaticResource MutedBrush}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                        <ItemsControl x:Name="LightShowGrid" ItemsSource="{Binding Steps}" Margin="0,0,0,10">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" Spacing="3" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:LightStepViewModel">
+                                                    <Border Classes="stepColumn" Classes.current="{Binding IsCurrent}">
+                                                        <StackPanel Spacing="3">
+                                                            <Button Classes="stepHeader" Content="{Binding Number}"
+                                                                    Command="{Binding $parent[ItemsControl].((vm:LightShowViewModel)DataContext).PreviewStepCommand}"
+                                                                    CommandParameter="{Binding}" ToolTip.Tip="Diesen Schritt am Modell ansehen" />
+                                                            <ItemsControl ItemsSource="{Binding Cells}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <StackPanel Spacing="3" />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate x:DataType="vm:LightCellViewModel">
+                                                                        <ToggleButton Classes="lightCell" IsChecked="{Binding IsOn}" ToolTip.Tip="{Binding Tip}">
+                                                                            <Border Background="{Binding Fill}" CornerRadius="3" />
+                                                                        </ToggleButton>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                    <TextBlock Text="Takt" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                    <Slider Grid.Column="1" x:Name="LightShowTempo" Minimum="50" Maximum="1000" SmallChange="10" LargeChange="50"
+                                            Value="{Binding StepMs}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding TempoText}" FontSize="12" VerticalAlignment="Center" MinWidth="200" />
+                                </Grid>
+
+                                <WrapPanel ItemSpacing="6" LineSpacing="6">
+                                    <CheckBox Content="Wiederholen" IsChecked="{Binding Loop}" />
+                                    <Button Content="Schritt +" Command="{Binding AddStepCommand}" FontSize="12" />
+                                    <Button Content="Schritt −" Command="{Binding RemoveStepCommand}" FontSize="12" />
+                                    <Button Content="Alles aus" Command="{Binding ClearCommand}" FontSize="12" />
+                                    <TextBlock Text="{Binding StepCountText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                </WrapPanel>
+
+                                <Grid ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="6">
+                                    <TextBox Text="{Binding Name}" PlaceholderText="Name des Lichtspiels" />
+                                    <Button Grid.Column="1" Content="Speichern" Command="{Binding SaveCommand}" />
+                                    <ComboBox Grid.Column="2" ItemsSource="{Binding SavedShows}" SelectedItem="{Binding SelectedSaved}"
+                                              PlaceholderText="Gespeicherte Lichtspiele" HorizontalAlignment="Stretch" />
+                                    <Button Grid.Column="3" Content="Laden" Command="{Binding LoadSavedCommand}" />
+                                </Grid>
+                                <TextBlock Text="{Binding Message}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                           IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="card" IsVisible="{Binding IsSimulation}">
+                            <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Ereignisse" Classes="caption" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Content="Leeren" Command="{Binding ClearEventsCommand}" Padding="8,2" FontSize="11" />
+                                </Grid>
+                                <ItemsControl x:Name="EventList" ItemsSource="{Binding Events}" MaxHeight="220">
+                                    <ItemsControl.Template>
+                                        <ControlTemplate>
+                                            <ScrollViewer>
+                                                <ItemsPresenter />
+                                            </ScrollViewer>
+                                        </ControlTemplate>
+                                    </ItemsControl.Template>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:BodyEventItem">
+                                            <Grid ColumnDefinitions="64,56,*" Margin="0,1">
+                                                <TextBlock Text="{Binding Time}" Classes="mono muted" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Source}" Classes="mono" FontWeight="SemiBold" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Text}" FontSize="12" TextWrapping="Wrap" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="card">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="3D-Modell" Classes="caption" />
+                                <WrapPanel ItemSpacing="6" LineSpacing="6">
+                                    <Button x:Name="ImportModelButton" Content="Modell importieren (.glb/.obj) …" Click="OnImportModel" FontSize="12" />
+                                    <Button Content="Eingebautes Modell" Command="{Binding UseBuiltInModelCommand}" FontSize="12" />
+                                    <Button Content="Um Querachse drehen" Command="{Binding RotateModelUpCommand}" FontSize="12"
+                                            ToolTip.Tip="Importiertes Modell um 90° um die Querachse drehen (liegt es auf dem Rücken oder steht hochkant?)" />
+                                    <Button Content="Um Hochachse drehen" Command="{Binding RotateModelFrontCommand}" FontSize="12"
+                                            ToolTip.Tip="Importiertes Modell um 90° um die Hochachse drehen (zeigt die Front in die falsche Richtung?)" />
+                                </WrapPanel>
+                                <TextBlock x:Name="ModelDescription" Text="{Binding CarModels.Description}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding ModelNote}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+                                           IsVisible="{Binding ModelNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+
+            <GridSplitter Grid.Column="1" x:Name="ColumnSplitter" Classes="preview" ResizeDirection="Columns"
+                          ToolTip.Tip="Ziehen: Codierspalte breiter oder schmaler" />
+
+        <!-- Codierparameter -->
+        <ScrollViewer Grid.Column="2">
+            <StackPanel Spacing="12" Margin="4,0,0,0">
+                <Border Classes="card">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Codierung" Classes="caption" />
+                        <UniformGrid Columns="2" ColumnSpacing="6">
+                            <Button x:Name="ReadCodingButton" Content="Codierung lesen" Command="{Binding ReadCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button Content="Verwerfen" Command="{Binding DiscardCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        </UniformGrid>
+                        <Button x:Name="WriteCodingButton" Command="{Binding WriteCommand}" Classes="accent"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                            <TextBlock Text="{Binding WriteText}" />
+                        </Button>
+                        <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
+                                   Text="Ablauf je Steuergerät: lesen → Backup (JSON + SHA-256) → schreiben → zurücklesen → Byte für Byte vergleichen. Weicht etwas ab, wird das Backup automatisch zurückgeschrieben." />
+                        <Border Classes="notice" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource LineBrush}">
+                            <Panel>
+                                <TextBlock x:Name="CodingMessage" Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" IsVisible="{Binding !MessageIsError}" />
+                                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding MessageIsError}" />
+                            </Panel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <Expander x:Name="NcsBox" Header="LED-Flackern am echten Auto abschalten" IsVisible="{Binding HasLampMonitoring}"
+                          HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="8">
+                        <TextBlock TextWrapping="Wrap" FontSize="12"
+                                   Text="TrackCore schreibt nicht selbst ins echte LSZ: Welches Byte zu welcher Lampe gehört, hängt vom Codierindex ab und ist hier nicht hinterlegt. NCS Expert kennt es. So geht es zusammen:" />
+                        <TextBlock TextWrapping="Wrap" FontSize="12"
+                                   Text="1. In NCS Expert das LSZ lesen. Das legt FSW_PSW.TRC im Ordner NCSEXPER\WORK an. Davon eine Kopie als Sicherung aufheben." />
+                        <TextBlock TextWrapping="Wrap" FontSize="12"
+                                   Text="2. Unten beim LSZ die Überwachung der LED-Leuchten auf „aus“ stellen, hier die Datei wählen und das Ergebnis als FSW_PSW.MAN speichern. TrackCore ändert nur diese Einträge." />
+                        <TextBlock TextWrapping="Wrap" FontSize="12"
+                                   Text="3. In NCS Expert das LSZ mit FSW_PSW.MAN codieren und die Leuchten prüfen." />
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource WarnBrush}"
+                                   Text="Danach warnt das Auto nicht mehr, wenn eine dieser Leuchten ausfällt. Brems- und Rücklicht regelmäßig ansehen." />
+                        <Button x:Name="NcsTraceButton" Click="OnNcsTrace" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                            <TextBlock Text="FSW_PSW.TRC wählen …" />
+                        </Button>
+                        <TextBlock x:Name="NcsResult" Text="{Binding NcsMessage}" TextWrapping="Wrap" FontSize="12"
+                                   IsVisible="{Binding NcsMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                </Expander>
+
+                <TextBox x:Name="CodingFilter" Text="{Binding Filter}" PlaceholderText="Funktion suchen, z. B. LED, Heimleuchten, Tagfahrlicht" />
+                <TextBlock Text="{Binding FilterResult}" Classes="muted" FontSize="12" Margin="2,-4,0,0" />
+
+                <ItemsControl ItemsSource="{Binding Ecus}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="12" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CodingEcuViewModel">
+                            <Border Classes="card" IsVisible="{Binding IsVisible}">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" Classes="caption" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding ImageText}" Classes="muted mono" FontSize="11" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Backup zurück" FontSize="11" Padding="8,3" VerticalAlignment="Top"
+                                                Command="{Binding $parent[ItemsControl].((vm:CodingViewModel)DataContext).RestoreCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Jüngstes Backup dieses Steuergeräts zurückschreiben und prüfen" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding LastBackup, StringFormat='Letztes Backup: {0}'}" Classes="muted" FontSize="11"
+                                               IsVisible="{Binding LastBackup, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
+                                    <ItemsControl ItemsSource="{Binding Categories}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:CodingCategoryViewModel">
+                                                <StackPanel Spacing="0" IsVisible="{Binding IsVisible}" Margin="0,2,0,6">
+                                                    <TextBlock Text="{Binding Name}" Classes="navGroup" Margin="0,4,0,2" />
+                                                    <ItemsControl ItemsSource="{Binding Parameters}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:CodingParameterViewModel">
+                                                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,10"
+                                                                        IsVisible="{Binding IsVisible}">
+                                                                    <StackPanel Spacing="4">
+                                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                                            <StackPanel Spacing="2">
+                                                                                <WrapPanel ItemSpacing="6" LineSpacing="4">
+                                                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                                                    <Border Classes="badge warn" IsVisible="{Binding IsChanged}">
+                                                                                        <TextBlock Text="geändert" />
+                                                                                    </Border>
+                                                                                    <Border Classes="badge" Background="{StaticResource Surface2Brush}" IsVisible="{Binding OnlyBit}"
+                                                                                            ToolTip.Tip="Das virtuelle Fahrzeug zeigt hierfür keine Wirkung – das Bit wird trotzdem geschrieben und geprüft.">
+                                                                                        <TextBlock Text="nur Codierbit" Foreground="{StaticResource MutedBrush}" />
+                                                                                    </Border>
+                                                                                </WrapPanel>
+                                                                                <TextBlock Classes="muted" FontSize="11">
+                                                                                    <Run Text="{Binding StateText}" />
+                                                                                    <Run Text=" · " />
+                                                                                    <Run Text="{Binding Factory}" />
+                                                                                </TextBlock>
+                                                                            </StackPanel>
+                                                                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Desired}" IsEnabled="{Binding CanSwitch}"
+                                                                                          OnContent="aktiv" OffContent="aus" VerticalAlignment="Top" />
+                                                                        </Grid>
+                                                                        <TextBlock Text="{Binding Description}" FontSize="12" TextWrapping="Wrap" />
+                                                                        <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap">
+                                                                            <Run Text="So testen: " FontWeight="SemiBold" />
+                                                                            <Run Text="{Binding HowToTest}" />
+                                                                        </TextBlock>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Border Classes="card">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Wichtig" Classes="caption" />
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
+                                   Text="Byte-/Bit-Positionen und die Codier-Telegramme sind ein Modell des Simulators. Echte Steuergeräte werden über codierindexabhängige Datensätze codiert (NCS Expert / E-Sys) – die sind nicht hinterlegt. Deshalb blockiert der Bus Codieren am echten Kabel." />
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
+                                   Text="{Binding BackupFolder, StringFormat='Backups: {0}'}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

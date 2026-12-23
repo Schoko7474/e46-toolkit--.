@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TrackCore.Cli</RootNamespace>
+    <AssemblyName>trackcore-cli</AssemblyName>
+    <Description>Kommandozeile: Ports, Steuergeräte-Scan, Live-Daten, Probe (nur lesend).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TrackCore.Core\TrackCore.Core.csproj" />
+    <ProjectReference Include="..\TrackCore.Protocols\TrackCore.Protocols.csproj" />
+    <ProjectReference Include="..\TrackCore.Transport\TrackCore.Transport.csproj" />
+    <ProjectReference Include="..\TrackCore.Simulator\TrackCore.Simulator.csproj" />
+    <ProjectReference Include="..\TrackCore.Diagnostics\TrackCore.Diagnostics.csproj" />
+    <ProjectReference Include="..\TrackCore.Tuning\TrackCore.Tuning.csproj" />
+  </ItemGroup>
+</Project>

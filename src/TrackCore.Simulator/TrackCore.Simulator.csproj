@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TrackCore.Simulator</RootNamespace>
+    <Description>Virtuelles Fahrzeug: K-Line-Bus auf Byte-Ebene, DDE 5.0, GM5, LSZ, Kombi, Motormodell, Fehlerinjektion.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TrackCore.Core\TrackCore.Core.csproj" />
+    <ProjectReference Include="..\TrackCore.Protocols\TrackCore.Protocols.csproj" />
+  </ItemGroup>
+</Project>

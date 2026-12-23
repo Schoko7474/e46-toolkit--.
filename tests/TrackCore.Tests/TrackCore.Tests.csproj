@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>TrackCore.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TrackCore.Core\TrackCore.Core.csproj" />
+    <ProjectReference Include="..\..\src\TrackCore.Protocols\TrackCore.Protocols.csproj" />
+    <ProjectReference Include="..\..\src\TrackCore.Simulator\TrackCore.Simulator.csproj" />
+    <ProjectReference Include="..\..\src\TrackCore.Diagnostics\TrackCore.Diagnostics.csproj" />
+    <ProjectReference Include="..\..\src\TrackCore.Tuning\TrackCore.Tuning.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

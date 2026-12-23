@@ -1,7 +1,7 @@
 """Erzeugt das TrackCore-Logo aus einer einzigen Vorlage:
 
-  src/E46.App/Assets/Brand.axaml   Vektorgrafik für die App
-  src/E46.App/Assets/app.ico       Windows-Symbol, 16 bis 256 px
+  src/TrackCore.App/Assets/Brand.axaml   Vektorgrafik für die App
+  src/TrackCore.App/Assets/app.ico       Windows-Symbol, 16 bis 256 px
   docs/img/logo.svg, logo-512.png  Dokumentation
 
 Aufruf:  pip install pillow resvg-py  und dann  python tools/make_icon.py
@@ -17,7 +17,7 @@ import resvg_py
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSETS = os.path.join(ROOT, "src", "E46.App", "Assets")
+ASSETS = os.path.join(ROOT, "src", "TrackCore.App", "Assets")
 DOCS = os.path.join(ROOT, "docs", "img")
 C = 128.0
 

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TrackCore.Core</RootNamespace>
+    <Description>Domänenmodell, Fahrzeugprofil, Transport-Schnittstelle und Trace.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Profiles\e46_m47tu.json" LogicalName="TrackCore.Core.Profiles.e46_m47tu.json" />
+    <EmbeddedResource Include="Profiles\e91_n47.json" LogicalName="TrackCore.Core.Profiles.e91_n47.json" />
+    <EmbeddedResource Include="Profiles\f06_n57.json" LogicalName="TrackCore.Core.Profiles.f06_n57.json" />
+    <EmbeddedResource Include="Profiles\e46_m57tu.json" LogicalName="TrackCore.Core.Profiles.e46_m57tu.json" />
+    <EmbeddedResource Include="Profiles\e90_n54.json" LogicalName="TrackCore.Core.Profiles.e90_n54.json" />
+    <EmbeddedResource Include="Profiles\golf4_arl.json" LogicalName="TrackCore.Core.Profiles.golf4_arl.json" />
+    <EmbeddedResource Include="Profiles\golf5_bkd.json" LogicalName="TrackCore.Core.Profiles.golf5_bkd.json" />
+    <EmbeddedResource Include="Profiles\golf6_cczb.json" LogicalName="TrackCore.Core.Profiles.golf6_cczb.json" />
+    <EmbeddedResource Include="Vehicles\Data\generations.txt" LogicalName="TrackCore.Core.Vehicles.generations.txt" />
+    <EmbeddedResource Include="Vehicles\Data\models.txt" LogicalName="TrackCore.Core.Vehicles.models.txt" />
+    <EmbeddedResource Include="Faults\dtc_m47tu.json" LogicalName="TrackCore.Core.Faults.dtc_m47tu.json" />
+    <EmbeddedResource Include="Faults\dtc_petrol.json" LogicalName="TrackCore.Core.Faults.dtc_petrol.json" />
+    <EmbeddedResource Include="Faults\dtc_pd.json" LogicalName="TrackCore.Core.Faults.dtc_pd.json" />
+  </ItemGroup>
+</Project>

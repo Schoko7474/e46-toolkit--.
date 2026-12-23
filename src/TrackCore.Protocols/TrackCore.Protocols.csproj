@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TrackCore.Protocols</RootNamespace>
+    <Description>DS2- und KWP2000-Protokolle über K-Line, Diagnose-Bus mit Nur-Lese-Schutz.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TrackCore.Core\TrackCore.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TrackCore.Tests" />
+  </ItemGroup>
+</Project>

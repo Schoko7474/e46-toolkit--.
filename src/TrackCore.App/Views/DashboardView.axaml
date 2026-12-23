@@ -1,0 +1,167 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TrackCore.App.ViewModels"
+             xmlns:ctl="using:TrackCore.App.Controls"
+             x:Class="TrackCore.App.Views.DashboardView"
+             x:DataType="vm:DashboardViewModel">
+
+    <Grid ColumnDefinitions="*,340" Margin="24,20,24,20">
+
+        <!-- Rundinstrumente -->
+        <ScrollViewer Grid.Column="0">
+            <StackPanel Spacing="14" Margin="0,0,8,0">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Tacho &amp; Fahrpedal" Classes="h1" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap"
+                                   Text="Frei belegbare Rundinstrumente. Dreieck am Rand = Sollwert, Außenring gelb/rot = Warn-/Grenzbereich." />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                        <Button x:Name="EditButton" Command="{Binding ToggleEditingCommand}">
+                            <Panel>
+                                <TextBlock Text="Anzeigen anpassen" IsVisible="{Binding !IsEditing}" />
+                                <TextBlock Text="Fertig (speichern)" IsVisible="{Binding IsEditing}" />
+                            </Panel>
+                        </Button>
+                        <Button Content="+ Anzeige" Command="{Binding AddGaugeCommand}" IsVisible="{Binding IsEditing}" />
+                        <Button Content="Standard" Command="{Binding ResetLayoutCommand}" IsVisible="{Binding IsEditing}" />
+                    </StackPanel>
+                </Grid>
+
+                <Border Classes="notice info" IsVisible="{Binding ShowNotConnectedHint}">
+                    <TextBlock TextWrapping="Wrap" FontSize="12"
+                               Text="Nicht verbunden. Unter „Verbindung“ den Simulator starten – dann lässt sich der virtuelle Motor hier mit dem Fahrpedal frei drehen oder unter Volllast testen." />
+                </Border>
+                <TextBlock Text="{Binding LayoutMessage}" Classes="muted" FontSize="11" IsVisible="{Binding IsEditing}" TextWrapping="Wrap" />
+
+                <ItemsControl x:Name="GaugeList" ItemsSource="{Binding Gauges}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel ItemSpacing="12" LineSpacing="12" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:GaugeSlotViewModel">
+                            <Border Classes="card" Width="258" Padding="10">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <ctl:RoundGauge Width="236" Height="236"
+                                                    Value="{Binding Value}" Setpoint="{Binding Setpoint}"
+                                                    Minimum="{Binding Minimum}" Maximum="{Binding Maximum}"
+                                                    WarnFrom="{Binding WarnFrom}" DangerFrom="{Binding DangerFrom}"
+                                                    LowWarnBelow="{Binding LowWarnBelow}"
+                                                    Unit="{Binding Unit}" Decimals="{Binding Decimals}"
+                                                    Message="{Binding Message}" />
+                                    <ContentControl Content="{Binding Editor}">
+                                        <ContentControl.ContentTemplate>
+                                            <DataTemplate x:DataType="vm:GaugeSlotViewModel">
+                                                <StackPanel Spacing="6">
+                                                    <TextBlock Text="Messwert" Classes="muted" FontSize="11" />
+                                                    <ComboBox ItemsSource="{Binding MeasurementOptions}" SelectedItem="{Binding Measurement}" HorizontalAlignment="Stretch" />
+                                                    <TextBlock Text="Sollwert-Marke" Classes="muted" FontSize="11" />
+                                                    <ComboBox ItemsSource="{Binding SetpointOptions}" SelectedItem="{Binding SetpointOption}" HorizontalAlignment="Stretch" />
+                                                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6" RowSpacing="2">
+                                                        <TextBlock Text="Min" Classes="muted" FontSize="11" />
+                                                        <TextBlock Grid.Column="1" Text="Max" Classes="muted" FontSize="11" />
+                                                        <NumericUpDown Grid.Row="1" Value="{Binding MinimumEdit}" FormatString="0.##" ShowButtonSpinner="False" />
+                                                        <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding MaximumEdit}" FormatString="0.##" ShowButtonSpinner="False" />
+                                                        <TextBlock Grid.Row="2" Text="Warnung ab" Classes="muted" FontSize="11" />
+                                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Grenze ab" Classes="muted" FontSize="11" />
+                                                        <NumericUpDown Grid.Row="3" Value="{Binding WarnEdit}" FormatString="0.##" ShowButtonSpinner="False" PlaceholderText="aus" />
+                                                        <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding DangerEdit}" FormatString="0.##" ShowButtonSpinner="False" PlaceholderText="aus" />
+                                                    </Grid>
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                        <StackPanel>
+                                                            <TextBlock Text="Warnung unter" Classes="muted" FontSize="11" />
+                                                            <NumericUpDown Value="{Binding LowWarnEdit}" FormatString="0.##" ShowButtonSpinner="False" PlaceholderText="aus" />
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1" Content="Entfernen" Command="{Binding RemoveCommand}" VerticalAlignment="Bottom" />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ContentControl.ContentTemplate>
+                                    </ContentControl>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Bedienung des virtuellen Motors -->
+        <ScrollViewer Grid.Column="1">
+            <StackPanel Spacing="12" Margin="8,0,0,0">
+                <Border Classes="card" IsVisible="{Binding IsSimulation}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Fahrpedal" Classes="caption" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock FontSize="40" FontWeight="SemiBold"
+                                       Text="{Binding Pedal, StringFormat='{}{0:0} %'}" />
+                            <Border Grid.Column="1" Classes="badge danger" IsVisible="{Binding LimpMode}" VerticalAlignment="Center">
+                                <TextBlock Text="Notlauf" />
+                            </Border>
+                        </Grid>
+                        <Slider x:Name="PedalSlider" Minimum="0" Maximum="100" Value="{Binding Pedal}" TickFrequency="10" IsSnapToTickEnabled="False" />
+                        <UniformGrid Columns="3" ColumnSpacing="6">
+                            <Button Content="0 %" Command="{Binding SetPedalCommand}" CommandParameter="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button Content="50 %" Command="{Binding SetPedalCommand}" CommandParameter="50" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button x:Name="FullThrottleButton" Content="Vollgas" Command="{Binding SetPedalCommand}" CommandParameter="100" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        </UniformGrid>
+
+                        <TextBlock Text="Last" Classes="caption" Margin="0,8,0,0" />
+                        <ComboBox x:Name="LoadCombo" ItemsSource="{Binding LoadOptions}" SelectedItem="{Binding SelectedLoad}" HorizontalAlignment="Stretch" />
+
+                        <StackPanel Spacing="6" IsVisible="{Binding IsRoad}">
+                            <TextBlock Text="Gang" Classes="muted" FontSize="12" />
+                            <ListBox ItemsSource="{Binding GearOptions}" SelectedItem="{Binding Gear}">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Rows="1" />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                            </ListBox>
+                            <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
+                                       Text="Unter ca. 1000 1/min schleift die Kupplung (Anfahren). Ohne Bremse rollt das Auto mit 0 % Pedal langsam aus." />
+                        </StackPanel>
+
+                        <StackPanel Spacing="6" IsVisible="{Binding IsDyno}">
+                            <TextBlock Text="Prüfstandsbremse" Classes="muted" FontSize="12" />
+                            <ComboBox ItemsSource="{Binding BrakeOptions}" SelectedItem="{Binding SelectedBrake}" HorizontalAlignment="Stretch" />
+                            <StackPanel Spacing="4" IsVisible="{Binding IsHoldBrake}">
+                                <TextBlock Classes="muted" FontSize="12" Text="{Binding BrakeRpm, StringFormat='Bremse hält {0:0} 1/min'}" />
+                                <Slider Minimum="1000" Maximum="{Binding BrakeRpmMaximum}" Value="{Binding BrakeRpm}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <TextBlock Text="Motor" Classes="caption" Margin="0,8,0,0" />
+                        <UniformGrid Columns="2" ColumnSpacing="6">
+                            <Button Content="Motor starten" Command="{Binding StartEngineCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button Content="Motor abstellen" Command="{Binding StopEngineCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        </UniformGrid>
+                        <TextBlock Text="{Binding EngineStatus}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="notice warn" IsVisible="{Binding IsLiveVehicle}">
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Text="{Binding EngineStatus}" />
+                </Border>
+
+                <Border Classes="notice info" IsVisible="{Binding HasNoMeasurements}">
+                    <TextBlock TextWrapping="Wrap" FontSize="12"
+                               Text="Das Motorsteuergerät beantwortet die genormten Live-Daten-Abfragen (OBD) nicht. Fahrgestellnummer und Fehlerspeicher lassen sich trotzdem lesen." />
+                </Border>
+
+                <Border Classes="card" IsVisible="{Binding ShowFullLoadHint}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="So testest du Volllast" Classes="caption" />
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
+                                   Text="{Binding FullLoadHint}" />
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
+                                   Text="Eigene Datenstände (.bin) und die automatische Volllastmessung mit Schadensmodell findest du unter „Prüfstand“." />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TrackCore.Diagnostics</RootNamespace>
+    <Description>Steuergeräte-Scan, Identifikation, Live-Daten, CSV-Aufzeichnung, Probe-Werkzeug.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TrackCore.Core\TrackCore.Core.csproj" />
+    <ProjectReference Include="..\TrackCore.Protocols\TrackCore.Protocols.csproj" />
+  </ItemGroup>
+</Project>

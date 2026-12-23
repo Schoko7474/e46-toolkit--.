@@ -1,0 +1,196 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TrackCore.App.ViewModels"
+             x:Class="TrackCore.App.Views.StageCheckView"
+             x:DataType="vm:StageCheckViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Border.bar">
+            <Setter Property="Width" Value="4" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Background" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="Border.bar.good">
+            <Setter Property="Background" Value="{StaticResource OkBrush}" />
+        </Style>
+        <Style Selector="Border.bar.bad">
+            <Setter Property="Background" Value="{StaticResource DangerBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid ColumnDefinitions="340,*" Margin="24,20,24,20">
+
+        <!-- Ablauf und Start -->
+        <ScrollViewer Grid.Column="0">
+            <StackPanel Spacing="12" Margin="0,0,12,0">
+                <StackPanel Spacing="2" Margin="0,0,0,4">
+                    <TextBlock Text="Live Stage-Check" Classes="h1" />
+                    <TextBlock Text="{Binding Intro}" Classes="muted" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Border Classes="notice warn">
+                    <TextBlock TextWrapping="Wrap"
+                               Text="Nur auf der Rennstrecke oder abgesperrtem Gelände. Den Laptop bedient eine zweite Person, nicht der Fahrer." />
+                </Border>
+
+                <Border Classes="card">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Testfahrt" Classes="caption" />
+                        <Button x:Name="ConnectButton" Classes="accent" Content="Fahrzeug verbinden" Command="{Binding OpenConnectionCommand}"
+                                IsVisible="{Binding ShowConnect}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,10" />
+                        <Button x:Name="StartButton" Classes="accent" Content="Testfahrt starten" Command="{Binding StartCommand}"
+                                IsVisible="{Binding ShowLiveStart}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,10" />
+                        <Button x:Name="DemoButton" Content="Im Simulator ausprobieren" Command="{Binding StartDemoCommand}"
+                                IsVisible="{Binding ShowDemoStart}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,10" />
+                        <Button x:Name="StopButton" Classes="accent" Content="Beenden und auswerten" Command="{Binding StopCommand}"
+                                IsVisible="{Binding IsBusy}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,10" />
+                        <TextBlock x:Name="CoverageText" Text="{Binding CoverageNote}" IsVisible="{Binding HasCoverageNote}" Classes="warn" FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="So gehst du vor" Classes="caption" />
+                        <TextBlock TextWrapping="Wrap" Text="1. Zündung an, verbinden und im Leerlauf unter „Live-Daten“ prüfen, ob die Werte plausibel sind." />
+                        <TextBlock TextWrapping="Wrap" Text="2. Motor warm fahren, dann die Testfahrt starten." />
+                        <TextBlock TextWrapping="Wrap" Text="3. Zwei- bis dreimal im 3. oder 4. Gang Vollgas geben und jeweils einige Sekunden halten." />
+                        <TextBlock TextWrapping="Wrap" Text="4. Bei einer roten Meldung sofort vom Gas gehen. Das gilt auch für neue Einträge im Fehlerspeicher, den TrackCore nach jeder Beschleunigung liest." />
+                        <TextBlock TextWrapping="Wrap" Text="5. Anhalten, beenden und auswerten." />
+                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                   Text="Am Fahrzeug werden nur Messwerte und Fehlercodes gelesen. Messprotokoll und Auswertung landen in Dokumente\TrackCore\Logs." />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Messung und Auswertung -->
+        <ScrollViewer x:Name="MainScroll" Grid.Column="1">
+            <StackPanel Spacing="12" Margin="4,0,12,0">
+
+                <Border x:Name="StatusBox" Classes="card" Padding="16,14" IsVisible="{Binding !IsDone}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                        <Border Classes="bar" Classes.good="{Binding IsGood}" Classes.bad="{Binding IsAlarm}" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock x:Name="StatusText" Text="{Binding StatusText}" Classes.danger="{Binding IsAlarm}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding StatusDetail}" TextWrapping="Wrap" MinHeight="20" />
+                            <TextBlock Text="{Binding ProgressText}" Classes="muted" FontSize="12" IsVisible="{Binding IsRunning}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="ResultBox" Classes="card" Padding="16,14" IsVisible="{Binding IsDone}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                        <Border Classes="bar" Classes.good="{Binding IsClean}" Classes.bad="{Binding IsDeviation}" />
+                        <StackPanel Grid.Column="1" Spacing="10">
+                            <StackPanel Spacing="2">
+                                <TextBlock x:Name="VerdictText" Text="{Binding Headline}" Classes.ok="{Binding IsClean}" Classes.danger="{Binding IsDeviation}"
+                                           FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ItemsControl x:Name="ResultRows" ItemsSource="{Binding Rows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:StageRow">
+                                        <Grid ColumnDefinitions="110,*" Margin="0,3">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Text}" Classes.ok="{Binding IsOk}" Classes.danger="{Binding IsDeviation}" Classes.warn="{Binding IsOpen}" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="FaultNote" Text="{Binding FaultNote}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="LogText" Text="{Binding LogText}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                            <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                <Button Content="Ordner öffnen" Command="{Binding OpenLogFolderCommand}" IsVisible="{x:Static vm:StageCheckViewModel.CanOpenFolders}" />
+                                <Button Content="Zum Fehlerspeicher" Command="{Binding OpenFaultsCommand}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <ItemsControl x:Name="PairTiles" ItemsSource="{Binding PairTiles}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1" ColumnSpacing="8" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StagePairTile">
+                            <Border Classes="card" Padding="14,10">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                                    <Grid ColumnDefinitions="*,*">
+                                        <StackPanel>
+                                            <TextBlock Text="Soll" Classes="muted" FontSize="12" />
+                                            <TextBlock Text="{Binding SetText}" Classes="readout" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="Ist" Classes="muted" FontSize="12" />
+                                            <TextBlock Text="{Binding ActualText}" Classes="readout" Classes.danger="{Binding IsDeviating}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="{Binding StateText}" Classes="muted" Classes.ok="{Binding IsOnTarget}" Classes.danger="{Binding IsDeviating}" FontSize="12" MinHeight="16" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <UniformGrid Rows="1" ColumnSpacing="8">
+                    <Border Classes="card" Padding="14,10">
+                        <StackPanel>
+                            <TextBlock Text="Menge [mg/Hub]" Classes="muted" FontSize="12" />
+                            <TextBlock x:Name="InjectionText" Text="{Binding InjectionText}" Classes="readout" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" Padding="14,10">
+                        <StackPanel>
+                            <TextBlock Text="Kühlmittel [°C]" Classes="muted" FontSize="12" />
+                            <TextBlock x:Name="CoolantText" Text="{Binding CoolantText}" Classes="readout" Classes.ok="{Binding IsCoolantGood}" Classes.danger="{Binding IsCoolantHigh}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" Padding="14,10">
+                        <StackPanel>
+                            <TextBlock Text="Drehzahl [1/min]" Classes="muted" FontSize="12" />
+                            <TextBlock Text="{Binding RpmText}" Classes="readout" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" Padding="14,10">
+                        <StackPanel>
+                            <TextBlock Text="Fahrpedal [%]" Classes="muted" FontSize="12" />
+                            <TextBlock Text="{Binding PedalText}" Classes="readout" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" Padding="14,10">
+                        <StackPanel>
+                            <TextBlock Text="Fehlerspeicher Motor" Classes="muted" FontSize="12" />
+                            <TextBlock x:Name="FaultStatusText" Text="{Binding FaultStatus}" FontSize="16" FontWeight="SemiBold" Classes.danger="{Binding HasNewFaults}" MinHeight="28" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <Border Classes="card" Padding="14,14,14,8" IsVisible="{Binding HasCharts}">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Soll und Ist über der Zeit" Classes="caption" />
+                        <ContentControl x:Name="ChartLegend" />
+                        <TextBlock x:Name="ChartReadout" FontSize="12" Classes="muted" Text="Maus über ein Diagramm: Werte zum Zeitpunkt" />
+                        <ContentControl x:Name="BoostHost" Height="210" IsVisible="{Binding HasBoost}" />
+                        <ContentControl x:Name="RailHost" Height="210" IsVisible="{Binding HasRail}" />
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="EventBox" Classes="card" IsVisible="{Binding HasEvents}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Vorkommnisse" Classes="caption" />
+                        <ItemsControl x:Name="EventList" ItemsSource="{Binding Events}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:StageEventItem">
+                                    <TextBlock Text="{Binding Text}" Classes.danger="{Binding IsSerious}" TextWrapping="Wrap" Margin="0,3" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

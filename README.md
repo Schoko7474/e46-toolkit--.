@@ -433,20 +433,20 @@ steht in [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#11-erster-test-am-echten-auto
 Ohne `--port` arbeitet die Kommandozeile immer mit dem Simulator.
 
 ```
-dotnet run --project src/E46.Cli -- fahrzeuge
-dotnet run --project src/E46.Cli -- scan --fahrzeug golf6-gti-cczb
-dotnet run --project src/E46.Cli -- live --scenario dyno --duration 20 --csv lauf.csv
-dotnet run --project src/E46.Cli -- fehler --defekt VntVacuumLeak
-dotnet run --project src/E46.Cli -- pruefstand --fahrzeug e90-335i --preset stage1
-dotnet run --project src/E46.Cli -- pruefstand --preset stage2 --export stage2.bin
-dotnet run --project src/E46.Cli -- pruefstand --bin stage2.bin
-dotnet run --project src/E46.Cli -- scan --port COM3 --trace scan.txt
+dotnet run --project src/TrackCore.Cli -- fahrzeuge
+dotnet run --project src/TrackCore.Cli -- scan --fahrzeug golf6-gti-cczb
+dotnet run --project src/TrackCore.Cli -- live --scenario dyno --duration 20 --csv lauf.csv
+dotnet run --project src/TrackCore.Cli -- fehler --defekt VntVacuumLeak
+dotnet run --project src/TrackCore.Cli -- pruefstand --fahrzeug e90-335i --preset stage1
+dotnet run --project src/TrackCore.Cli -- pruefstand --preset stage2 --export stage2.bin
+dotnet run --project src/TrackCore.Cli -- pruefstand --bin stage2.bin
+dotnet run --project src/TrackCore.Cli -- scan --port COM3 --trace scan.txt
 ```
 
 ## Tests
 
 ```
-dotnet test E46Toolkit.slnx
+dotnet test TrackCore.slnx
 ```
 
 535 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
@@ -457,23 +457,23 @@ und mit beschädigten Einstellungen, Kabel-Assistent und
 Nur-Lesen-Schutz, Fahrzeugauswahl, gesperrte Fahrzeuge,
 Tacho-Tab nach vielen Wechseln, Fehler-Knöpfe bis zum Löschen, Prüfstand, Fahrzeugwechsel,
 Service & Check, Lichtspiel am 3D-Modell, 3D-Renderer, .obj/.glb-Import, Kombi). Die UI-Tests
-laufen ohne Bildschirm und erzeugen Screenshots (`E46_SCREENSHOT_DIR`).
+laufen ohne Bildschirm und erzeugen Screenshots (`TRACKCORE_SCREENSHOT_DIR`).
 
 ## Aufbau
 
 ```
-src/E46.Core          Fahrzeuge und Profile (JSON), Fehlercode-Wissen, Codier-Katalog,
-                      Kennlinien, Lichtspiel, Service-Telegramme
-src/E46.Protocols     DS2, KWP2000, KWP2000*, KWP1281, D-CAN, ENET, TP2.0, UDS, DiagnosticBus mit Nur-Lese-Policy
-src/E46.Transport     Serielles K-Line-Kabel (FTDI), Port-Erkennung
-src/E46.Simulator     Virtuelle Fahrzeuge: Motormodelle, Steuergeräte, Karosserie, Service, Defekte
-src/E46.Diagnostics   Automatische Erkennung, Suche, Live-Daten, Fehlerspeicher, Codierung (Backup), Service, Injektor-Abgleich, CSV
-src/E46.Tuning        Simulator-.bin, Checksummen, Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste
-src/E46.Cli           Kommandozeile „e46“
-src/E46.App           Desktop-App „TrackCore“ (Avalonia), 3D-Software-Renderer, Import .glb/.obj
-tests/                xUnit-Tests (Kern + UI)
-docs/ARCHITEKTUR.md   Architektur, Sicherheitskonzept, Protokolle, Phasen
+src/TrackCore.Core          Fahrzeuge und Profile (JSON), Fehlercode-Wissen, Codier-Katalog,
+                            Kennlinien, Lichtspiel, Service-Telegramme
+src/TrackCore.Protocols     DS2, KWP2000, KWP2000*, KWP1281, D-CAN, ENET, TP2.0, UDS, DiagnosticBus mit Nur-Lese-Policy
+src/TrackCore.Transport     Serielles K-Line-Kabel (FTDI), Port-Erkennung
+src/TrackCore.Simulator     Virtuelle Fahrzeuge: Motormodelle, Steuergeräte, Karosserie, Service, Defekte
+src/TrackCore.Diagnostics   Automatische Erkennung, Suche, Live-Daten, Fehlerspeicher, Codierung (Backup), Service, Injektor-Abgleich, CSV
+src/TrackCore.Tuning        Simulator-.bin, Checksummen, Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste
+src/TrackCore.Cli           Kommandozeile „trackcore-cli“
+src/TrackCore.App           Desktop-App „TrackCore“ (Avalonia), 3D-Software-Renderer, Import .glb/.obj
+tests/                      xUnit-Tests (Kern + UI)
+docs/ARCHITEKTUR.md         Architektur, Sicherheitskonzept, Protokolle, Phasen
 START.bat, UPDATE.bat Starten/Bauen und Ein-Klick-Update
 Install-Desktop.bat   Einrichten mit Verknüpfungen
-tools/ci/             Starttest der fertigen EXE auf Windows
+tools/ci/                   Starttest der fertigen EXE auf Windows
 ```
