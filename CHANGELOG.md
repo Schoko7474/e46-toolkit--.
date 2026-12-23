@@ -15,7 +15,7 @@ deine Daten in `Dokumente\TrackCore` bleiben.
 ### Geändert
 - Projektordner, Lösung, Namespaces und Release-Dateien heißen einheitlich TrackCore.
 - Lehnt ein VW-Steuergerät mit KWP1281 das Lesen des Fehlerspeichers ab, meldet TrackCore das jetzt als Lesefehler statt „keine Fehler“.
-- `START.bat`, `UPDATE.bat`, `Install-Desktop.bat` und `Fluxbolt-win-x64.zip` entfallen. Ein vorhandenes `UPDATE.bat` aus 0.7 bis 0.10 bringt noch auf den neuesten Stand, danach übernimmt der Knopf in der App.
+- `START.bat`, `UPDATE.bat`, `Install-Desktop.bat` und `Fluxbolt-win-x64.zip` entfallen. Ein vorhandenes `UPDATE.bat` aus 0.7 bis 0.10 bringt eine Kopie aus dem ZIP noch auf den neuesten Stand, danach übernimmt der Knopf in der App. In einem Git-Ordner endet es mit einer Fehlermeldung: Dort bitte das Setup nehmen.
 
 ### Grenzen
 - TrackCore codiert das LSZ im echten Auto nicht selbst. Der Weg über NCS Expert ist noch an keiner Datei aus einem Fahrzeug erprobt.

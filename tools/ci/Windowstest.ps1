@@ -269,7 +269,7 @@ try {
     Assert ((Get-ItemProperty $eintrag).DisplayVersion -eq $Version) 'Installierte Apps zeigt noch die alte Version'
     foreach ($path in $eigene.Keys) { Assert ((Get-Content $path -Raw) -eq $eigene[$path]) "$path wurde verändert" }
     Assert (-not (Test-Path "$lokal\Update")) 'Der Download-Ordner ist noch da'
-    Assert (-not (Get-ChildItem $lokal -Filter 'TrackCore.exe.*')) 'Die vorige EXE ist noch da'
+    foreach ($rest in "$exe.alt", "$exe.neu") { Assert (-not (Test-Path $rest)) "$rest ist noch da" }
     Close-App $process 'update'
     'ok  Update-Knopf: neue Version läuft, Daten unverändert'
 
