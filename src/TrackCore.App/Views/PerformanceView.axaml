@@ -47,19 +47,20 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid ColumnDefinitions="340,*" Margin="24,20,24,20">
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="340,*" Margin="24,20,24,20">
+        <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,14">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Performance-Timer" Classes="h1" />
+                <TextBlock Text="{Binding Intro}" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+            <controls:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
+        </Grid>
 
         <!-- Datenstand und Start -->
-        <ScrollViewer Grid.Column="0">
+        <ScrollViewer Grid.Row="1" Grid.Column="0">
             <StackPanel Spacing="12" Margin="0,0,12,0">
-                <StackPanel Spacing="2" Margin="0,0,0,4">
-                    <TextBlock Text="Performance-Timer" Classes="h1" />
-                    <TextBlock Text="{Binding Intro}" Classes="muted" TextWrapping="Wrap" />
-                </StackPanel>
-
-                <Border Classes="card">
+                <Expander Classes="card" Header="Datenstand">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="Datenstand" Classes="caption" />
                         <ItemsControl x:Name="PerformanceMapList" ItemsSource="{Binding MapItems}" IsHitTestVisible="{Binding CanChoose}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -81,13 +82,12 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
-                </Border>
+                </Expander>
 
                 <views:HardwareSetupView DataContext="{Binding Hardware}" IsEnabled="{Binding $parent[ScrollViewer].((vm:PerformanceViewModel)DataContext).CanChoose}" />
 
-                <Border Classes="card">
+                <Expander Classes="card" Header="Lauf">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="Lauf" Classes="caption" />
                         <StackPanel Spacing="4" IsEnabled="{Binding CanChoose}">
                             <TextBlock Text="Volllast bis [km/h]" Classes="muted" FontSize="12" />
                             <StackPanel Orientation="Horizontal" Spacing="22">
@@ -110,7 +110,7 @@
                         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                                    Text="Der Lauf fährt nur im Simulator. Danach läuft der Motor wieder mit dem vorherigen Datenstand." />
                     </StackPanel>
-                </Border>
+                </Expander>
 
                 <Border Classes="notice warn" IsVisible="{Binding IsLiveVehicle}">
                     <TextBlock Text="Ein echtes Fahrzeug ist verbunden. Der Timer misst nur die simulierte Straße, zum Starten die Verbindung trennen." TextWrapping="Wrap" />
@@ -122,10 +122,10 @@
         </ScrollViewer>
 
         <!-- Straße, Zeiten, Verlauf -->
-        <ScrollViewer Grid.Column="1">
+        <ScrollViewer Grid.Row="1" Grid.Column="1">
             <StackPanel Spacing="12" Margin="4,0,12,0">
-                <Border Classes="card" Padding="0" ClipToBounds="True" Height="320">
-                    <Grid>
+                <Expander Classes="card" Padding="0" ClipToBounds="True" Header="Strecke">
+                    <Grid Height="320">
                         <controls:CarViewport x:Name="PerformanceScene" Scene="Road" SpeedKmh="{Binding SpeedKmh}"
                                               DrivingLights="True" Model="{Binding CarModels.Current}" />
                         <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="12" Padding="16,8" CornerRadius="6" Background="#CC0F1115">
@@ -148,7 +148,7 @@
                             <TextBlock Text="{Binding SceneText}" FontSize="12" FontWeight="SemiBold" />
                         </Border>
                     </Grid>
-                </Border>
+                </Expander>
 
                 <ItemsControl x:Name="SplitTiles" ItemsSource="{Binding Tiles}">
                     <ItemsControl.ItemsPanel>
@@ -170,19 +170,17 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <Border Classes="card" Padding="14,14,14,8">
+                <Expander Classes="card" Padding="14,0,14,8" Header="Geschwindigkeit über der Zeit">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="Geschwindigkeit über der Zeit" Classes="caption" />
                         <ContentControl x:Name="ChartLegend" />
                         <TextBlock x:Name="ChartReadout" FontSize="12" Classes="muted" Text="Maus über das Diagramm: Geschwindigkeit zum Zeitpunkt" />
                         <ContentControl x:Name="ChartHost" Height="270" />
                     </StackPanel>
-                </Border>
+                </Expander>
 
-                <Border Classes="card">
+                <Expander Classes="card" Header="Vergleich (berechnet)">
                     <StackPanel>
                         <Grid ColumnDefinitions="*,76,76,76,104" Margin="0,0,0,6">
-                            <TextBlock Text="Vergleich (berechnet)" Classes="caption" />
                             <TextBlock Grid.Column="1" Classes="head" VerticalAlignment="Bottom" Text="0–100 [s]" />
                             <TextBlock Grid.Column="2" Classes="head" VerticalAlignment="Bottom" Text="80–120 [s]" />
                             <TextBlock Grid.Column="3" Classes="head" VerticalAlignment="Bottom" Text="100–200 [s]" />
@@ -198,7 +196,7 @@
                         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
                                    Text="Modellwerte aus dem Simulator (Schaltzeiten, Reifenhaftung und Luftwiderstand des Fahrzeugs eingerechnet). Echte Messungen weichen je nach Beladung, Wetter und Straße ab." />
                     </StackPanel>
-                </Border>
+                </Expander>
             </StackPanel>
         </ScrollViewer>
     </Grid>

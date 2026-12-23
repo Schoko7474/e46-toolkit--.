@@ -37,8 +37,8 @@ public static class CrashGuard
                    (path is null ? "Das Protokoll konnte nicht geschrieben werden." : $"Einzelheiten stehen in:\n{path}");
         if (OperatingSystem.IsWindows())
         {
-            const uint iconError = 0x10, taskModal = 0x2000, foreground = 0x10000;
-            _ = MessageBoxW(0, text, $"{Branding.Name} – Fehler", iconError | taskModal | foreground);
+            const uint iconError = 0x10, taskModal = 0x2000, foreground = 0x10000, topmost = 0x40000; // auch vor dem Intro
+            _ = MessageBoxW(0, text, $"{Branding.Name} – Fehler", iconError | taskModal | foreground | topmost);
         }
         else
         {

@@ -10,12 +10,12 @@ using TrackCore.Core.Vehicles;
 
 namespace TrackCore.App.ViewModels;
 
-/// <summary>Eine Gruppe in der linken Navigation (Diagnose, Fahrzeug, Tuning, Protokoll).</summary>
-public sealed class NavGroupViewModel(MainWindowViewModel owner, string title, IReadOnlyList<PageViewModel> pages) : ViewModelBase
+/// <summary>Eine Gruppe in der linken Navigation (Diagnose, Werkstatt, Fahrzeug, Tuning, Protokoll).</summary>
+public sealed class NavGroupViewModel(MainWindowViewModel owner, string title, IEnumerable<PageViewModel> pages) : ViewModelBase
 {
     public string Title { get; } = title;
 
-    public IReadOnlyList<PageViewModel> Pages { get; } = pages;
+    public ObservableCollection<PageViewModel> Pages { get; } = [.. pages];
 
     /// <summary>Ausgewählte Seite, falls sie in dieser Gruppe liegt. null aus der Liste wird ignoriert.</summary>
     public PageViewModel? Selected
@@ -70,15 +70,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public DashboardViewModel Dashboard { get; private set; } = null!;
 
-    public FaultMemoryViewModel Faults { get; private set; } = null!;
-
     public CodingViewModel Coding { get; private set; } = null!;
 
     public ServiceViewModel Service { get; private set; } = null!;
 
+    /// <summary>„Diagnose &amp; Fehlerspeicher“: Fahrzeugscan, gefundene Fehler und Prüfpläne.</summary>
     public VehicleScanViewModel Scan { get; private set; } = null!;
-
-    public GuideViewModel Guide { get; private set; } = null!;
 
     public ActuatorViewModel Actuators { get; private set; } = null!;
 
@@ -114,6 +111,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     /// <summary>App-Update über den Knopf in der Kopfzeile.</summary>
     public UpdateViewModel Update { get; }
+
+    /// <summary>Schalter „Start-Sound“ in den Einstellungen.</summary>
+    public bool StartSoundOn
+    {
+        get => StartSound.Enabled;
+        set
+        {
+            StartSound.Enabled = value;
+            OnPropertyChanged();
+        }
+    }
 
     /// <summary>Auswahl in der Kopfzeile ist aufgeklappt.</summary>
     [ObservableProperty]
@@ -259,6 +267,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         finally
         {
             _switching = false;
+            UpdateDashboardEntry();
             UpdateStatus();
         }
     }
@@ -279,11 +288,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Connection = new ConnectionViewModel(state);
         Dashboard = new DashboardViewModel(state);
         LiveData = new LiveDataViewModel(state);
-        Faults = new FaultMemoryViewModel(state);
         Coding = new CodingViewModel(state);
         Service = new ServiceViewModel(state);
         Scan = new VehicleScanViewModel(state);
-        Guide = new GuideViewModel(state);
         Actuators = new ActuatorViewModel(state);
         LogViewer = new LogViewerViewModel(state);
         _dyno = state.Vehicle.TuningUnlocked ? new DynoViewModel(state) : null;
@@ -295,14 +302,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ? [_dyno, _performance, _workshop, _stageCheck]
             : [new TuningLockedViewModel(state.Vehicle, () => IsPickerOpen = true)];
         Pages.Clear();
-        foreach (var page in (PageViewModel[])[Connection, Dashboard, LiveData, Faults, Scan, Guide, Actuators, LogViewer, Coding, Service, .. tuning, Trace])
+        foreach (var page in (PageViewModel[])[Connection, Scan, LiveData, Dashboard, Actuators, LogViewer, Coding, Service, .. tuning, Trace])
         {
             Pages.Add(page);
         }
 
         NavGroups.Clear();
-        NavGroups.Add(new NavGroupViewModel(this, "Diagnose", [Connection, Dashboard, LiveData, Faults]));
-        NavGroups.Add(new NavGroupViewModel(this, "Werkstatt", [Scan, Guide, Actuators, LogViewer]));
+        NavGroups.Add(new NavGroupViewModel(this, "Diagnose", [Connection, Scan, LiveData]));
+        NavGroups.Add(new NavGroupViewModel(this, "Werkstatt", [Actuators, LogViewer]));
         NavGroups.Add(new NavGroupViewModel(this, "Fahrzeug", [Coding, Service]));
         NavGroups.Add(new NavGroupViewModel(this, "Tuning", tuning));
         NavGroups.Add(new NavGroupViewModel(this, "Protokoll", [Trace]));
@@ -315,11 +322,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(Connection));
         OnPropertyChanged(nameof(Dashboard));
         OnPropertyChanged(nameof(LiveData));
-        OnPropertyChanged(nameof(Faults));
         OnPropertyChanged(nameof(Coding));
         OnPropertyChanged(nameof(Service));
         OnPropertyChanged(nameof(Scan));
-        OnPropertyChanged(nameof(Guide));
         OnPropertyChanged(nameof(Actuators));
         OnPropertyChanged(nameof(LogViewer));
         OnPropertyChanged(nameof(HasTuning));
@@ -436,8 +441,33 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             OnPropertyChanged(nameof(ModeText));
             OnPropertyChanged(nameof(ModeBrush));
             OnPropertyChanged(nameof(ModeInk));
+            UpdateDashboardEntry();
             UpdateStatus();
         }
+    }
+
+    /// <summary>„Tacho &amp; Fahrpedal“ gehört zum virtuellen Fahrzeug und steht nur im Menü, solange die Simulation läuft.</summary>
+    private void UpdateDashboardEntry()
+    {
+        var diagnosis = NavGroups[0];
+        if (State.IsSimulation)
+        {
+            if (!diagnosis.Pages.Contains(Dashboard))
+            {
+                diagnosis.Pages.Add(Dashboard);
+                diagnosis.Refresh();
+            }
+
+            return;
+        }
+
+        // Beim Fahrzeugwechsel startet die Simulation gleich wieder, dann bleibt der Tacho offen.
+        if (!_switching && SelectedPage is DashboardViewModel)
+        {
+            SelectedPage = Connection;
+        }
+
+        diagnosis.Pages.Remove(Dashboard);
     }
 
     private void RaiseSafeRead()

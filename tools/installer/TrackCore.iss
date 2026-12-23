@@ -1,5 +1,5 @@
 ﻿; Baut TrackCore-Setup.exe mit Inno Setup 6. Aufruf (siehe .github/workflows/windows-build.yml):
-;   ISCC /DAppVersion=0.11.0 tools\installer\TrackCore.iss
+;   ISCC /DAppVersion=0.12.0 tools\installer\TrackCore.iss
 ; Installiert je Benutzer, ohne Administratorrechte und ohne Konsolenfenster: „Installieren“, „Fertigstellen“.
 
 [Setup]

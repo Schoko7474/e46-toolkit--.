@@ -1,5 +1,26 @@
 # Änderungen
 
+## 0.12.0 – 2026-12-23: Start mit Blitz, aufgeräumtes Menü und zuklappbare Karten
+
+Aktualisieren: in TrackCore auf „Nach Updates suchen“ klicken. Neu installieren: `TrackCore-Setup.exe` unter *Releases*.
+
+### Neu
+- **Start-Intro:** Ein Blitz schlägt mit Donner ein, daraus leuchtet das TrackCore-Logo auf, darunter erscheint der Name. Nach rund zweieinhalb Sekunden öffnet sich das Hauptfenster. Stumm schaltest du den Start über das Zahnrad oben rechts mit „Start-Sound“.
+- **Eine Seite „Diagnose & Fehlerspeicher“** statt drei: oben der Komplett-Fahrzeugscan mit den Kacheln aller Steuergeräte und „Alle Fehler löschen“, darunter nur die Fehler, die wirklich gespeichert sind. Jeder Fehler öffnet dort seine geführte Fehlersuche. Bewertungen und Notizen bleiben bei einem neuen Scan erhalten.
+- **Alles zuklappbar:** Ein Klick auf die Überschrift klappt eine Karte zu, „Alle zuklappen“ oben rechts die ganze Seite. Springt TrackCore zu einem Test oder Fehler, klappt die passende Karte von selbst auf.
+- **Injektor-Abschaltung gesichert:** Der Zylinder-Selektivtest zeigt eine Warnung und gibt die Zylinder-Knöpfe erst nach fünf Klicks auf den Sicherheits-Schalter frei. Wer die Seite verlässt, sperrt ihn wieder.
+
+### Geändert
+- „Tacho & Fahrpedal“ steht nur noch im Menü, solange der Simulator läuft. Am echten Fahrzeug zeigen die „Live-Daten“ dieselben Messwerte.
+- Der Kasten „Kabel, Schalter und Stecker“ ist weg. Den passenden Hinweis zum gewählten Fahrzeug gibt die Seite „Verbindung“.
+- Vor dem Löschen fragt TrackCore einmal nach statt zweimal und sichert die Fehler vorher immer in einer Textdatei.
+
+### Grenzen
+- Die Injektor-Abschaltung bleibt am echten Fahrzeug ganz gesperrt, weil kein Telegramm dafür belegt ist. Die Freigabe mit fünf Klicks wirkt im Simulator.
+- Nach einem Neustart sind alle Karten wieder aufgeklappt.
+
+Getestet: 541 Kern-Tests, 129 UI-Tests, dazu Setup, Start mit Intro, Update-Knopf und Deinstallation auf Windows in der CI.
+
 ## 0.11.0 – 2026-12-23: Setup, Update-Knopf und LED-Schalter
 
 Download: `TrackCore-Setup.exe` unter *Releases*, doppelklicken, *Installieren*, *Fertigstellen*. Eine vorhandene Einrichtung

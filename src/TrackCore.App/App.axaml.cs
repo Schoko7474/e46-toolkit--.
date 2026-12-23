@@ -21,27 +21,34 @@ public sealed partial class App : Application
         ModelImporter.DecodeImage = TextureDecoder.Decode;
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var viewModel = CreateViewModel();
-            viewModel.Notice ??= StartMarker.Note;
-            if (AppUpdater.StartNote(desktop.Args) is { } updated)
-            {
-                viewModel.Notice = $"{updated} {viewModel.Notice}".TrimEnd();
-            }
-
-            _ = viewModel.State.CarModels.LoadSavedAsync();
-            var window = new MainWindow { DataContext = viewModel };
-            window.Opened += (_, _) =>
-            {
-                AppUpdater.CleanUp(Environment.ProcessPath);
-                // Zwei Sekunden Bild: Erst dann haben Fenster und Grafiktreiber den Start wirklich überstanden.
-                DispatcherTimer.RunOnce(StartMarker.Succeeded, TimeSpan.FromSeconds(2));
-                KeepRunningOnErrors(viewModel);
-            };
-            desktop.MainWindow = window;
-            desktop.ShutdownRequested += async (_, _) => await viewModel.State.DisconnectAsync();
+            var intro = new IntroWindow();
+            intro.Opened += async (_, _) => await intro.PlayAsync(() => desktop.MainWindow = CreateMainWindow(desktop));
+            desktop.MainWindow = intro;
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static MainWindow CreateMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        var viewModel = CreateViewModel();
+        viewModel.Notice ??= StartMarker.Note;
+        if (AppUpdater.StartNote(desktop.Args) is { } updated)
+        {
+            viewModel.Notice = $"{updated} {viewModel.Notice}".TrimEnd();
+        }
+
+        _ = viewModel.State.CarModels.LoadSavedAsync();
+        var window = new MainWindow { DataContext = viewModel };
+        window.Opened += (_, _) =>
+        {
+            AppUpdater.CleanUp(Environment.ProcessPath);
+            // Zwei Sekunden Bild: Erst dann haben Fenster und Grafiktreiber den Start wirklich überstanden.
+            DispatcherTimer.RunOnce(StartMarker.Succeeded, TimeSpan.FromSeconds(2));
+            KeepRunningOnErrors(viewModel);
+        };
+        desktop.ShutdownRequested += async (_, _) => await viewModel.State.DisconnectAsync();
+        return window;
     }
 
     /// <summary>

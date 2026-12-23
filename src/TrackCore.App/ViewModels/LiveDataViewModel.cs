@@ -131,6 +131,9 @@ public sealed partial class LiveDataViewModel : PageViewModel
 
     public bool ShowNotConnectedHint => !_state.IsConnected;
 
+    /// <summary>Das verbundene Fahrzeug liefert keine Messwerte über die hinterlegten Abfragen.</summary>
+    public bool HasNoMeasurements => Measurements.Count == 0;
+
     [ObservableProperty]
     public partial IntervalOption SelectedInterval { get; set; }
 

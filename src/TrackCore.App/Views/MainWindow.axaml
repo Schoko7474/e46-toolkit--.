@@ -9,7 +9,7 @@
         x:DataType="vm:MainWindowViewModel"
         Title="TrackCore – Diagnose · Codierung · Prüfstand &amp; Kennfeld-Werkstatt"
         Icon="/Assets/app.ico"
-        Width="1440" Height="920" MinWidth="1000" MinHeight="600"
+        MinWidth="1000" MinHeight="600"
         WindowStartupLocation="CenterScreen">
 
     <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="236,*">
@@ -96,7 +96,7 @@
                 <TextBlock Grid.Column="2" Text="{Binding VehicleAccess}" Classes="muted" FontSize="12"
                            VerticalAlignment="Center" Margin="14,0" TextTrimming="CharacterEllipsis" />
 
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Button x:Name="UpdateButton" Command="{Binding Update.UpdateCommand}" Padding="10,5" VerticalAlignment="Center"
                             ToolTip.Tip="Neueste Version suchen, laden und installieren. TrackCore startet danach von selbst neu, deine Daten bleiben unverändert.">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -124,6 +124,24 @@
                                        Foreground="{Binding ModeInk}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
+                    <Button x:Name="SettingsButton" Padding="6" VerticalAlignment="Center" ToolTip.Tip="Einstellungen" AutomationProperties.Name="Einstellungen">
+                        <PathIcon Data="{StaticResource Icon.Settings}" Width="15" Height="15" />
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel Width="320" Spacing="10" Margin="4">
+                                    <TextBlock Text="Einstellungen" Classes="h2" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Start-Sound" FontWeight="SemiBold" />
+                                            <TextBlock Text="Blitz und Donner, wenn TrackCore startet" Classes="muted" FontSize="12.5" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="StartSoundSwitch" IsChecked="{Binding StartSoundOn}" OnContent="An" OffContent="Aus" MinWidth="0"
+                                                      VerticalAlignment="Center" AutomationProperties.Name="Start-Sound" />
+                                    </Grid>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>

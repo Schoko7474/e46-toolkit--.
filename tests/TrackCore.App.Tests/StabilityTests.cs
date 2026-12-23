@@ -21,7 +21,7 @@ public sealed class StabilityTests
     {
         var (window, vm) = Ui.OpenMainWindow(Fast);
         await vm.Connection.ConnectCommand.ExecuteAsync(null);
-        var others = new PageViewModel[] { vm.Coding, vm.LiveData, vm.Dyno, vm.Faults, vm.Service, vm.Trace, vm.Connection };
+        var others = new PageViewModel[] { vm.Coding, vm.LiveData, vm.Dyno, vm.Scan, vm.Service, vm.Trace, vm.Connection };
 
         for (var round = 0; round < 6; round++)
         {

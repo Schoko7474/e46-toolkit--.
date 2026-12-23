@@ -7,7 +7,7 @@ using TrackCore.Diagnostics;
 namespace TrackCore.App.Services;
 
 /// <summary>
-/// Eine gemeinsame Live-Datenabfrage für alle Seiten (Tacho, Live-Daten, Fehlerspeicher, Prüfstand).
+/// Eine gemeinsame Live-Datenabfrage für alle Seiten (Tacho, Live-Daten, Stellglieder, Prüfstand).
 /// Jede Seite meldet an, welche Messwerte sie braucht; der Hub fragt die Vereinigung mit einer
 /// einzigen Schleife ab, damit sich die Seiten nicht gegenseitig den Bus wegnehmen.
 /// Callbacks laufen immer auf dem UI-Thread.

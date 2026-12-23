@@ -225,8 +225,9 @@ public sealed partial class GaugeSlotViewModel : ViewModelBase
 }
 
 /// <summary>
-/// Tacho-Seite: frei belegbare Rundinstrumente + (im Simulator) Fahrpedal, Lastart, Gang und
-/// Prüfstandsbremse, um den virtuellen Motor frei zu drehen oder unter Volllast zu testen.
+/// Tacho-Seite des virtuellen Fahrzeugs: frei belegbare Rundinstrumente, Fahrpedal, Lastart, Gang und
+/// Prüfstandsbremse, um den Motor frei zu drehen oder unter Volllast zu testen. Sie steht nur im Menü, solange die
+/// Simulation läuft; am echten Fahrzeug gibt es die Messwerte unter „Live-Daten“.
 /// </summary>
 public sealed partial class DashboardViewModel : PageViewModel
 {
@@ -336,16 +337,9 @@ public sealed partial class DashboardViewModel : PageViewModel
     /// <summary>Volllasttest auf dem Prüfstand gibt es nur bei freigeschalteten Fahrzeugen.</summary>
     public bool ShowFullLoadHint => _state.Vehicle.TuningUnlocked && _state.Detection is null;
 
-    /// <summary>Das verbundene Fahrzeug liefert keine Messwerte über die hinterlegten Abfragen.</summary>
-    public bool HasNoMeasurements => MeasurementOptions.Count == 0;
-
     public bool CanEdit => MeasurementOptions.Count > 0;
 
     public bool IsSimulation => _state.IsSimulation;
-
-    public bool IsLiveVehicle => _state.IsLiveVehicle;
-
-    public bool ShowNotConnectedHint => !_state.IsConnected;
 
     public bool IsRoad => SelectedLoad.Value == LoadMode.Road;
 
@@ -528,29 +522,14 @@ public sealed partial class DashboardViewModel : PageViewModel
     /// <summary>Je Fahrzeug eine eigene Belegung (Skalen unterscheiden sich); der E46 320cd behält die bisherige Datei.</summary>
     private string LayoutPath()
     {
-        // Am echten Fahrzeug gibt es andere Messwerte als im Simulator: eigene Belegung.
-        var live = _state.Profile.Link is null ? string.Empty : "_live";
         var vehicle = _state.Vehicle.Id == VehicleCatalog.Default.Id ? string.Empty : $"_{_state.Vehicle.Id}";
-        return Path.Combine(AppFolders.Get(AppFolders.Settings), $"tacho{vehicle}{live}.json");
+        return Path.Combine(AppFolders.Get(AppFolders.Settings), $"tacho{vehicle}.json");
     }
 
     private static GaugeConfig ConfigFor(MeasurementDefinition measurement) => new(measurement.Id, null, measurement.Min, measurement.Max);
 
-    /// <summary>Standardbelegung, beschränkt auf vorhandene Messwerte; am echten Fahrzeug mit dessen übrigen Werten aufgefüllt.</summary>
-    private List<GaugeConfig> DefaultLayoutForProfile()
-    {
-        var layout = Available(DefaultLayoutFor(_state.Vehicle));
-        if (_state.Profile.Link is not null)
-        {
-            layout.AddRange(_state.Profile.Measurements
-                .Where(m => layout.All(g => g.Measurement != m.Id) && !m.Id.EndsWith("_set", StringComparison.Ordinal))
-                .Take(Math.Max(0, 9 - layout.Count))
-                .Select(ConfigFor)
-                .ToList());
-        }
-
-        return layout;
-    }
+    /// <summary>Standardbelegung, beschränkt auf vorhandene Messwerte.</summary>
+    private List<GaugeConfig> DefaultLayoutForProfile() => Available(DefaultLayoutFor(_state.Vehicle));
 
     private List<GaugeConfig> Available(IEnumerable<GaugeConfig> layout) => [.. layout.Where(g => Find(g.Measurement) is not null)];
 
@@ -644,9 +623,7 @@ public sealed partial class DashboardViewModel : PageViewModel
     {
         if (_state.Simulator is not { } sim)
         {
-            EngineStatus = _state.IsLiveVehicle
-                ? "Echtes Fahrzeug: Der Tacho zeigt nur Ist-Werte. Fahrpedal und Last lassen sich nur im Simulator steuern."
-                : "Nicht verbunden.";
+            EngineStatus = "Nicht verbunden.";
             LimpMode = false;
             EngineRunning = false;
             return;
@@ -684,8 +661,6 @@ public sealed partial class DashboardViewModel : PageViewModel
         }
 
         OnPropertyChanged(nameof(IsSimulation));
-        OnPropertyChanged(nameof(IsLiveVehicle));
-        OnPropertyChanged(nameof(ShowNotConnectedHint));
         foreach (var gauge in Gauges)
         {
             gauge.Clear();

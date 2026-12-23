@@ -103,6 +103,9 @@ public sealed partial class CodingEcuViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsVisible { get; set; } = true;
 
+    [ObservableProperty]
+    public partial bool IsExpanded { get; set; } = true;
+
     public void ApplyFilter(string filter)
     {
         foreach (var p in Parameters)
@@ -116,6 +119,7 @@ public sealed partial class CodingEcuViewModel : ViewModelBase
         }
 
         IsVisible = Categories.Any(c => c.IsVisible);
+        IsExpanded |= IsVisible && filter.Length > 0; // Treffer in einer zugeklappten Karte wären nicht zu sehen
     }
 
     public string Title => Ecu.Name.StartsWith(Ecu.Label, StringComparison.Ordinal) ? Ecu.Name : $"{Ecu.Label} – {Ecu.Name}";

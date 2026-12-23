@@ -286,7 +286,7 @@ public sealed partial class StageCheckViewModel : PageViewModel
     private void OpenConnection() => _state.RequestNavigation<ConnectionViewModel>();
 
     [RelayCommand]
-    private void OpenFaults() => _state.RequestNavigation<FaultMemoryViewModel>();
+    private void OpenFaults() => _state.RequestNavigation<VehicleScanViewModel>(LiveProfiles.EngineId);
 
     [RelayCommand]
     private static void OpenLogFolder() => SystemTools.OpenFolder(AppFolders.Get(AppFolders.Logs));

@@ -178,19 +178,23 @@ public sealed class HardwareTests
         await connection.ScanCommand.ExecuteAsync(null);
         await Ui.WaitUntilAsync(() => connection.Results.Count == vm.State.Profile.Ecus.Count, TimeSpan.FromSeconds(10), "Suche");
         Assert.Contains(connection.Results.Single(r => r.Id == "DDE").Ident, i => i.Name.StartsWith("Bosch", StringComparison.Ordinal));
-        window.Navigate(vm.Faults);
+        window.Navigate(vm.Scan);
         Ui.Pump();
-        await vm.Faults.ReadAllCommand.ExecuteAsync(null);
-        var dde = vm.Faults.Groups.Single(g => g.Id == "DDE");
-        Assert.NotEmpty(dde.Entries);
+        await vm.Scan.ScanCommand.ExecuteAsync(null);
+        var dde = vm.Scan.Modules.Single(m => m.EcuId == "DDE");
+        Assert.True(dde.HasEntries);
+        Assert.False(vm.Scan.Simulator.CanTriggerFaults);
+
+        // Der Tacho mit dem virtuellen Fahrpedal steht am echten Fahrzeug nicht im Menü.
+        Assert.DoesNotContain(vm.Dashboard, vm.NavGroups.SelectMany(g => g.Pages));
 
         // Alle Steuergeräte antworten: Schalter und Zündung gelten als geprüft.
         Assert.True(connection.SetupComplete, connection.SetupSummary);
 
         // Löschen: Die Seite fragt gar nicht erst, und der Bus blockiert auch eine direkte Anfrage mit Freigabe.
-        vm.Faults.RequestClearCommand.Execute(dde);
-        Assert.False(vm.Faults.ShowClearConfirm);
-        Assert.Contains("Nur-Lesen-Schutz", vm.Faults.ClearResult, StringComparison.Ordinal);
+        vm.Scan.ClearModuleCommand.Execute(dde);
+        Assert.False(vm.Scan.HasPendingConfirmation);
+        Assert.Contains("Nur-Lesen-Schutz", vm.Scan.Message, StringComparison.Ordinal);
         var written = cable.Written;
         var ecu = vm.State.Profile.Ecus.Single(e => e.Id == "DDE");
         await Assert.ThrowsAsync<TrackCore.Protocols.RequestBlockedException>(() => vm.State.Bus!.RequestAsync(
@@ -221,15 +225,21 @@ public sealed class HardwareTests
         Assert.Equal("Nur-Lesen-Schutz aus", vm.PolicyText);
 
         // Jetzt ist Löschen nach der gewohnten Bestätigung möglich, Codieren bleibt gesperrt.
-        vm.Faults.RequestClearCommand.Execute(dde);
-        Assert.True(vm.Faults.ShowClearConfirm);
-        vm.Faults.CancelClearCommand.Execute(null);
+        vm.Scan.ClearModuleCommand.Execute(dde);
+        Assert.True(vm.Scan.HasPendingConfirmation);
+        vm.Scan.CancelConfirmCommand.Execute(null);
         await Assert.ThrowsAsync<TrackCore.Protocols.RequestBlockedException>(() => vm.State.Bus.RequestAsync(
             vm.State.Profile.Ecus.Single(e => e.Id == "LSZ"), new byte[] { 0x09, 0x00 }, TestContext.Current.CancellationToken, elevation: TrackCore.Protocols.Bus.RequestPolicy.SimulatedCoding));
 
         // Trace mit Kopf, nach dem Trennen ist der Schutz wieder an und der Trace noch speicherbar.
         await connection.DisconnectCommand.ExecuteAsync(null);
         Assert.True(vm.State.SafeRead);
+
+        // Ohne Verbindung bleibt der Befund des echten Fahrzeugs stehen: Ein neuer Scan läuft nicht heimlich im Simulator.
+        await vm.Scan.ScanCommand.ExecuteAsync(null);
+        Assert.Contains("getrennt", vm.Scan.Message, StringComparison.Ordinal);
+        Assert.False(vm.State.IsConnected);
+        Assert.True(dde.HasEntries);
         Assert.True(connection.SaveTraceCommand.CanExecute(null));
         await connection.SaveTraceCommand.ExecuteAsync(null);
         var file = Assert.Single(Directory.GetFiles(Path.Combine(AppFolders.Root, "Traces")));

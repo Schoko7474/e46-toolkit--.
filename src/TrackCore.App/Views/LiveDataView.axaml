@@ -1,18 +1,22 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TrackCore.App.ViewModels"
+             xmlns:ctl="using:TrackCore.App.Controls"
              x:Class="TrackCore.App.Views.LiveDataView"
              x:DataType="vm:LiveDataViewModel">
 
     <Grid RowDefinitions="Auto,Auto,*" Margin="24,20,24,16">
 
         <!-- Werkzeugleiste -->
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
-            <StackPanel Spacing="2">
-                <TextBlock Text="Live-Daten" Classes="h1" />
-                <TextBlock Text="{Binding StatusText}" Classes="muted mono" />
-            </StackPanel>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Live-Daten" Classes="h1" />
+                    <TextBlock Text="{Binding StatusText}" Classes="muted mono" />
+                </StackPanel>
+                <ctl:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
+            </Grid>
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
                 <ComboBox ItemsSource="{Binding Intervals}" SelectedItem="{Binding SelectedInterval}" Width="190"
                           ToolTip.Tip="Abfrageintervall">
                     <ComboBox.ItemTemplate>
@@ -30,15 +34,19 @@
                     </ComboBox.ItemTemplate>
                 </ComboBox>
                 <ToggleButton Content="CSV aufzeichnen" IsChecked="{Binding IsRecording}" />
-                <Button x:Name="StartButton" Classes="accent" Content="Start" Command="{Binding StartCommand}" MinWidth="80" />
-                <Button Content="Stopp" Command="{Binding StopCommand}" MinWidth="80" />
-            </StackPanel>
-        </Grid>
+                <Button x:Name="StartButton" Classes="accent" Content="Start" Command="{Binding StartCommand}" MinWidth="80" HorizontalContentAlignment="Center" />
+                <Button Content="Stopp" Command="{Binding StopCommand}" MinWidth="80" HorizontalContentAlignment="Center" />
+            </WrapPanel>
+        </StackPanel>
 
         <!-- Hinweise -->
         <StackPanel Grid.Row="1" Spacing="8" Margin="0,12,0,0">
             <Border Classes="notice info" IsVisible="{Binding ShowNotConnectedHint}">
                 <TextBlock TextWrapping="Wrap" Text="Nicht verbunden. Unter „Verbindung“ den Simulator oder das K+DCAN-Kabel verbinden, dann hier „Start“." />
+            </Border>
+            <Border Classes="notice info" IsVisible="{Binding HasNoMeasurements}">
+                <TextBlock TextWrapping="Wrap"
+                           Text="Das Motorsteuergerät beantwortet die genormten Live-Daten-Abfragen (OBD) nicht. Fahrgestellnummer und Fehlerspeicher lassen sich trotzdem lesen." />
             </Border>
             <Border Classes="notice warn" IsVisible="{Binding ShowUnverifiedWarning}">
                 <TextBlock TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}"
@@ -54,15 +62,12 @@
         <Grid Grid.Row="2" ColumnDefinitions="250,*" Margin="0,12,0,0">
 
             <!-- Messwert-Auswahl -->
-            <Border Classes="card" Padding="12">
+            <Expander Classes="card" Padding="12,2,12,12" Header="Messwerte">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
-                        <TextBlock Text="Messwerte" Classes="caption" />
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Button Content="Kern" Command="{Binding SelectCoreCommand}" Padding="10,3" FontSize="12" />
-                            <Button Content="Alle" Command="{Binding SelectAllCommand}" Padding="10,3" FontSize="12" />
-                            <Button Content="Keine" Command="{Binding SelectNoneCommand}" Padding="10,3" FontSize="12" />
-                        </StackPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
+                        <Button Content="Kern" Command="{Binding SelectCoreCommand}" Padding="10,3" FontSize="12" />
+                        <Button Content="Alle" Command="{Binding SelectAllCommand}" Padding="10,3" FontSize="12" />
+                        <Button Content="Keine" Command="{Binding SelectNoneCommand}" Padding="10,3" FontSize="12" />
                     </StackPanel>
                     <ScrollViewer>
                         <ItemsControl ItemsSource="{Binding Measurements}">
@@ -84,35 +89,39 @@
                         </ItemsControl>
                     </ScrollViewer>
                 </DockPanel>
-            </Border>
+            </Expander>
 
             <!-- Kacheln + Diagramme -->
-            <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="16,0,0,0">
-                <ItemsControl ItemsSource="{Binding Measurements}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:MeasurementItemViewModel">
-                            <Border Classes="tile" IsVisible="{Binding IsSelected}" ToolTip.Tip="{Binding ErrorText}">
-                                <StackPanel Spacing="1">
-                                    <TextBlock Text="{Binding Name}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <TextBlock Text="{Binding ValueText}" FontSize="22" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding Unit}" Classes="muted" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+            <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="12" Margin="16,0,0,0">
+                <Expander Classes="card section" Header="Aktuelle Werte">
+                    <ItemsControl ItemsSource="{Binding Measurements}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:MeasurementItemViewModel">
+                                <Border Classes="tile" IsVisible="{Binding IsSelected}" ToolTip.Tip="{Binding ErrorText}">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="{Binding Name}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <TextBlock Text="{Binding ValueText}" FontSize="22" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Unit}" Classes="muted" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding RangeText}" Classes="muted" FontSize="10" />
                                     </StackPanel>
-                                    <TextBlock Text="{Binding RangeText}" Classes="muted" FontSize="10" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Expander>
 
-                <ScrollViewer Grid.Row="1" Margin="0,4,0,0">
-                    <UniformGrid x:Name="ChartHost" Columns="3" />
-                </ScrollViewer>
+                <Expander Grid.Row="1" Classes="card section" Header="Verlauf">
+                    <ScrollViewer>
+                        <UniformGrid x:Name="ChartHost" Columns="3" />
+                    </ScrollViewer>
+                </Expander>
             </Grid>
         </Grid>
     </Grid>

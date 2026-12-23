@@ -86,10 +86,13 @@
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,Auto,*" Margin="24,18,24,16">
-        <StackPanel Spacing="2" Margin="0,0,0,12">
-            <TextBlock Text="Codierung &amp; Fahrzeug" Classes="h1" />
-            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding IntroText}" />
-        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,12">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Codierung &amp; Fahrzeug" Classes="h1" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding IntroText}" />
+            </StackPanel>
+            <ctl:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
+        </Grid>
 
         <StackPanel Grid.Row="1" Spacing="8">
             <Border Classes="notice danger" IsVisible="{Binding IsLiveVehicle}" Margin="0,0,0,12">
@@ -107,9 +110,9 @@
 
         <Grid Grid.Row="2" x:Name="MainGrid">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="420" />
+                <ColumnDefinition Width="8*" MinWidth="380" />
                 <ColumnDefinition Width="10" />
-                <ColumnDefinition Width="440" MinWidth="320" MaxWidth="720" />
+                <ColumnDefinition Width="5*" MinWidth="320" MaxWidth="720" />
             </Grid.ColumnDefinitions>
 
             <!-- Links: Vorschau (Größe per Splitter oder +/−), darunter Bedienung -->
@@ -172,9 +175,8 @@
 
                 <ScrollViewer Grid.Row="2">
                     <StackPanel Spacing="12" Margin="0,0,6,0">
-                        <Border Classes="card" IsVisible="{Binding IsSimulation}">
+                        <Expander Classes="card" IsVisible="{Binding IsSimulation}" Header="Fahren &amp; Bedienen">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Fahren &amp; Bedienen" Classes="caption" />
                                 <WrapPanel ItemSpacing="6" LineSpacing="6">
                                     <Button x:Name="IgnitionOnButton" Content="Zündung ein" Command="{Binding IgnitionOnCommand}" />
                                     <Button x:Name="IgnitionOffButton" Content="Zündung aus" Command="{Binding IgnitionOffCommand}" />
@@ -203,20 +205,20 @@
                                 <ToggleSwitch x:Name="ReverseGearSwitch" IsChecked="{Binding ReverseGear}"
                                               OnContent="Rückwärtsgang eingelegt" OffContent="Rückwärtsgang eingelegt" />
                             </StackPanel>
-                        </Border>
+                        </Expander>
 
                         <!-- Lichtspiel (Show-Modus) -->
-                        <Border x:Name="LightShowCard" Classes="card" IsVisible="{Binding !IsLiveVehicle}">
-                            <StackPanel Spacing="10" DataContext="{Binding LightShow}" x:DataType="vm:LightShowViewModel">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <StackPanel Spacing="2">
-                                        <TextBlock Text="{Binding Title}" Classes="caption" />
-                                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                                                   Text="Frei programmierbare Lichtshow: Vorlage wählen oder Zellen anklicken, Takt wählen, live am 3D-Modell testen. Läuft nur am virtuellen Fahrzeug – Lichtspiele nur auf abgesperrtem Gelände zeigen." />
-                                    </StackPanel>
+                        <Expander x:Name="LightShowCard" Classes="card" IsVisible="{Binding !IsLiveVehicle}">
+                            <Expander.Header>
+                                <Grid Classes="cardHead" ColumnDefinitions="*,Auto" DataContext="{Binding LightShow}" x:DataType="vm:LightShowViewModel">
+                                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                     <Button Grid.Column="1" x:Name="LightShowPlayButton" Classes="accent" Content="{Binding PlayText}"
-                                            Command="{Binding TogglePlayCommand}" VerticalAlignment="Top" MinWidth="100" Margin="12,0,0,0" />
+                                            Command="{Binding TogglePlayCommand}" MinWidth="100" HorizontalContentAlignment="Center" />
                                 </Grid>
+                            </Expander.Header>
+                            <StackPanel Spacing="10" DataContext="{Binding LightShow}" x:DataType="vm:LightShowViewModel">
+                                <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                           Text="Frei programmierbare Lichtshow: Vorlage wählen oder Zellen anklicken, Takt wählen, live am 3D-Modell testen. Läuft nur am virtuellen Fahrzeug – Lichtspiele nur auf abgesperrtem Gelände zeigen." />
 
                                 <ItemsControl ItemsSource="{Binding Presets}">
                                     <ItemsControl.ItemsPanel>
@@ -309,14 +311,16 @@
                                 <TextBlock Text="{Binding Message}" Classes="muted" FontSize="12" TextWrapping="Wrap"
                                            IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>
-                        </Border>
+                        </Expander>
 
-                        <Border Classes="card" IsVisible="{Binding IsSimulation}">
-                            <StackPanel Spacing="6">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="Ereignisse" Classes="caption" VerticalAlignment="Center" />
+                        <Expander Classes="card" IsVisible="{Binding IsSimulation}">
+                            <Expander.Header>
+                                <Grid Classes="cardHead" ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Ereignisse" VerticalAlignment="Center" />
                                     <Button Grid.Column="1" Content="Leeren" Command="{Binding ClearEventsCommand}" Padding="8,2" FontSize="11" />
                                 </Grid>
+                            </Expander.Header>
+                            <StackPanel Spacing="6">
                                 <ItemsControl x:Name="EventList" ItemsSource="{Binding Events}" MaxHeight="220">
                                     <ItemsControl.Template>
                                         <ControlTemplate>
@@ -336,11 +340,10 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
-                        </Border>
+                        </Expander>
 
-                        <Border Classes="card">
+                        <Expander Classes="card" Header="3D-Modell">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="3D-Modell" Classes="caption" />
                                 <WrapPanel ItemSpacing="6" LineSpacing="6">
                                     <Button x:Name="ImportModelButton" Content="Modell importieren (.glb/.obj) …" Click="OnImportModel" FontSize="12" />
                                     <Button Content="Eingebautes Modell" Command="{Binding UseBuiltInModelCommand}" FontSize="12" />
@@ -353,7 +356,7 @@
                                 <TextBlock Text="{Binding ModelNote}" Classes="muted" FontSize="11" TextWrapping="Wrap"
                                            IsVisible="{Binding ModelNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>
-                        </Border>
+                        </Expander>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
@@ -364,9 +367,8 @@
         <!-- Codierparameter -->
         <ScrollViewer Grid.Column="2">
             <StackPanel Spacing="12" Margin="4,0,0,0">
-                <Border Classes="card">
+                <Expander Classes="card" Header="Codierung">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="Codierung" Classes="caption" />
                         <UniformGrid Columns="2" ColumnSpacing="6">
                             <Button x:Name="ReadCodingButton" Content="Codierung lesen" Command="{Binding ReadCommand}"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
@@ -379,17 +381,16 @@
                         </Button>
                         <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
                                    Text="Ablauf je Steuergerät: lesen → Backup (JSON + SHA-256) → schreiben → zurücklesen → Byte für Byte vergleichen. Weicht etwas ab, wird das Backup automatisch zurückgeschrieben." />
-                        <Border Classes="notice" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource LineBrush}">
-                            <Panel>
-                                <TextBlock x:Name="CodingMessage" Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" IsVisible="{Binding !MessageIsError}" />
-                                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding MessageIsError}" />
-                            </Panel>
-                        </Border>
                     </StackPanel>
+                </Expander>
+                <Border Classes="notice" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource LineBrush}">
+                    <Panel>
+                        <TextBlock x:Name="CodingMessage" Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" IsVisible="{Binding !MessageIsError}" />
+                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding MessageIsError}" />
+                    </Panel>
                 </Border>
 
-                <Expander x:Name="NcsBox" Header="LED-Flackern am echten Auto abschalten" IsVisible="{Binding HasLampMonitoring}"
-                          HorizontalAlignment="Stretch">
+                <Expander x:Name="NcsBox" Classes="card" IsExpanded="False" Header="LED-Flackern am echten Auto abschalten" IsVisible="{Binding HasLampMonitoring}">
                     <StackPanel Spacing="8">
                         <TextBlock TextWrapping="Wrap" FontSize="12"
                                    Text="TrackCore schreibt nicht selbst ins echte LSZ: Welches Byte zu welcher Lampe gehört, hängt vom Codierindex ab und ist hier nicht hinterlegt. NCS Expert kennt es. So geht es zusammen:" />
@@ -420,18 +421,18 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:CodingEcuViewModel">
-                            <Border Classes="card" IsVisible="{Binding IsVisible}">
-                                <StackPanel Spacing="10">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Title}" Classes="caption" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding ImageText}" Classes="muted mono" FontSize="11" />
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Content="Backup zurück" FontSize="11" Padding="8,3" VerticalAlignment="Top"
+                            <Expander Classes="card" IsVisible="{Binding IsVisible}" IsExpanded="{Binding IsExpanded}">
+                                <Expander.Header>
+                                    <Grid Classes="cardHead" ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        <Button Grid.Column="1" Content="Backup zurück" FontSize="11" Padding="8,3"
                                                 Command="{Binding $parent[ItemsControl].((vm:CodingViewModel)DataContext).RestoreCommand}"
                                                 CommandParameter="{Binding}"
                                                 ToolTip.Tip="Jüngstes Backup dieses Steuergeräts zurückschreiben und prüfen" />
                                     </Grid>
+                                </Expander.Header>
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="{Binding ImageText}" Classes="muted mono" FontSize="11" />
                                     <TextBlock Text="{Binding LastBackup, StringFormat='Letztes Backup: {0}'}" Classes="muted" FontSize="11"
                                                IsVisible="{Binding LastBackup, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
                                     <ItemsControl ItemsSource="{Binding Categories}">
@@ -481,20 +482,19 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
-                            </Border>
+                            </Expander>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <Border Classes="card">
+                <Expander Classes="card" Header="Wichtig">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="Wichtig" Classes="caption" />
                         <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
                                    Text="Byte-/Bit-Positionen und die Codier-Telegramme sind ein Modell des Simulators. Echte Steuergeräte werden über codierindexabhängige Datensätze codiert (NCS Expert / E-Sys) – die sind nicht hinterlegt. Deshalb blockiert der Bus Codieren am echten Kabel." />
                         <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
                                    Text="{Binding BackupFolder, StringFormat='Backups: {0}'}" />
                     </StackPanel>
-                </Border>
+                </Expander>
             </StackPanel>
         </ScrollViewer>
         </Grid>

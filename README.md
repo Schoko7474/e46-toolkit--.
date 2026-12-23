@@ -59,9 +59,13 @@ Ein K+DCAN-Kabel kann das CAN-Protokoll der VAG-Fahrzeuge nicht. Die App sagt da
 > Service laufen bisher **nur im Simulator**, Datenstände und Prüfstand grundsätzlich. Keine Wegfahrsperren- und keine
 > Abgas-Abschaltfunktionen.
 
-| Komplett-Fahrzeugscan | Geführte Fehlersuche |
+| Diagnose & Fehlerspeicher: Scan mit Ampel | Geführte Fehlersuche direkt am gefundenen Fehler |
 |---|---|
 | ![Fahrzeugscan](docs/img/37_fahrzeugscan.png) | ![Geführte Fehlersuche](docs/img/38_gefuehrte_fehlersuche.png) |
+
+| Start von TrackCore | Alle Karten zugeklappt |
+|---|---|
+| ![Start](docs/img/42_start.png) | ![Zugeklappt](docs/img/43_alles_zugeklappt.png) |
 
 | Stellglieder & Adaptionen | Log-Viewer |
 |---|---|
@@ -115,11 +119,11 @@ Ein K+DCAN-Kabel kann das CAN-Protokoll der VAG-Fahrzeuge nicht. Die App sagt da
 |---|---|
 | ![Messung](docs/img/09c_pruefstand_messung_laeuft.png) | ![Stage 1](docs/img/10_pruefstand_stage1.png) |
 
-| Motorschaden-Test: Datei gesperrt | Fehlerspeicher mit Reparaturhilfe |
+| Motorschaden-Test: Datei gesperrt | Injektor-Abschaltung: fünf Klicks bis zur Freigabe |
 |---|---|
-| ![Schaden](docs/img/09_pruefstand_schaden.png) | ![Fehlerspeicher](docs/img/07_fehlerspeicher_reparaturhilfe.png) |
+| ![Schaden](docs/img/09_pruefstand_schaden.png) | ![Injektor-Sicherung](docs/img/44_injektor_gesichert.png) |
 
-| Prüfstand mit E91 318d | Fehler auslösen (im Fehlerspeicher) |
+| Prüfstand mit E91 318d | Fehler einbauen (nur Simulator) |
 |---|---|
 | ![E91](docs/img/15_fahrzeug_e91.png) | ![Fehler auslösen](docs/img/08b_fehler_ausloesen.png) |
 
@@ -165,7 +169,7 @@ Alles, was du erzeugst, liegt **getrennt vom Programm** in `Dokumente\TrackCore\
 | Ordner | Inhalt |
 |---|---|
 | `Codierung-Backups\` | Backup (JSON + SHA-256) vor jedem Codier-Schreibvorgang |
-| `Einstellungen\` | Tacho-Layout je Fahrzeug (`tacho.json`, `tacho_<fahrzeug>.json`), 3D-Modell-Wahl (`3d-modell.json`), Fahrzeugwahl (`fahrzeug.json`), bestätigte Fahrzeuge zu Fahrgestellnummern (`fahrgestellnummern.json`, nur lokal) |
+| `Einstellungen\` | Tacho-Layout je Fahrzeug (`tacho.json`, `tacho_<fahrzeug>.json`), 3D-Modell-Wahl (`3d-modell.json`), Fahrzeugwahl (`fahrzeug.json`), bestätigte Fahrzeuge zu Fahrgestellnummern (`fahrgestellnummern.json`, nur lokal), Start-Sound aus (`start-sound-aus.txt`) |
 | `Lichtspiele\` | eigene Lichtshows (JSON) aus dem Lichtspiel-Editor |
 | `Logs\` | `trackcore.log` – Fehlerprotokoll der App, `crash.log` – Abstürze mit Ursache, `stagecheck_*.txt` und `.csv` – Auswertung und Messwerte der Testfahrten |
 | `Maps\` | Test-Maps als .bin und eigene Dateien |
@@ -183,15 +187,18 @@ alte Ordner bleibt als Sicherung stehen. Überschrieben oder gelöscht wird nich
 
 ## Was die App kann
 
+Beim Start schlägt ein Blitz ein, daraus erscheint das Logo, nach rund zweieinhalb Sekunden öffnet sich das Hauptfenster.
+Den Donner schaltest du über das Zahnrad oben rechts stumm („Start-Sound“).
+
+Karten und Bereiche klappen mit einem Klick auf die Überschrift zu. „Alle zuklappen“ oben rechts nimmt sie alle auf einmal.
+
 | Seite | Inhalt | Echtes Auto | Simulator |
 |---|---|---|---|
 | Verbindung | Simulator (je gewähltem Fahrzeug) oder echtes Fahrzeug. **Verbinden** probiert die passenden Protokolle durch, liest Fahrgestellnummer und Steuergeräte und stellt das Fahrzeug ein (siehe unten). **Kabel-Assistent**: Adapter erkennen, Latenz-Timer prüfen (1 ms), Schalterstellung je Fahrzeug, Zündung, Schutz. **Nur-Lesen-Schutz** (siehe unten). Steuergeräte-Suche. **Raw-Trace** mit einem Klick speichern | lesen | ja |
-| Tacho & Fahrpedal | Frei belegbare Rundinstrumente (Drehzahl mit Warn- und Rotbereich je Motor, Geschwindigkeit, Ladedruck Soll/Ist, Rail, Luftmasse, Kühlmittel, Öl, Abgastemperatur, Batterie …), Layout wird gespeichert. Zeiger laufen im Bildschirmtakt weich nach. Fahrpedal 0–100 %, Last (frei drehen, Straße, Prüfstand mit Bremse) | nur Anzeige | ja |
+| Diagnose & Fehlerspeicher | **Komplett-Fahrzeugscan**: ein Klick fragt alle Steuergeräte ab (Motor, Getriebe, DSC, Airbag, GM5/FRM/CAS, LSZ, Kombi, IHKA, PDC), Kacheln mit Ampel. Darunter stehen nur die gefundenen Fehler, je Code (Diesel, Pumpe-Düse und Benziner) mit Bedeutung und typischen Ursachen. **Geführte Fehlersuche** direkt am Fehler: Sichtprüfung, Stellglied-Test, Live-Werte, Log, Adaption, Hinweise vor dem Löschen, jeder Schritt mit Bewertung und Notiz. Einzeln oder alle löschen nach Rückfrage, vorher ein Bericht, danach ein Kontroll-Scan. **Diagnosebericht** als PDF oder HTML. **Simulator: Fehler einbauen**: LMM, Ladedruck, Glühkerze, AGR, Raildruck, Abblendlicht, zufälliger Fehler | lesen, Löschen mit Bestätigung | ja |
 | Live-Daten | Diagramme je Größe, Min/Max, CSV-Aufzeichnung | lesen | ja |
-| Fehlerspeicher | Alle Steuergeräte lesen. Je Code (Diesel, Pumpe-Düse und Benziner): Bedeutung, typische Ursachen, Prüfschritte mit Live-Werten, Hinweise vor dem Löschen. Löschen erst nach zwei Bestätigungen, danach Vorher/Nachher-Vergleich und Bericht. **Fehler auslösen (Simulator)**: LMM, Ladedruck, Glühkerze, AGR, Raildruck, Abblendlicht, zufälliger Fehler | lesen, Löschen mit Bestätigung | ja |
-| Komplett-Fahrzeugscan | Alle Steuergeräte mit einem Klick abfragen (Motor, Getriebe, DSC, Airbag, GM5/FRM/CAS, LSZ, Kombi, IHKA, PDC). Kacheln mit Ampel, einzeln oder alle löschen, danach automatischer Kontroll-Scan. **Diagnosebericht** als PDF oder HTML. Kabel- und Schalterhinweise je Leitung | lesen, Löschen mit Bestätigung | ja |
-| Geführte Fehlersuche | Prüfplan je Fehlercode in Werkstatt-Reihenfolge: Sichtprüfung, Stellglied-Test, Live-Werte, Log, Adaption, Löschen. Jeder Schritt mit Bewertung und Notiz für den Bericht | lesen | ja |
-| Stellglieder & Adaptionen | Kühlerlüfter, Vorförderpumpe, Ladedrucksteller, AGR, Zylinder-Selektivtest, Kombi-Zeigertest. Lernwerte zurücksetzen: LMM, Ladedruck, Raildruck, Drosselklappe/AGR, Getriebe, Lenkwinkel (siehe unten) | teilweise, mit Bestätigung | ja |
+| Tacho & Fahrpedal | Frei belegbare Rundinstrumente (Drehzahl mit Warn- und Rotbereich je Motor, Geschwindigkeit, Ladedruck Soll/Ist, Rail, Luftmasse, Kühlmittel, Öl, Abgastemperatur, Batterie …), Layout wird gespeichert. Zeiger laufen im Bildschirmtakt weich nach. Fahrpedal 0–100 %, Last (frei drehen, Straße, Prüfstand mit Bremse). Steht nur im Menü, solange der Simulator läuft | – | ja |
+| Stellglieder & Adaptionen | Kühlerlüfter, Vorförderpumpe, Ladedrucksteller, AGR, Injektor-Abschaltung (Zylinder-Selektivtest, erst nach fünf Klicks auf den Sicherheits-Schalter), Kombi-Zeigertest. Lernwerte zurücksetzen: LMM, Ladedruck, Raildruck, Drosselklappe/AGR, Getriebe, Lenkwinkel (siehe unten) | teilweise, mit Bestätigung | ja |
 | Log-Viewer | Aufgezeichnete Fahrten (`.csv`) öffnen, bis zu acht Kurven übereinanderlegen, zoomen, mit dem Fadenkreuz ablesen | nur Dateien | nur Dateien |
 | Codierung & Fahrzeug | **Vorschau** mit Splitter und Zoom, Umschalter „3D-Fahrzeug / Kombiinstrument“. 3D-Modell (drehen, zoomen, verschieben; Studio oder Straße bei Dämmerung) mit Standlichtringen, Abblend- und Fernlicht, Nebelscheinwerfern, Blinkern, Rück- und Bremslichtern, drehenden Rädern; Import eigener .glb/.gltf/.obj. **Fahren & Bedienen**: Zündung, Motor, Anfahren, schneller, Anhalten, ZV, Blinker, Licht. **Codierliste** passend zur Baureihe, beim E46 mit 49 Funktionen in GM5, LSZ, Kombi, IHKA und PDC (gruppiert, durchsuchbar, Wirkung am virtuellen Auto), darunter acht Schalter gegen flackernde LED-Rückleuchten (siehe unten), Backup und Rücklese-Vergleich. **Lichtspiel-Editor** (siehe unten) | gesperrt | ja |
 | Service & Check | **Gebrauchtwagen-Check**: Kilometerstand aus Kombi, LSZ/FRM, CAS, DDE und Getriebe gleichzeitig lesen und vergleichen, FIN über alle Steuergeräte abgleichen (Alarm bei Abweichung). **Injektor-Abgleich**: Mengenkorrektur, Laufruhe und bei Pumpe-Düse die Schaltzeit je Zylinder als Balken, mit Warnung vor verschlissenen Injektoren. **Service-Intervalle** zurücksetzen. **Batterie registrieren** (Kapazität, Blei-Säure/AGM, IBS). **DPF**: Ruß, Asche, Differenzdruck, Zwangsregeneration mit Vorbedingungen (Kühlmittel > 75 °C, Motor läuft, Tank, keine Fehler) | lesen (km, FIN) | ja |
@@ -450,7 +457,7 @@ dotnet test TrackCore.slnx
 541 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
 Fahrzeugkatalog, Sicherheits-Policy, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher,
 Codierliste mit Wirkung, Lichtspiel, Service-Funktionen, Injektor-Abgleich, Performance-Timer, Bin-Prüfung,
-Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt, Stage-Check, Werkstatt-Module) und 120 App-Tests (alle Seiten, Update-Knopf, Start mit jedem Fahrzeug
+Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt, Stage-Check, Werkstatt-Module) und 129 App-Tests (alle Seiten, Start-Intro, zuklappbare Karten, Update-Knopf, Start mit jedem Fahrzeug
 und mit beschädigten Einstellungen, Kabel-Assistent und
 Nur-Lesen-Schutz, Fahrzeugauswahl, gesperrte Fahrzeuge,
 Tacho-Tab nach vielen Wechseln, Fehler-Knöpfe bis zum Löschen, Prüfstand, Fahrzeugwechsel,
