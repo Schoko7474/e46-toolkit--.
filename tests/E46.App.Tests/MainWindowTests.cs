@@ -24,7 +24,7 @@ public sealed class MainWindowTests
         Assert.Equal("Nicht verbunden", vm.ModeText);
         Assert.Equal("Nur-Lesen-Schutz an", vm.PolicyText);
         Assert.Equal(
-            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Codierung & Fahrzeug", "Service & Check", "Prüfstand", "Performance-Timer", "Kennfeld-Werkstatt", "Stage-Check", "Telegramme"],
+            ["Verbindung", "Tacho & Fahrpedal", "Live-Daten", "Fehlerspeicher", "Codierung & Fahrzeug", "Service & Check", "Prüfstand", "Performance-Timer", "Kennfeld-Werkstatt", "Live Stage-Check", "Telegramme"],
             vm.Pages.Select(p => p.Title));
         Assert.DoesNotContain(vm.Pages, p => p.HasPhaseTag); // keine Platzhalter mehr
         Ui.FindView<ConnectionView>(window);

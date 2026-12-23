@@ -25,7 +25,7 @@ Es fehlen V8- und V10-Motoren (auch in M-Modellen) sowie die M2/M3/M4 der F-Baur
 Bauzeiten stammen aus allgemeinem Wissen, nicht aus einer BMW-Datenbank; einzelne Werte können abweichen.
 
 **Alle Fahrzeuge** haben Diagnose, Codierung und Service & Check. **Tuning** (Prüfstand, Performance-Timer,
-Kennfeld-Werkstatt, Stage-Check) gibt es für **alle BMW der E- und F-Baureihen** und drei VW. Bei allen anderen ist der
+Kennfeld-Werkstatt, Live Stage-Check) gibt es für **alle BMW der E- und F-Baureihen** und drei VW. Bei allen anderen ist der
 Bereich gesperrt. Neun Referenzfahrzeuge haben ein von Hand abgestimmtes Motormodell, bei den übrigen wird es
 aus Hubraum, Leistung und Drehmoment gerechnet:
 
@@ -71,13 +71,17 @@ Ein K+DCAN-Kabel kann das CAN-Protokoll der VAG-Fahrzeuge nicht. Die App sagt da
 |---|---|
 | ![Kennfeld-Werkstatt](docs/img/29_kennfeld_werkstatt.png) | ![Hex-Vergleich](docs/img/30_hex_vergleich.png) |
 
-| Flash-Datei exportieren (Schritt 4) | Stage-Check: Auswertung der Testfahrt |
+| Stage 1 auf dem eigenen Original, Export für MPPS | Live Stage-Check: Auswertung der Testfahrt |
 |---|---|
 | ![Flash-Export](docs/img/31_flash_export.png) | ![Stage-Check](docs/img/33_stage_check_ergebnis.png) |
 
-| Stage-Check während der Fahrt | Stage-Check: Notlauf erkannt |
+| Live Stage-Check während der Fahrt | Live Stage-Check: Notlauf erkannt |
 |---|---|
 | ![Testfahrt](docs/img/32_stage_check_fahrt.png) | ![Notlauf](docs/img/34_stage_check_abweichung.png) |
+
+| Motorschutz-Sperre: zu hoher Ladedruck | Neuer Fehlereintrag während der Fahrt |
+|---|---|
+| ![Motorschutz-Sperre](docs/img/36_motorschutz_sperre.png) | ![Fehlereintrag](docs/img/35_stage_check_fehlereintrag.png) |
 
 | Hardware-Setup im Performance-Timer (nur Simulator) | Fahrzeug ohne Tuning-Freigabe |
 |---|---|
@@ -205,8 +209,8 @@ Daten aus dem früheren Ordner `Dokumente\E46Toolkit` werden beim ersten Start �
 | Prüfstand | **Test-Maps** je Fahrzeug (vier, bei Saugmotoren zwei) oder eigene .bin, Prüfung und Checksummen-Korrektur, Hex-Vergleich mit Serie. **Volllastmessung** im Prüfstandsgang: großes Diagramm PS und Nm über Drehzahl, gestrichelte Serienkurve, die Kurve entsteht während der Messung, das Auto dreht dazu in 3D in der Prüfstandshalle (oder fährt auf der Straße). Schadensmodell je Motor (Lader, Rail, Abgas, Kupplung). Ein Schaden sperrt die Datei (SHA-256). Live-Betrieb mit Fahrpedal. **Hardware-Setup** (siehe unten). Nur für die freigegebenen Fahrzeuge | – | ja |
 | Performance-Timer | Beschleunigungslauf auf der virtuellen Straße: 0–100, 80–120, 100–200 km/h und Viertelmeile, immer mit einem Vergleichslauf auf dem Serienstand. Tempo-Kurve, Streckenbild und Ergebniskarten mit der Differenz zur Serie. Mit Hardware-Setup. Nur für die freigegebenen Fahrzeuge | – | ja |
 | Telegramme | Jeder Rahmen mit Zeitstempel, Filter, Export | ja | ja |
-| Kennfeld-Werkstatt | Echte .bin-Dateien vergleichen, geänderte Kennfelder finden, Motorschutz und Prüfsummen prüfen, Flash-Datei mit Prüfbericht exportieren (siehe unten) | nur Dateien | nur Dateien |
-| Stage-Check | Testfahrt nach dem Flashen: Soll gegen Ist bei Ladedruck, Raildruck und Luftmasse, dazu Einspritzmenge und Kühlmittel. Warnt sofort, urteilt am Ende und speichert ein Log (siehe unten) | lesen | ja |
+| Kennfeld-Werkstatt | Stage 1 oder 2 auf das eigene Original anwenden (E46 320cd) oder echte .bin-Dateien vergleichen, Motorschutz und Prüfsummen prüfen, Flash-Datei mit Prüfbericht exportieren (siehe unten) | nur Dateien | nur Dateien |
+| Live Stage-Check | Testfahrt nach dem Flashen: Soll gegen Ist bei Ladedruck, Raildruck und Luftmasse, dazu Einspritzmenge, Kühlmittel und Fehlerspeicher. Warnt sofort, urteilt am Ende und speichert ein Log (siehe unten) | lesen | ja |
 
 ### Kennfeld-Werkstatt (echte .bin-Dateien)
 
@@ -214,21 +218,48 @@ Für BMW E- und F-Modelle, die als reine Rennstrecken- und Driftfahrzeuge laufen
 
 1. **Original laden** (das ausgelesene Backup). TrackCore zeigt Steuergerätefamilie, Bosch-Hardware- und
    Softwarenummer und legt eine Sicherungskopie an. Das Original wird nie überschrieben.
-2. **Eigene Datei laden.** Die Befunde nennen falsche Größe, andere Hardware oder Software, verschlüsselte oder leere
+2. **Tuning-Stufe wählen** (E46 320cd) oder **eigene Datei laden.** Die Stufe wird auf dein Original angewendet, siehe
+   unten. Bei eigenen Dateien prüft TrackCore gegen das Original. Die Befunde nennen falsche Größe, andere Hardware oder Software, verschlüsselte oder leere
    Dateien. Ist ein Fahrzeug verbunden, werden dessen Kennungen mit der Datei verglichen.
 3. **Definition.** Beim E46 320cd ist die eingebaute **EDC16C1-Vorlage** schon gewählt. Sie sucht Ladedruck-Sollwert,
    Raildruck-Sollwert, Fahrerwunsch und Drehmomentbegrenzer am Aufbau (Achsen, Wertebereich, Verlauf) in deinem Original.
-   Feste Adressen wären je Softwarestand anders. Treffer heißen deshalb „vermutet“, und was nicht gefunden wird, bleibt
+   Ein Zweck gilt nur als erkannt, wenn mehrere passende Kennfelder dicht beieinander liegen. Feste Adressen wären je
+   Softwarestand anders. Treffer heißen deshalb „vermutet“, und was nicht gefunden wird, bleibt
    „nicht prüfbar“, nie „in Ordnung“. Die gefundene Liste lässt sich als `.csv` speichern und anpassen. Eine eigene
    Definition (`.xdf` von TunerPro oder `.csv`) hat Vorrang. Der **Motorschutz-Check** bewertet damit gegen dein Original.
-4. **Fertige Flash-Datei exportieren.** Ein Klick rechnet die Prüfsummen neu und legt die Datei mit Fahrzeug,
+4. **Fertige Flash-Datei exportieren** („Für MPPS V18 exportieren“). Ein Klick rechnet die Prüfsummen neu und legt die Datei mit Fahrzeug,
    Softwarenummer und Datum im Namen samt Prüfbericht in `ReadyToFlash\` ab, bereit für MPPS, KESS und ähnliche
    Werkzeuge. TrackCore rechnet nur Prüfsummen neu, deren Verfahren sich am Original nachweisen lässt. Gelingt das nicht,
    steht `PRUEFSUMME-OFFEN` im Dateinamen: Dann muss dein Flash-Programm die Prüfsummen korrigieren.
 
 Dazu gibt es einen **Hex-Vergleich** Original gegen eigene Datei, jeder geänderte Bereich mit Adresse zum Anklicken.
 
-Kein Kennfeldinhalt wird gesperrt, auch keine Werte über den Motorschutz-Grenzen.
+**Tuning-Stufen für den E46 320cd (M47TU, EDC16C1)**
+
+| Stufe | Ziel im Prüfstandsmodell | Was sich ändert |
+|---|---|---|
+| TrackCore Stage 1 | ca. 185 PS / 400 Nm | Ladedruck-Sollwert bis 2,71 bar absolut, Drehmomentbegrenzer und Fahrerwunsch bis +21 %, Raildruck bleibt Serie |
+| Stage 2 Sport | ca. 205 PS / 435 Nm | Ladedruck-Sollwert bis 2,75 bar absolut, Begrenzer bis +30 % vom Serien-Höchstwert, Raildruck bis 1670 bar. Nur mit verstärkter Kupplung |
+
+Geändert werden nur diese Kennfelder, Lade- und Raildruck erst ab der oberen Lasthälfte. Softwarestand, Kennungen und Wegfahrsperren-Daten
+bleiben Byte für Byte gleich. Rauchbegrenzung, Ladedruck-Obergrenze und Drehzahl-Abregelung bleiben Serie; am Fahrzeug
+kann deshalb weniger ankommen als im Modell. Fehlt ein Kennfeld oder ist das Original schon verändert, entsteht keine
+Datei.
+
+**Motorschutz-Sperre.** Über den Grenzen lässt sich nichts exportieren, eine Bestätigung öffnet die Sperre nicht. Für den
+M47TU gilt:
+
+| Größe | Gesperrt ab |
+|---|---|
+| Ladedruck (Sollwert und Obergrenze) | Original +20 % und 0,05 bar, höchstens 1,75 bar Überdruck |
+| Raildruck | Original +5 %, höchstens 1700 bar |
+| Drehmomentbegrenzer | Original +33 %, zu bestätigen ab +22 % |
+| Abgastemperatur im Prüfstandsmodell | 850 °C, zu bestätigen ab 825 °C |
+
+Gesperrt sind auch Dateien, bei denen sich eine dieser Größen nicht prüfen lässt, ein schon getuntes „Original“, eine andere
+Softwarenummer, Simulator-Dateien (darunter das Motorschaden-Profil) und alles, was auf dem virtuellen Prüfstand den
+Motor zerstört hat. Änderungen an Stellen, die TrackCore nicht kennt, sind nur zu bestätigen: Ob etwa ein Rauch- oder
+Bauteilschutz-Kennfeld ausgehebelt ist, kann die Werkstatt nicht beurteilen.
 
 CSV-Aufbau (`art`: ladedruck, raildruck, begrenzer, fahrerwunsch oder leer):
 
@@ -240,15 +271,17 @@ Ladedruck-Soll;ladedruck;0x4103C;12;16;u16be;1;0;hPa
 **Auslesen und Schreiben über OBD ist nicht eingebaut.** Dafür fehlen je Steuergerät ein bestätigtes Speicherlayout,
 der Zugang zum Programmiermodus und ein am echten Gerät erprobter Ablauf; ein Fehler dabei macht das Steuergerät
 unbrauchbar. EDC17 und MEVD17 prüfen zusätzlich eine Signatur, dort genügen richtige Prüfsummen nicht. Zum Lesen und
-Schreiben braucht es weiter ein dafür gebautes Flash-Werkzeug. Die Werkstatt ist bisher nur mit nachgebauten Dateien
-getestet, noch nicht mit einem echten Datenstand.
+Schreiben braucht es weiter ein dafür gebautes Flash-Werkzeug. Kennfeldsuche, Prüfsummen und Sperre sind an sechs echten
+Dateien des verwandten EDC16C31 (M47TU) nachgeprüft, noch nicht an einem EDC16C1. Geflasht und gefahren ist noch keine
+Datei aus der Werkstatt.
 
-### Stage-Check (Testfahrt nach dem Flashen)
+### Live Stage-Check (Testfahrt nach dem Flashen)
 
 Prüft über das K+DCAN-Kabel, ob der Motor den Sollwerten der Stage folgt. Am Fahrzeug wird nur gelesen.
 
 1. Zündung an, verbinden und im Leerlauf unter „Live-Daten“ nachsehen, ob die Werte plausibel sind.
-2. Motor warm fahren, „Testfahrt starten“. TrackCore liest vorher und nachher den Fehlerspeicher der DDE.
+2. Motor warm fahren, „Testfahrt starten“. TrackCore liest den Fehlerspeicher der DDE vorher,
+   nach jeder Beschleunigung, sonst alle 15 Sekunden und am Ende. Unter Volllast nicht, das würde die Messung bremsen.
 3. Zwei- bis dreimal im 3. oder 4. Gang Vollgas geben und einige Sekunden halten. Bei „Vom Gas gehen“ sofort abbrechen.
 4. „Beenden und auswerten“: „Stage läuft sauber“, „Abweichung bei Ladedruck erkannt“, „Notlauf …“ oder ausdrücklich
    kein Urteil, wenn zu wenig Volllast gemessen wurde oder Werte fehlen. Messwerte (`.csv`) und Auswertung (`.txt`)
@@ -260,6 +293,7 @@ Prüft über das K+DCAN-Kabel, ob der Motor den Sollwerten der Stage folgt. Am F
 | Überladung | 0,5 s lang mehr als 200 hPa über Soll |
 | Raildruck bricht ein | 0,5 s lang mehr als 100 bar (Benziner 25 bar) bzw. 8 % unter Soll |
 | Notlauf, Leistungsbegrenzung | 2 s Vollgas, aber der Ladedruck-Sollwert liegt weit unter der Serie |
+| Fehlerspeicher | jeder neue oder wieder aktive Eintrag im Motorsteuergerät |
 | Kühlmittel | Hinweis ab 105 °C, „sofort vom Gas“ ab 110 °C |
 | Luftmasse | nur Hinweis, wenn sie 1,5 s lang mehr als 15 % unter Soll liegt |
 
@@ -387,10 +421,10 @@ dotnet run --project src/E46.Cli -- scan --port COM3 --trace scan.txt
 dotnet test E46Toolkit.slnx
 ```
 
-478 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
+505 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
 Fahrzeugkatalog, Sicherheits-Policy, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher,
 Codierliste mit Wirkung, Lichtspiel, Service-Funktionen, Injektor-Abgleich, Performance-Timer, Bin-Prüfung,
-Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt, Stage-Check) und 108 App-Tests (alle Seiten, Start mit jedem Fahrzeug
+Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt, Stage-Check) und 111 App-Tests (alle Seiten, Start mit jedem Fahrzeug
 und mit beschädigten Einstellungen, Kabel-Assistent und
 Nur-Lesen-Schutz, Fahrzeugauswahl, gesperrte Fahrzeuge,
 Tacho-Tab nach vielen Wechseln, Fehler-Knöpfe bis zum Löschen, Prüfstand, Fahrzeugwechsel,

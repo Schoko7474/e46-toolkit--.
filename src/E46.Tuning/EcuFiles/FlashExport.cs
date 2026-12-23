@@ -22,17 +22,17 @@ public static class FlashExport
 
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
-    /// <summary>Gründe, vor dem Export noch einmal nachzufragen (leer: nichts Auffälliges). Gesperrt wird nichts.</summary>
-    public static IReadOnlyList<string> Concerns(EcuReport report)
-    {
-        ArgumentNullException.ThrowIfNull(report);
-        return
-        [
-            .. report.Findings.Where(f => f.Level == BinFindingLevel.Error).Select(f => f.Text),
-            .. report.Guard.Where(g => g.Status == GuardStatus.Exceeded).Select(g => $"{g.Subject} über der Grenze. {g.Text}"),
-        ];
-    }
+    /// <summary>Was vor dem Schreiben zu erledigen ist; steht neben dem Export-Knopf und im Prüfbericht.</summary>
+    public static IReadOnlyList<string> Checklist { get; } =
+    [
+        "Original-Backup liegt zusätzlich auf einem zweiten Datenträger. Nur damit kommst du zurück.",
+        "Ladegerät angeschlossen: Bordspannung dauerhaft mindestens 13,0 V, Verbraucher aus.",
+        "Zündung auf Stufe 2, Motor aus. Laptop am Netzteil, Energiesparen und Updates aus.",
+        "Im Flash-Programm Steuergerätetyp und Softwarenummer mit dem Prüfbericht vergleichen.",
+        "Kabel und Zündung bis zur Fertigmeldung nicht anfassen.",
+    ];
 
+    /// <exception cref="InvalidOperationException">Die Motorschutz-Sperre lässt diese Datei nicht zu.</exception>
     public static FlashPackage Create(EcuReport report, byte[] original, byte[] own, VehicleSpec vehicle, string originalName, string ownName, DateTimeOffset now, string appVersion)
     {
         ArgumentNullException.ThrowIfNull(report);
@@ -42,6 +42,13 @@ public static class FlashExport
         if (!report.IsComparable)
         {
             throw new InvalidOperationException("Original und eigene Datei passen nicht zusammen.");
+        }
+
+        // Auch ohne Oberfläche entsteht aus einer gesperrten Datei nie eine Flash-Datei.
+        var verdict = FlashLock.Judge(report, vehicle);
+        if (verdict.IsLocked)
+        {
+            throw new InvalidOperationException($"Motorschutz-Sperre: {string.Join(" ", verdict.Locks)}");
         }
 
         var correction = ChecksumCorrector.Correct(original, own, [.. report.Checksums.Select(c => c.Block)]);
@@ -58,10 +65,10 @@ public static class FlashExport
         var checksums = done
             ? correction.Message
             : $"{correction.Message} Im Flash-Programm (MPPS, KESS …) die Prüfsummen-Korrektur einschalten; ohne sie startet der Motor womöglich nicht.";
-        return new FlashPackage(name, data, Describe(report, data, vehicle, originalName, ownName, name, checksums, now, appVersion), done, checksums);
+        return new FlashPackage(name, data, Describe(report, verdict, data, vehicle, originalName, ownName, name, checksums, done, now, appVersion), done, checksums);
     }
 
-    private static string Describe(EcuReport report, byte[] data, VehicleSpec vehicle, string originalName, string ownName, string name, string checksums, DateTimeOffset now, string appVersion)
+    private static string Describe(EcuReport report, FlashVerdict verdict, byte[] data, VehicleSpec vehicle, string originalName, string ownName, string name, string checksums, bool checksumsDone, DateTimeOffset now, string appVersion)
     {
         var text = new StringBuilder();
         void Line(string line = "") => text.AppendLine(line);
@@ -97,6 +104,7 @@ public static class FlashExport
             {
                 GuardStatus.Ok => "in Ordnung",
                 GuardStatus.Exceeded => "GRENZE ÜBERSCHRITTEN",
+                GuardStatus.Caution => "NUR MIT PASSENDER HARDWARE",
                 _ => "NICHT PRÜFBAR",
             };
             Line($"{row.Subject}: {status}{(row.Suspected ? " (Adresse vermutet)" : string.Empty)}");
@@ -110,6 +118,15 @@ public static class FlashExport
         {
             Line();
             Line("„Vermutet“: Das Kennfeld ist am Aufbau erkannt, die Adresse ist nicht bestätigt. Das Ergebnis gilt nur, wenn sie stimmt.");
+        }
+
+        if (verdict.Cautions.Count > 0)
+        {
+            Head("Vor dem Export bestätigt");
+            foreach (var caution in verdict.Cautions)
+            {
+                Line($"- {caution.ReplaceLineEndings(" ")}");
+            }
         }
 
         Head("Befunde");
@@ -141,10 +158,18 @@ public static class FlashExport
         }
 
         Head("Vor dem Schreiben");
-        Line("1. Original auf einem zweiten Datenträger sichern. Nur damit kommst du zurück.");
-        Line("2. Ladegerät anschließen; die Bordspannung darf beim Schreiben nicht einbrechen.");
-        Line("3. Im Flash-Programm Steuergerätetyp und Softwarenummer mit diesem Bericht vergleichen.");
-        Line("4. Nach dem Schreiben: Zündung aus, warten, Zündung an, Fehlerspeicher lesen, dann den Stage-Check fahren.");
+        foreach (var item in Checklist)
+        {
+            Line($"[ ] {item}");
+        }
+
+        if (!checksumsDone)
+        {
+            Line("[ ] Prüfsummen-Korrektur im Flash-Programm eingeschaltet (TrackCore konnte sie nicht rechnen).");
+        }
+
+        Line();
+        Line("Nach dem Schreiben: Zündung aus, eine Minute warten, Zündung an, Fehlerspeicher lesen, dann den Live Stage-Check fahren.");
         Line();
         Line("Der Bericht bewertet Dateien, nicht den Motor. Er ersetzt keine Messung und keine Abstimmung auf dem Prüfstand.");
         Line("Nur für Fahrzeuge ohne Straßenzulassung auf abgesperrtem Gelände.");

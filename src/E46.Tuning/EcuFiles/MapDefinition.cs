@@ -16,6 +16,9 @@ public enum MapRole
 
     /// <summary>Fahrerwunsch: Pedalstellung und Drehzahl → angefordertes Drehmoment.</summary>
     DriverWish,
+
+    /// <summary>Obergrenze für den Ladedruck-Sollwert (z. B. über dem Luftdruck). Ein Schutz, kein Sollwert.</summary>
+    BoostCap,
 }
 
 public enum CellType
@@ -194,6 +197,7 @@ public static partial class MapDefinitionReader
     private static MapRole RoleOf(string kind, string name) => kind.ToLowerInvariant() switch
     {
         "ladedruck" => MapRole.Boost,
+        "ladedruckgrenze" => MapRole.BoostCap,
         "raildruck" => MapRole.Rail,
         "begrenzer" => MapRole.Limiter,
         "fahrerwunsch" => MapRole.DriverWish,

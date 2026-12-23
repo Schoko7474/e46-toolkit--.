@@ -1,5 +1,31 @@
 # Änderungen
 
+## 0.9.0 – 2026-12-23: Stage 1 und 2 auf dem eigenen Original
+
+Download: `TrackCore-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken;
+eine vorhandene Installation aktualisiert `UPDATE.bat`.
+
+### Neu
+- **Tuning-Stufen in der Kennfeld-Werkstatt (E46 320cd, M47TU mit EDC16C1):** „TrackCore Stage 1“ (ca. 185 PS / 400 Nm) und „Stage 2 Sport“ (ca. 205 PS / 435 Nm, nur mit verstärkter Kupplung) werden auf deine ausgelesene Original-`.bin` angewendet. Verändert werden nur Werte in erkannten Kennfeldern: Ladedruck-Sollwert, Drehmomentbegrenzer, Fahrerwunsch und bei Stage 2 der Raildruck. Softwarestand, Kennungen und Wegfahrsperren-Daten bleiben Byte für Byte gleich. Fehlt ein Kennfeld oder ist das Original schon verändert, entsteht keine Datei.
+- **Motorschutz-Sperre:** Dateien über den Grenzen für Ladedruck, Raildruck, Drehmomentbegrenzer oder Abgastemperatur lassen sich nicht mehr exportieren, auch nicht über „Prüfsummen korrigieren“. Beim M47TU gilt das auch für alles, was sich nicht prüfen lässt. Das Motorschaden-Profil des Prüfstands bleibt damit im Simulator. Weniger schwere Punkte sind vor dem Export zu bestätigen.
+- **Abgastemperatur im Motorschutz-Check:** Das Prüfstandsmodell schätzt sie aus den geänderten Kennfeldern (nur M47TU).
+- **Export „Für MPPS V18“** mit Checkliste neben dem Knopf und im Prüfbericht: Ladegerät mit mindestens 13,0 V, Zündung Stufe 2, zweites Backup.
+- **Bosch-Blocksummen:** Die Prüfsummen der EDC16-Blöcke werden erkannt und neu gerechnet. Stimmen sie schon im Original nicht, warnt die Werkstatt vor einer bearbeiteten oder unvollständigen Datei.
+- **Live Stage-Check** (bisher „Stage-Check“): liest den Fehlerspeicher der DDE jetzt auch während der Fahrt, nach jeder Beschleunigung und sonst alle 15 Sekunden, und schlägt bei einem neuen Eintrag sofort Alarm. Soll/Ist, Luftmasse und Kühlmittel sind grün, solange sie im Rahmen liegen.
+- Die EDC16C1-Adressliste liegt als `.csv` in `Dokumente\TrackCore\Maps`.
+
+### Geändert
+- Die EDC16C1-Vorlage schreibt einem Kennfeld nur noch dann einen Zweck zu, wenn mehrere passende dicht beieinander liegen. Einzelne Treffer heißen „Zweck offen“. Neu ist die Ladedruck-Obergrenze über dem Luftdruck.
+- Kennfelder, die in einer eigenen `.xdf` oder `.csv` fehlen, prüft TrackCore beim 320cd trotzdem mit.
+- Simulator-Dateien, verschlüsselte Dateien, eine andere Softwarenummer und ein fremdes Steuergerät sperren den Export, statt nur zu warnen.
+
+### Grenzen
+- PS und Nm stammen aus dem Prüfstandsmodell. Rauchbegrenzung und Ladedruck-Obergrenze bleiben Serie, am Fahrzeug kann deshalb weniger ankommen.
+- Suche, Prüfsummen und Sperre sind an sechs echten Dateien eines verwandten Steuergeräts geprüft (EDC16C31, M47TU), aber noch an keiner EDC16C1-Datei. Gefundene Adressen bleiben „vermutet“.
+- Mit MPPS geschrieben und am echten 320cd gefahren wurde noch nichts davon.
+
+Getestet: 505 Kern-Tests, 111 UI-Tests und der Starttest auf Windows in der CI.
+
 ## 0.8.0 – 2026-12-22: Vom Kennfeld bis zur Testfahrt
 
 Download: `TrackCore-win-x64.zip` unter *Releases*. ZIP entpacken und `Install-Desktop.bat` doppelklicken;

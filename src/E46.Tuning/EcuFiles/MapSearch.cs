@@ -51,21 +51,49 @@ public static class MapSearch
     /// <summary>Drehzahlachsen beginnen bei 0 oder knapp unter Leerlauf.</summary>
     private const int MaxRpmStart = 1500;
 
+    /// <summary>Kennfelder einer Funktion liegen im Datenstand dicht beieinander; so weit reicht eine Gruppe.</summary>
+    private const int GroupBytes = 0x1000;
+
+    /// <summary>
+    /// Erst ab so vielen Treffern in einer Gruppe gilt der Zweck als erkannt. Einzelne Kennfelder mit ähnlichen Zahlen
+    /// gehören in echten Datenständen oft zu ganz anderen Funktionen (nachgesehen an sechs Dateien des M47TU);
+    /// Sollwerte und Begrenzer kommen dagegen in mehreren Ausführungen hintereinander vor.
+    /// </summary>
+    private static int MinimumGroup(MapRole role) => role switch
+    {
+        MapRole.Limiter => 3,
+        MapRole.Boost or MapRole.Rail or MapRole.DriverWish => 2,
+        _ => 1,
+    };
+
     /// <summary>Ersetzt die Muster der Definition durch die im Original gefundenen Kennfelder.</summary>
     public static MapDefinitionSet Resolve(MapDefinitionSet definitions, byte[] original)
     {
         ArgumentNullException.ThrowIfNull(definitions);
         ArgumentNullException.ThrowIfNull(original);
+        List<MapDefinition> maps = [.. definitions.Maps.Select(m => WithRole(original, m))];
         if (definitions.Patterns.Count == 0)
         {
-            return definitions;
+            return definitions with { Maps = maps };
         }
 
-        var maps = new List<MapDefinition>(definitions.Maps);
         var misses = new List<PatternMiss>();
         foreach (var pattern in definitions.Patterns)
         {
             var hits = Find(original, pattern);
+            if (MinimumGroup(pattern.Role) > 1 && hits.Count > 0)
+            {
+                var group = Group(hits, pattern.Role);
+                maps.AddRange(hits.Except(group).Select(h => h with { Name = OpenPurposeName, Role = MapRole.Other }));
+                if (group.Count == 0)
+                {
+                    misses.Add(new PatternMiss(pattern, $"nur einzelne Stellen mit diesem Aufbau gefunden ({string.Join(", ", hits.Take(3).Select(h => $"0x{h.Address:X5}"))}), deren Zweck nicht sicher ist"));
+                    continue;
+                }
+
+                hits = group;
+            }
+
             if (hits.Count is 0 or > MaxHits)
             {
                 misses.Add(new PatternMiss(pattern, hits.Count == 0
@@ -78,6 +106,93 @@ public static class MapSearch
         }
 
         return definitions with { Maps = maps, Patterns = [], Misses = misses };
+    }
+
+    /// <summary>Name für Stellen, die nur zum Aufbau passen, aber keiner Gruppe angehören.</summary>
+    internal const string OpenPurposeName = "Kennfeld, Zweck offen";
+
+    /// <summary>
+    /// Größte Gruppe benachbarter Treffer (leer: keine groß genug, oder zwei gleich große). Sollwert-Kennfelder einer
+    /// Gruppe haben außerdem dieselbe Größe. Eingabe nach Adresse sortiert.
+    /// </summary>
+    private static List<MapDefinition> Group(IReadOnlyList<MapDefinition> hits, MapRole role)
+    {
+        List<MapDefinition> best = [];
+        var tie = false;
+        foreach (var candidates in hits.GroupBy(h => role == MapRole.Limiter ? (0, 0) : (h.Rows, h.Columns)).Select(g => g.ToList()))
+        {
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                var group = candidates.Skip(i).TakeWhile(h => h.End - candidates[i].Address <= GroupBytes).ToList();
+                if (group.Count > best.Count)
+                {
+                    (best, tie) = (group, false);
+                }
+                else if (group.Count == best.Count && !group.Any(best.Contains))
+                {
+                    tie = true;
+                }
+            }
+        }
+
+        return best.Count >= MinimumGroup(role) && !tie ? best : [];
+    }
+
+    /// <summary>
+    /// Bei Kennfeldern aus einer eigenen Definition zählt der Aufbau mehr als die Bezeichnung: Eine „Max Boost Limit“
+    /// genannte Obergrenze ist kein Sollwert. Vermutete Einträge behalten ihre Zuordnung, und wessen Zweck offen ist,
+    /// der bleibt offen: Ähnliche Zahlen allein belegen ihn nicht.
+    /// </summary>
+    private static MapDefinition WithRole(byte[] original, MapDefinition map) =>
+        !map.Suspected && map.Role != MapRole.Other && Setpoints.Value.FirstOrDefault(p => Matches(original, map, p)) is { } pattern ? map with { Role = pattern.Role } : map;
+
+    private static readonly Lazy<IReadOnlyList<MapPattern>> Setpoints = new(() => [.. EcuTemplates.Edc16C1().Patterns.Where(p => p.Role != MapRole.Limiter)]);
+
+    /// <summary>
+    /// Ergänzt beim EDC16C1 des M47TU eine eigene Definition um Kennfelder, die die Vorlage im Original erkennt und die
+    /// dort fehlen oder anders eingetragen sind. Sonst bliebe ein überhöhtes Kennfeld ungeprüft, nur weil die geladene
+    /// Liste es nicht kennt oder zu einer anderen Software gehört.
+    /// </summary>
+    /// <param name="resolved">Definition mit schon gesuchten Adressen.</param>
+    internal static (MapDefinitionSet Set, IReadOnlyList<MapDefinition> Added) Complete(MapDefinitionSet resolved, byte[] original, VehicleSpec vehicle)
+    {
+        if (!EcuTemplates.IsMadeFor(vehicle) || resolved.Source == EcuTemplates.Edc16C1Name)
+        {
+            return (resolved, []);
+        }
+
+        // Ein Eintrag der eigenen Liste genügt, wenn er an derselben Stelle steht und zum Muster passt; der Zahlentyp darf abweichen.
+        var template = EcuTemplates.Edc16C1();
+        var added = Resolve(template, original).Maps
+            .Where(f => f.Role != MapRole.Other && !resolved.Maps.Any(m => m.Address == f.Address && template.Patterns.Any(p => p.Role == m.Role && m.Role == f.Role && Matches(original, m, p))))
+            .ToList();
+        return added.Count == 0 ? (resolved, added) : (resolved with { Maps = [.. resolved.Maps, .. added] }, added);
+    }
+
+    /// <summary>
+    /// Kennfelder, deren Zweck als gesichert gilt: Aufbau und Werte passen zum Muster ihrer Art. Eine nur vermutete
+    /// Adresse muss außerdem die Suche im Original selbst wieder ergeben.
+    /// </summary>
+    internal static IReadOnlyList<MapDefinition> Recognised(MapDefinitionSet resolved, byte[] original)
+    {
+        var template = EcuTemplates.Edc16C1();
+        var found = resolved.Maps.Any(m => m.Suspected) ? Resolve(template, original).Maps : [];
+        return [.. resolved.Maps.Where(m => template.Patterns.Any(p => p.Role == m.Role && Matches(original, m, p)) &&
+                                            (!m.Suspected || found.Any(f => f.Role == m.Role && f.Address == m.Address)))
+            .DistinctBy(m => m.Address)];
+    }
+
+    /// <summary>Hat dieses Kennfeld an seiner Adresse wirklich den Aufbau, den das Muster beschreibt?</summary>
+    internal static bool Matches(byte[] data, MapDefinition map, MapPattern pattern)
+    {
+        if (map.Type != pattern.Type || map.BigEndian != pattern.BigEndian || !map.FitsInto(data.Length))
+        {
+            return false;
+        }
+
+        var at = map.Address - (pattern.SecondEnd is null ? 2 + (2 * map.Cells) : 4 + (2 * (map.Rows + map.Columns)));
+        var hit = at < 0 ? null : pattern.SecondEnd is null ? Curve(data, at, pattern) : Map(data, at, pattern);
+        return hit is not null && hit.Address == map.Address && hit.End == map.End;
     }
 
     /// <summary>Alle Stellen, die zum Muster passen, nach Adresse.</summary>
@@ -177,10 +292,11 @@ public static class MapSearch
             return null;
         }
 
-        if (pattern.Role is MapRole.Boost or MapRole.Rail or MapRole.DriverWish)
+        if (pattern.Role is MapRole.Boost or MapRole.Rail or MapRole.DriverWish or MapRole.BoostCap)
         {
-            // Mit der Last (Menge, Drehmoment, Pedal) müssen diese Sollwerte steigen.
-            var fastIsFirst = byRows <= byColumns;
+            // Mit der Last (Menge, Drehmoment, Pedal) müssen diese Sollwerte steigen, die Obergrenze mit dem Luftdruck.
+            // Quadratische Kennfelder lesen sich in beiden Richtungen gleich glatt; dort gilt die Bosch-Ablage (zweite Achse zuerst).
+            var fastIsFirst = byRows < byColumns;
             var rise = Rise(cells, first, second, fastIsFirst, alongFirst: !rpmFirst);
             if (rise < 0.1 * range)
             {
@@ -221,7 +337,7 @@ public static class MapSearch
                Rising(data, at + 4, first, bigEndian) && Rising(data, at + 4 + (2 * first), second, bigEndian);
     }
 
-    private static bool Rising(byte[] data, int at, int count, bool bigEndian)
+    internal static bool Rising(byte[] data, int at, int count, bool bigEndian)
     {
         for (var i = 1; i < count; i++)
         {
@@ -235,7 +351,7 @@ public static class MapSearch
     }
 
     /// <summary>Mittlerer Sprung zwischen Nachbarwerten, wenn <paramref name="fast"/> Werte je Zeile stehen.</summary>
-    private static double Roughness(double[] cells, int fast, int slow)
+    internal static double Roughness(double[] cells, int fast, int slow)
     {
         double sum = 0;
         var count = 0;
@@ -289,7 +405,7 @@ public static class MapSearch
         return cells;
     }
 
-    private static int Cell(byte[] data, int at, bool bigEndian) =>
+    internal static int Cell(byte[] data, int at, bool bigEndian) =>
         bigEndian ? BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(at)) : BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at));
 }
 
@@ -298,6 +414,9 @@ public static class EcuTemplates
 {
     /// <summary>Anzeigename der Vorlage für das Bosch EDC16C1 (E46 320d/320cd M47TU).</summary>
     public const string Edc16C1Name = "EDC16C1-Vorlage";
+
+    /// <summary>Dateiname, unter dem die Liste im Maps-Ordner liegt.</summary>
+    public const string Edc16C1FileName = "EDC16C1_E46-320cd-150PS_Adressliste.csv";
 
     private const string Edc16C1Resource = "E46.Tuning.EDC16C1-Vorlage.csv";
 
@@ -339,6 +458,7 @@ public static class EcuTemplates
                 MapRole.Rail => "raildruck",
                 MapRole.Limiter => "begrenzer",
                 MapRole.DriverWish => "fahrerwunsch",
+                MapRole.BoostCap => "ladedruckgrenze",
                 _ => "sonstiges",
             };
             var type = map.Type.ToString().ToLowerInvariant() + (map.CellSize == 1 ? string.Empty : map.BigEndian ? "be" : "le");

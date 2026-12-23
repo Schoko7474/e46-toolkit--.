@@ -8,7 +8,11 @@
 # Eigene Adressen: Statt "suche" die Adresse eintragen (z. B. 0x1A2B4 = erster Wert, nicht der Kopf), Zeilen und
 # Spalten als feste Zahl, dazu "bestaetigt" in der Spalte "stand". Die letzten vier Spalten bleiben dann leer.
 #
-#   art           ladedruck | raildruck | fahrerwunsch | begrenzer
+# Pruefstand der Vorlage: Alle Treffer an sechs echten EDC16C31-Datenstaenden des M47TU mit einer unabhaengigen
+# Kennfeldliste verglichen. Ein Zweck gilt erst als erkannt, wenn mehrere passende Kennfelder dicht beieinander
+# liegen (Begrenzer drei, Sollwerte zwei gleicher Groesse); einzelne Treffer heissen "Kennfeld, Zweck offen".
+#
+#   art           ladedruck | ladedruckgrenze | raildruck | fahrerwunsch | begrenzer
 #   spitze        in diesem Bereich liegt der groesste Wert des Kennfelds (in der angegebenen Einheit)
 #   tiefster      in diesem Bereich liegt der kleinste Wert
 #   drehzahl_bis  letzte Stuetzstelle der Drehzahlachse (1/min)
@@ -19,4 +23,4 @@ Ladedruck-Sollwert;ladedruck;suche;8..20;8..20;u16be;1;0;hPa;vermutet;1700..2900
 Raildruck-Sollwert;raildruck;suche;8..20;8..20;u16be;0,1;0;bar;vermutet;1200..1800;150..600;3800..6500;2500..12000
 Fahrerwunsch-Drehmoment;fahrerwunsch;suche;6..20;6..20;s16be;0,1;0;Nm;vermutet;250..700;-150..60;3800..6500;7500..10500
 Drehmomentbegrenzer (Drehzahl);begrenzer;suche;1;8..32;u16be;0,1;0;Nm;vermutet;250..700;0..300;4200..6500;
-Drehmomentbegrenzer (Drehzahl x Luftdruck);begrenzer;suche;4..20;8..32;u16be;0,1;0;Nm;vermutet;250..700;0..300;4200..6500;900..1200
+Ladedruck-Obergrenze (Drehzahl x Luftdruck);ladedruckgrenze;suche;4..20;8..32;u16be;1;0;hPa;vermutet;1700..2900;700..1700;4200..6500;900..1200

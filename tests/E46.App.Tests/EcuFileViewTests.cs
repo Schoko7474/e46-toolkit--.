@@ -7,6 +7,8 @@ using E46.App.ViewModels;
 using E46.App.Views;
 using E46.Core.Vehicles;
 using E46.Tests;
+using E46.Core.Tuning;
+using E46.Tuning;
 using E46.Tuning.EcuFiles;
 
 namespace E46.App.Tests;
@@ -72,8 +74,20 @@ public sealed class EcuFileViewTests
         Ui.Pump();
         Ui.Screenshot(window, "29_kennfeld_werkstatt.png");
 
-        // Grenzüberschreitung sperrt nichts: Die Prüfsummen lassen sich trotzdem korrigieren.
-        Assert.True(page.CanCorrect);
+        // Über der Grenze ist gesperrt: weder exportieren noch „nur die Prüfsummen korrigieren“.
+        Assert.False(page.CanUseStages);
+        Assert.True(page.IsLocked);
+        Assert.False(page.CanExport);
+        Assert.False(page.CanCorrect);
+        Assert.False(view.FindControl<Button>("CorrectButton")!.IsEnabled);
+        Assert.Equal("Gesperrt, siehe Schritt 4.", view.FindControl<TextBlock>("CorrectInfo")!.Text);
+        Assert.Null(page.BuildCorrected());
+
+        SyntheticEcuFile.Scale(own, SyntheticEcuFile.RailData, 160, 1.02 / 1.09);
+        await page.LoadOwnAsync("530d_rennstrecke.bin", own);
+        Ui.Pump();
+        Assert.False(page.IsLocked, string.Join("\n", page.Locks));
+        Assert.True(page.CanCorrect, string.Join("\n", page.Cautions));
         Assert.True(view.FindControl<Button>("CorrectButton")!.IsEnabled);
         var corrected = page.BuildCorrected()!;
         await page.ReportSavedAsync(page.SuggestedFileName, corrected);
@@ -98,8 +112,9 @@ public sealed class EcuFileViewTests
         await vm.SwitchVehicleAsync(VehicleCatalog.Get("f30-335i"));
         await Ui.WaitUntilAsync(() => vm.Workshop.HasReport, TimeSpan.FromSeconds(5), "Neubewertung");
         Assert.NotSame(page, vm.Workshop);
+        Assert.True(vm.Workshop.IsLocked);
         Assert.Same(vm.Workshop, vm.SelectedPage);
-        Assert.Contains(vm.Workshop.Findings, f => f.IsWarning && f.Text.Contains("MEVD17", StringComparison.Ordinal));
+        Assert.Contains(vm.Workshop.Findings, f => f.IsError && f.Text.Contains("MEVD17", StringComparison.Ordinal));
     }
 
     [AvaloniaFact]
@@ -130,7 +145,7 @@ public sealed class EcuFileViewTests
     }
 
     [AvaloniaFact]
-    public async Task Vorlage_ist_beim_320cd_gewaehlt_und_Schritt_4_legt_Datei_und_Bericht_ab()
+    public async Task Stage_1_auf_dem_eigenen_Original_und_Export_fuer_MPPS()
     {
         var (window, vm) = Ui.OpenMainWindow();
         var page = vm.Workshop;
@@ -140,54 +155,145 @@ public sealed class EcuFileViewTests
         Assert.True(page.IsTemplate);
         Assert.False(view.FindControl<Button>("TemplateButton")!.IsVisible);
         Assert.False(view.FindControl<Button>("ExportButton")!.IsEffectivelyEnabled);
+        Assert.Equal(["TrackCore Stage 1", "Stage 2 Sport"], page.Stages.Select(s => s.Name));
+        Assert.False(page.CanApplyStage); // erst das Original
 
-        // Vor dem Vergleich speichert der Knopf die Vorlage als Beispiel; sie lässt sich wieder laden.
-        page.SaveAddressListCommand.Execute(null);
+        // Die Adressliste liegt schon bereit, eine bearbeitete wird nicht überschrieben.
         var maps = AppFolders.Get(AppFolders.Maps);
-        var example = MapDefinitionReader.Read(await File.ReadAllTextAsync(Path.Combine(maps, "EDC16C1-Beispiel.csv"), TestContext.Current.CancellationToken), "b.csv");
-        Assert.Equal(5, example.Patterns.Count);
+        var list = Path.Combine(maps, EcuTemplates.Edc16C1FileName);
+        Assert.Equal(5, MapDefinitionReader.Read(await File.ReadAllTextAsync(list, TestContext.Current.CancellationToken), "b.csv").Patterns.Count);
+        await File.WriteAllTextAsync(list, "bearbeitet", TestContext.Current.CancellationToken);
+        page.SaveAddressListCommand.Execute(null);
+        Assert.Contains(list, page.Message, StringComparison.Ordinal);
+        Assert.Equal("bearbeitet", await File.ReadAllTextAsync(list, TestContext.Current.CancellationToken));
 
-        var original = SyntheticEcuFile.Build();
-        var own = (byte[])original.Clone();
-        SyntheticEcuFile.Scale(own, SyntheticEcuFile.BoostData, 192, 1.06);
+        var original = SyntheticM47File.Build();
         await page.LoadOriginalAsync("320cd_original.bin", original, "/tmp/320cd_original.bin");
-        await page.LoadOwnAsync("320cd Stage 1.bin", own);
         Ui.Pump();
-        Assert.Equal(["Ladedruck", "Raildruck", "Begrenzer", "Fahrerwunsch"], page.Guard.Select(g => g.Subject));
+        Assert.Contains(AppFolders.EcuBackups, view.FindControl<TextBlock>("BackupInfo")!.Text, StringComparison.Ordinal);
+        var button = view.FindControl<ItemsControl>("StageList")!.GetVisualDescendants().OfType<Button>().First();
+        Assert.True(button.IsEffectivelyEnabled);
+        button.Command!.Execute(button.CommandParameter);
+        await Ui.WaitUntilAsync(() => page.HasReport && !page.IsBusy, TimeSpan.FromSeconds(20), "Stufe angewendet");
+        Ui.Pump();
+        Assert.True(page.Stages[0].IsApplied);
+        Assert.False(page.Stages[1].IsApplied);
+        Assert.True(page.HasStageSteps);
+        Assert.Equal(["Ladedruck", "Raildruck", "Begrenzer", "Fahrerwunsch", "Abgastemperatur (Modell)"], page.Guard.Select(g => g.Subject));
         Assert.Equal("in Ordnung, Adresse vermutet", page.Guard[0].StatusText);
         Assert.False(page.Guard[0].IsOk);
-        Assert.True(page.Guard[3].IsOpen);
-        Assert.Contains("nicht gefunden: Fahrerwunsch-Drehmoment", page.DefinitionText, StringComparison.Ordinal);
-        Assert.False(page.HasExportConcerns);
+
+        // Nicht gesperrt, aber die vermuteten Adressen sind erst zu bestätigen.
+        Assert.False(page.IsLocked, string.Join("\n", page.Locks));
+        Assert.True(view.FindControl<Border>("CautionBox")!.IsVisible);
+        Assert.False(view.FindControl<Button>("ExportButton")!.IsEffectivelyEnabled);
+        Assert.Equal("Zuerst die Punkte in Schritt 4 bestätigen.", page.CorrectNote);
+        await page.ExportCommand.ExecuteAsync(null);
+        var folder = AppFolders.Get(AppFolders.ReadyToFlash);
+        Assert.Empty(Directory.GetFiles(folder));
+        window.Height = 1300;
+        view.FindControl<CheckBox>("ConfirmBox")!.IsChecked = true;
+        Ui.Pump();
+        Assert.True(page.IsConfirmed);
+        Assert.True(view.FindControl<StackPanel>("ChecklistBox")!.IsVisible);
+        Assert.Contains(EcuFileViewModel.Checklist, c => c.Contains("13,0 V", StringComparison.Ordinal));
+        Assert.Contains(EcuFileViewModel.Checklist, c => c.Contains("Stufe 2", StringComparison.Ordinal));
         Ui.Screenshot(window, "31_flash_export.png");
 
+        Assert.Equal("Für MPPS V18 exportieren", view.FindControl<Button>("ExportButton")!.Content);
         Assert.True(view.FindControl<Button>("ExportButton")!.IsEffectivelyEnabled);
         await page.ExportCommand.ExecuteAsync(null);
         await page.ExportCommand.ExecuteAsync(null);
         Ui.Pump();
-        var folder = AppFolders.Get(AppFolders.ReadyToFlash);
         Assert.Equal(2, Directory.GetFiles(folder, "*.bin").Length); // nichts überschrieben
         Assert.Equal(2, Directory.GetFiles(folder, "*_Pruefbericht.txt").Length);
         var written = await File.ReadAllBytesAsync(page.ExportPath!, TestContext.Current.CancellationToken);
-        Assert.True(EcuWorkshop.Compare(original, written, null, vm.State.Vehicle).ChecksumsOk);
+        var check = EcuWorkshop.Compare(original, written, EcuTemplates.Edc16C1(), vm.State.Vehicle);
+        Assert.True(check.ChecksumsOk);
+        Assert.Equal(check.Original.SoftwareNumbers, check.Own.SoftwareNumbers);
         Assert.Contains(page.ExportPath!, view.FindControl<TextBlock>("ExportInfo")!.Text, StringComparison.Ordinal);
-        Assert.Contains("320cd Stage 1.bin", await File.ReadAllTextAsync(page.ExportPath![..^4] + "_Pruefbericht.txt", TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Contains("TrackCore Stage 1", await File.ReadAllTextAsync(page.ExportPath![..^4] + "_Pruefbericht.txt", TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
         // Nach dem Vergleich enthält die Liste die gefundenen Adressen.
         page.SaveAddressListCommand.Execute(null);
-        Assert.Contains("0x4103C", await File.ReadAllTextAsync(Path.Combine(maps, "Adressliste_SW1037372345.csv"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Contains($"0x{SyntheticM47File.BoostData:X5}", await File.ReadAllTextAsync(Path.Combine(maps, "Adressliste_SW1037399001.csv"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
-        // Überschrittene Grenze: Hinweis neben dem Knopf, aber keine Sperre.
-        SyntheticEcuFile.Scale(own, SyntheticEcuFile.BoostData, 192, 1.4);
-        await page.LoadOwnAsync("320cd Stage 3.bin", own);
+        // Die andere Stufe ersetzt die erste und will neu bestätigt werden.
+        await page.ApplyStageCommand.ExecuteAsync(StageProfiles.Stage2);
+        Assert.True(page.Stages[1].IsApplied);
+        Assert.False(page.IsConfirmed);
+        Assert.Contains(page.Cautions, c => c.Contains("verstärkte Kupplung", StringComparison.Ordinal));
+
+        // Ein neues Original verwirft die Stufe; auf ein schon getuntes kommt keine.
+        await page.LoadOriginalAsync("getunt.bin", written);
+        Assert.False(page.HasReport);
+        Assert.Null(page.OwnName);
+        await page.ApplyStageCommand.ExecuteAsync(StageProfiles.Stage1);
         Ui.Pump();
-        Assert.True(view.FindControl<Border>("ExportWarning")!.IsVisible);
-        Assert.Equal("Trotzdem exportieren", page.ExportLabel);
-        Assert.True(page.CanExport);
-        Assert.DoesNotContain("Gespeichert", page.ExportText, StringComparison.Ordinal);
+        Assert.True(view.FindControl<Border>("StageProblemBox")!.IsVisible);
+        Assert.Contains("nicht mehr Serie", page.StageProblems, StringComparison.Ordinal);
+        Assert.Null(page.OwnName);
+        Assert.False(page.CanExport);
+    }
 
-        // Abgewählt bleibt abgewählt, auch nach einem Fahrzeugwechsel.
-        await page.RemoveDefinitionCommand.ExecuteAsync(null);
+    [AvaloniaFact]
+    public async Task Datei_ueber_den_Schutzgrenzen_laesst_sich_nicht_exportieren()
+    {
+        var (window, vm) = Ui.OpenMainWindow();
+        var page = vm.Workshop;
+        window.Navigate(page);
+        Ui.Pump();
+        var view = Ui.FindView<EcuFileView>(window);
+        var original = SyntheticM47File.Build();
+        var own = (byte[])original.Clone();
+        for (var i = 0; i < 3; i++)
+        {
+            SyntheticEcuFile.Scale(own, SyntheticM47File.BoostData + (i * SyntheticM47File.BoostStep), 256, 1.25);
+        }
+
+        await page.LoadOriginalAsync("320cd_original.bin", original);
+        await page.LoadOwnAsync("Stage 3 aus dem Netz.bin", own);
+        Ui.Pump();
+        Assert.True(view.FindControl<Border>("LockBox")!.IsVisible);
+        Assert.False(view.FindControl<Border>("CautionBox")!.IsVisible);
+        Assert.False(view.FindControl<StackPanel>("ChecklistBox")!.IsVisible);
+        Assert.Contains(page.Locks, l => l.StartsWith("Ladedruck über der Grenze", StringComparison.Ordinal));
+        window.Height = 1300;
+        Ui.Pump();
+        Ui.Screenshot(window, "36_motorschutz_sperre.png");
+
+        // Auch eine gesetzte Bestätigung öffnet die Sperre nicht.
+        page.IsConfirmed = true;
+        Assert.False(page.CanExport);
+        Assert.False(view.FindControl<Button>("ExportButton")!.IsEffectivelyEnabled);
+        await page.ExportCommand.ExecuteAsync(null);
+        Assert.Null(page.BuildCorrected());
+        Assert.Empty(Directory.GetFiles(AppFolders.Get(AppFolders.ReadyToFlash)));
+
+        // Das Motorschaden-File des Prüfstands: gegen das Original wie gegen sich selbst gesperrt.
+        var overbred = TestMaps.For(vm.State.Vehicle).Single(m => ReferenceEquals(m.Tune, TunePresets.Overbred)).BuildBin();
+        await page.LoadOwnAsync("Motorschaden.bin", overbred);
+        Assert.False(page.CanExport);
+        await page.LoadOriginalAsync("Motorschaden.bin", overbred);
+        Assert.True(page.IsLocked);
+
+        // Was auf dem virtuellen Prüfstand den Motor zerstört hat, bleibt gesperrt, auch wenn die Grenzen eingehalten sind.
+        var harmless = (byte[])original.Clone();
+        SyntheticEcuFile.Scale(harmless, SyntheticM47File.BoostData, 256, 1.01);
+        await page.LoadOriginalAsync("320cd_original.bin", original);
+        await page.LoadOwnAsync("b.bin", harmless);
+        Assert.False(page.IsLocked, string.Join("\n", page.Locks));
+        var damage = new DamageEvent(new DamageLimit("egt", "egt", "Abgastemperatur", "°C", 850, DamageSeverity.Damage, "Turbolader", "Test"), 900, 3000, 5);
+        vm.State.Approvals.Block(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(harmless)), "b.bin", [damage], "Test");
+        await page.LoadOwnAsync("b.bin", harmless);
+        Assert.Contains("virtuellen Prüfstand", Assert.Single(page.Locks), StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public async Task Abgewaehlte_Vorlage_bleibt_abgewaehlt()
+    {
+        var (_, vm) = Ui.OpenMainWindow();
+        await vm.Workshop.RemoveDefinitionCommand.ExecuteAsync(null);
         await vm.SwitchVehicleAsync(VehicleCatalog.Get("e60-530d"));
         await vm.SwitchVehicleAsync(VehicleCatalog.Get("e46-320cd"));
         Assert.False(vm.Workshop.HasDefinitions);

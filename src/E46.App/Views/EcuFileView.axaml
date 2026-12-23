@@ -3,6 +3,7 @@
              xmlns:vm="using:E46.App.ViewModels"
              xmlns:controls="using:E46.App.Controls"
              xmlns:ecu="using:E46.Tuning.EcuFiles"
+             xmlns:views="using:E46.App.Views"
              x:Class="E46.App.Views.EcuFileView"
              x:DataType="vm:EcuFileViewModel">
 
@@ -14,6 +15,15 @@
         </Style>
         <Style Selector="Border.kind.error">
             <Setter Property="Background" Value="{StaticResource DangerBrush}" />
+        </Style>
+        <Style Selector="Border.stage">
+            <Setter Property="Padding" Value="16,14" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        </Style>
+        <Style Selector="Border.stage.applied">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
         </Style>
         <Style Selector="Border.kind.warning">
             <Setter Property="Background" Value="{StaticResource WarnBrush}" />
@@ -29,19 +39,70 @@
 
             <Border Classes="card">
                 <StackPanel Spacing="14">
-                    <Grid ColumnDefinitions="130,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="12">
+                    <Grid ColumnDefinitions="150,*,Auto" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="12">
                         <TextBlock Text="1. Original" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" x:Name="OriginalInfo" Text="{Binding OriginalText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
                         <Button Grid.Column="2" Content="Original laden …" Click="OnLoadOriginal" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                         <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" x:Name="BackupInfo" Text="{Binding BackupText}" Classes="muted" FontSize="12" TextWrapping="Wrap"
                                    IsVisible="{Binding BackupText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                        <TextBlock Grid.Row="2" Text="2. Eigene Datei" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="OwnInfo" Text="{Binding OwnText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-                        <Button Grid.Row="2" Grid.Column="2" Content="Eigene Datei laden …" Click="OnLoadOwn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                        <TextBlock Grid.Row="3" Text="3. Definition" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="DefinitionInfo" Text="{Binding DefinitionText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-                        <Button Grid.Row="3" Grid.Column="2" Content="Definition laden …" Click="OnLoadDefinition" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                        <WrapPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" ItemSpacing="8" LineSpacing="8">
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource MutedBrush}" Opacity="0.25" />
+
+                    <Grid ColumnDefinitions="150,*,Auto" ColumnSpacing="12">
+                        <TextBlock Text="{Binding CanUseStages, Converter={x:Static views:EcuFileView.StepTwoTitle}}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" x:Name="OwnInfo" Text="{Binding OwnText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Content="Eigene Datei laden …" Click="OnLoadOwn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                    </Grid>
+                    <ItemsControl x:Name="StageList" ItemsSource="{Binding Stages}" IsVisible="{Binding CanUseStages}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1" ColumnSpacing="12" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:StageChoice">
+                                <Border Classes="stage" Classes.applied="{Binding IsApplied}">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Bottom" Content="{Binding ButtonText}" Margin="0,12,0,0"
+                                                Command="{Binding $parent[ItemsControl].((vm:EcuFileViewModel)DataContext).ApplyStageCommand}" CommandParameter="{Binding Profile}"
+                                                IsEnabled="{Binding $parent[ItemsControl].((vm:EcuFileViewModel)DataContext).CanApplyStage}" />
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" />
+                                            <TextBlock Text="{Binding Target}" />
+                                            <TextBlock Text="{Binding Summary}" Classes="muted" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Notice}" Classes="warn" TextWrapping="Wrap" IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding CanUseStages}"
+                               Text="PS und Nm kommen aus dem Prüfstandsmodell, nicht von deinem Auto. Rauchbegrenzung und Ladedruck-Obergrenze bleiben Serie; am Fahrzeug kann deshalb weniger ankommen. Mit geänderter Leistung erlischt die Betriebserlaubnis: nur auf abgesperrter Strecke fahren." />
+                    <Border x:Name="StageProblemBox" Classes="notice danger" IsVisible="{Binding HasStageProblems}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{Binding StageHeadline}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding StageProblems}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Expander x:Name="StageStepBox" Header="{Binding StageHeadline}" IsVisible="{Binding HasStageSteps}" HorizontalAlignment="Stretch">
+                        <ItemsControl ItemsSource="{Binding StageSteps}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,3" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Expander>
+
+                    <Border Height="1" Background="{StaticResource MutedBrush}" Opacity="0.25" />
+
+                    <Grid ColumnDefinitions="150,*,Auto" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="12">
+                        <TextBlock Text="3. Definition" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" x:Name="DefinitionInfo" Text="{Binding DefinitionText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Content="Definition laden …" Click="OnLoadDefinition" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        <WrapPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ItemSpacing="8" LineSpacing="8">
                             <Button x:Name="TemplateButton" Content="EDC16C1-Vorlage verwenden" Command="{Binding UseTemplateCommand}" IsVisible="{Binding CanUseTemplate}" />
                             <Button x:Name="SaveListButton" Content="Adressliste als CSV speichern" Command="{Binding SaveAddressListCommand}" />
                             <Button Content="Definition entfernen" Command="{Binding RemoveDefinitionCommand}" IsVisible="{Binding HasDefinitions}" />
@@ -50,23 +111,56 @@
 
                     <Border Height="1" Background="{StaticResource MutedBrush}" Opacity="0.25" />
 
+                    <Border x:Name="LockBox" Classes="notice danger" IsVisible="{Binding IsLocked}">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Motorschutz-Sperre: Export für das echte Fahrzeug nicht möglich" FontWeight="SemiBold" />
+                            <ItemsControl ItemsSource="{Binding Locks}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="CautionBox" Classes="notice warn" IsVisible="{Binding NeedsConfirmation}">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Vor dem Export prüfen" FontWeight="SemiBold" />
+                            <ItemsControl ItemsSource="{Binding Cautions}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <CheckBox x:Name="ConfirmBox" Content="Gelesen und geprüft" IsChecked="{Binding IsConfirmed}" />
+                        </StackPanel>
+                    </Border>
+
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                         <StackPanel Spacing="4" VerticalAlignment="Center">
                             <TextBlock Text="4. Fertige Flash-Datei exportieren" FontWeight="SemiBold" />
                             <TextBlock x:Name="ExportInfo" Text="{Binding ExportText}" Classes="muted" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
-                            <Button x:Name="ExportButton" Content="{Binding ExportLabel}" Classes="accent" Command="{Binding ExportCommand}" IsEnabled="{Binding CanExport}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button x:Name="ExportButton" Content="Für MPPS V18 exportieren" Classes="accent" Command="{Binding ExportCommand}" IsEnabled="{Binding CanExport}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                             <Button Content="Ordner öffnen" Command="{Binding OpenExportFolderCommand}" IsVisible="{x:Static vm:EcuFileViewModel.CanOpenFolders}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                            <Button x:Name="StageCheckButton" Content="Nach dem Flashen: Stage-Check" Command="{Binding OpenStageCheckCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button x:Name="StageCheckButton" Content="Nach dem Flashen: Live Stage-Check" Command="{Binding OpenStageCheckCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                         </StackPanel>
                     </Grid>
-                    <Border x:Name="ExportWarning" Classes="notice danger" IsVisible="{Binding HasExportConcerns}">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="Vor dem Flashen klären" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding ExportConcerns}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
+                    <StackPanel x:Name="ChecklistBox" Spacing="4" IsVisible="{Binding ShowChecklist}">
+                        <TextBlock Text="Checkliste vor dem Schreiben mit MPPS" FontWeight="SemiBold" />
+                        <ItemsControl ItemsSource="{x:Static vm:EcuFileViewModel.Checklist}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Grid ColumnDefinitions="16,*" Margin="0,2">
+                                        <TextBlock Text="•" Classes="muted" />
+                                        <TextBlock Grid.Column="1" Text="{Binding}" TextWrapping="Wrap" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -110,7 +204,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                                   Text="Maßstab ist dein Original plus Reserve. Der Check bewertet nur, er sperrt keine Datei – und er ersetzt keine Messung am Motor." />
+                                   Text="Maßstab ist dein Original plus Reserve; beim M47TU gelten zusätzlich feste Obergrenzen. Über der Grenze ist der Export gesperrt. Der Check ersetzt keine Messung am Motor." />
                     </StackPanel>
                 </Border>
             </Grid>
@@ -136,7 +230,10 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Button x:Name="CorrectButton" Content="Prüfsummen korrigieren und speichern …" Classes="accent" Click="OnCorrect" IsEnabled="{Binding CanCorrect}" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button x:Name="CorrectButton" Content="Prüfsummen korrigieren und speichern …" Click="OnCorrect" IsEnabled="{Binding CanCorrect}" />
+                        <TextBlock x:Name="CorrectInfo" Text="{Binding CorrectNote}" Classes="muted" VerticalAlignment="Center" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

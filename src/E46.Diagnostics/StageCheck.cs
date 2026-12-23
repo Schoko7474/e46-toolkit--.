@@ -152,6 +152,7 @@ public sealed class StageCheck
     private readonly VehicleSpec _vehicle;
     private readonly StageLimits _limits;
     private readonly List<StageEvent> _events = [];
+    private readonly HashSet<string> _faults = new(StringComparer.Ordinal);
     private readonly Channel _boost = new(StageTopic.Boost);
     private readonly Channel _rail = new(StageTopic.Rail);
     private readonly Channel _air = new(StageTopic.AirMass);
@@ -206,6 +207,34 @@ public sealed class StageCheck
 
     /// <summary>Läuft gerade eine Abweichung in diesem Bereich?</summary>
     public bool IsActive(StageTopic topic) => new[] { _boostLow, _boostHigh, _railLow, _airLow, _hot, _overheated, _limp }.Any(w => w.Topic == topic && w.IsActive);
+
+    /// <summary>Während der Fahrt gemeldete Fehlereinträge (<see cref="ReportFaults"/>).</summary>
+    public IReadOnlyCollection<string> NewFaultsSoFar => _faults;
+
+    /// <summary>
+    /// Nimmt neue Fehlereinträge auf, sobald sie gelesen sind. Jeder Eintrag zählt einmal, egal wie oft er gemeldet wird.
+    /// </summary>
+    /// <returns>true, wenn etwas dazugekommen ist.</returns>
+    public bool ReportFaults(IReadOnlyList<string> newFaults)
+    {
+        ArgumentNullException.ThrowIfNull(newFaults);
+        var fresh = newFaults.Where(_faults.Add).ToList();
+        if (fresh.Count > 0)
+        {
+            _events.Add(new StageEvent(_last, 0, StageTopic.Faults, StageSeverity.Deviation, $"Neu im Fehlerspeicher: {string.Join(", ", fresh)}", fresh.Count, 0));
+        }
+
+        return fresh.Count > 0;
+    }
+
+    /// <summary>Liegt der Istwert so nah am Sollwert, dass er nicht als Abweichung zählt?</summary>
+    public bool IsOnTarget(StageTopic topic, double set, double actual) => topic switch
+    {
+        StageTopic.Boost => actual >= set - BoostTolerance(set) && actual <= set + _limits.OverBoostHpa,
+        StageTopic.Rail => actual >= set - RailTolerance(set),
+        StageTopic.AirMass => set > 0 && actual >= (1 - _limits.AirShare) * set,
+        _ => false,
+    };
 
     /// <summary>Welche Messwerte das Fahrzeug überhaupt liefert. Fehlt Soll oder Ist, ist die Größe nicht prüfbar.</summary>
     public void SetAvailable(IReadOnlySet<string> measurementIds)
@@ -291,10 +320,7 @@ public sealed class StageCheck
     public StageResult Finish(IReadOnlyList<string>? newFaults = null)
     {
         Interrupt();
-        if (newFaults is { Count: > 0 })
-        {
-            _events.Add(new StageEvent(_last, 0, StageTopic.Faults, StageSeverity.Deviation, $"Neu im Fehlerspeicher: {string.Join(", ", newFaults)}", newFaults.Count, 0));
-        }
+        ReportFaults(newFaults ?? []);
 
         var limp = _events.Any(e => e.Topic == StageTopic.LimpMode);
         var channels = new List<StageChannelResult>();
@@ -478,7 +504,7 @@ public sealed class StageCheck
         }
 
         // In die Auswertung geht der Druck ein, sobald er den Sollwert einmal erreicht hat oder die Aufbauzeit vorbei ist.
-        var limit = Math.Max(_limits.BoostHpa, _limits.BoostShare * set);
+        var limit = BoostTolerance(set);
         _boostSettled |= Math.Abs(actual - set) <= limit || time - _boostSteadySince >= _limits.BuildSeconds;
         if (_boostSettled)
         {
@@ -502,7 +528,7 @@ public sealed class StageCheck
             _rail.Add(set, actual, dt);
         }
 
-        var limit = Math.Max(_limits.RailBar, _limits.RailShare * set);
+        var limit = RailTolerance(set);
         _railLow.Update(actual < set - limit, time, dt, actual - set, rpm, d => $"Raildruck bricht ein: {F(-d, "0")} bar unter Soll", lowest: true);
     }
 
@@ -535,6 +561,10 @@ public sealed class StageCheck
         _airLow.Stop();
         _limp.Stop();
     }
+
+    private double BoostTolerance(double set) => Math.Max(_limits.BoostHpa, _limits.BoostShare * set);
+
+    private double RailTolerance(double set) => Math.Max(_limits.RailBar, _limits.RailShare * set);
 
     private static string F(double value, string format) => value.ToString(format, German);
 

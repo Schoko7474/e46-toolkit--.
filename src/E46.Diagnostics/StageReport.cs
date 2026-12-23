@@ -17,7 +17,7 @@ public static class StageReport
         ArgumentNullException.ThrowIfNull(vehicle);
         var l = limits ?? StageLimits.For(vehicle);
         var text = new StringBuilder();
-        Line("STAGE-CHECK");
+        Line("LIVE STAGE-CHECK");
         Line(new string('=', 60));
         Line($"Ergebnis:      {result.Headline}");
         Line($"               {result.Detail}");
@@ -27,7 +27,7 @@ public static class StageReport
         Line($"Beginn:        {start.ToString("dd.MM.yyyy HH:mm", German)}");
         Line($"Dauer:         {N(result.DurationSeconds)} s, davon {N(result.FullLoadSeconds)} s Volllast in {result.Pulls} Beschleunigung{(result.Pulls == 1 ? string.Empty : "en")}");
         Line($"Messungen:     {result.Samples}{(result.Gaps > 0 ? $", {result.Gaps} Unterbrechung{(result.Gaps == 1 ? string.Empty : "en")}" : string.Empty)}");
-        Line($"Kühlmittel:    {(double.IsNaN(result.MaxCoolant) ? "nicht gemessen" : $"höchstens {N(result.MaxCoolant)} °C")}");
+        Line($"Kühlmittel:    {DescribeCoolant(result, l).Text}");
         Line($"Fehler:        {faultNote}");
         if (logName is not null)
         {
@@ -59,6 +59,8 @@ public static class StageReport
         Line($"- Ladedruck: Abweichung, wenn er {l.BoostSeconds.ToString("0.#", German)} s lang mehr als {N(l.BoostHpa)} hPa bzw. {N(l.BoostShare * 100)} % unter Soll liegt oder mehr als {N(l.OverBoostHpa)} hPa darüber.");
         Line($"- Raildruck: Abweichung, wenn er {l.RailSeconds.ToString("0.#", German)} s lang mehr als {N(l.RailBar)} bar bzw. {N(l.RailShare * 100)} % unter Soll liegt.");
         Line("- Luftmasse: nur ein Hinweis, weil die Regelung sie unter Volllast nicht einstellt.");
+        Line($"- Kühlmittel: im grünen Bereich unter {N(l.CoolantHigh)} °C, sofort vom Gas ab {N(l.CoolantStop)} °C.");
+        Line("- Fehlerspeicher: vor und nach der Fahrt gelesen, dazwischen nach jeder Beschleunigung und regelmäßig außerhalb der Volllast.");
         Line("- Die Grenzen sind Faustwerte. Sie ersetzen keine Messung auf einem Leistungsprüfstand.");
         Line();
         Line($"Erstellt mit TrackCore {appVersion}. Es wurden nur Messwerte und Fehlercodes gelesen.");
@@ -78,6 +80,19 @@ public static class StageReport
             StageState.Limited => "nicht bewertet, das Steuergerät hat die Leistung zurückgenommen",
             StageState.TooLittleData => $"zu wenig Volllast ({channel.JudgedSeconds.ToString("0.0", German)} s verglichen)",
             _ => $"{(channel.State == StageState.Ok ? "in Ordnung" : "Abweichung")}, im Mittel {Offset(channel.MeanDeviation, unit)}, größte Abweichung {Offset(channel.WorstDeviation, unit)}, Höchstwert {N(channel.PeakActual)} {unit}",
+        };
+    }
+
+    /// <summary>Höchste Kühlmitteltemperatur der Fahrt in einem Satz.</summary>
+    public static (string Text, StageState State) DescribeCoolant(StageResult result, StageLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(limits);
+        return result.MaxCoolant switch
+        {
+            double.NaN => ("nicht gemessen", StageState.NotAvailable),
+            var t when t >= limits.CoolantHigh => ($"zu heiß, höchstens {N(t)} °C", StageState.Deviation),
+            var t => ($"im grünen Bereich, höchstens {N(t)} °C", StageState.Ok),
         };
     }
 

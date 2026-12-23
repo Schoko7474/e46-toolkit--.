@@ -31,6 +31,7 @@ public static class ChecksumDetector
         var weak = new List<ChecksumBlock>();
         FindTables(original, sums, found, weak);
         FindSegmentEnds(original, sums, found);
+        found.AddRange(BoschBlocks(original).Where(b => b.IsValid(original)));
 
         // Einzelne Summen ohne Kehrwert gelten nur, wenn eine zweite mit gleichem Aufbau in derselben Tabelle steht.
         found.AddRange(weak.Where(w => weak.Any(o => o != w && o.Method == w.Method && o.BigEndian == w.BigEndian && (o.Start, o.End) != (w.Start, w.End) && Math.Abs(o.TableOffset - w.TableOffset) is 12 or 16)));
@@ -43,6 +44,67 @@ public static class ChecksumDetector
                 .ThenBy(b => b.ValueOffset),
         ];
     }
+
+    /// <summary>
+    /// Bosch-Blöcke, deren Summe schon im geladenen Original nicht stimmt. Ein vollständig und unverändert
+    /// ausgelesenes Steuergerät hat keine: Entweder wurde die Datei schon einmal bearbeitet, oder im Auszug fehlen
+    /// Teile (<see cref="HasGap"/>). Blöcke, die ganz fehlen (nur FF oder 00), zählen nicht.
+    /// </summary>
+    public static IReadOnlyList<ChecksumBlock> FindStale(byte[] original)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        return [.. BoschBlocks(original).Where(b => !b.IsValid(original) && !IsBlank(original.AsSpan(b.Start, b.End - b.Start)))];
+    }
+
+    /// <summary>
+    /// Blockverwaltung der Bosch-EDC16: Vor der Kennung FADECAFE CAFEAFFE stehen Start und Ende des Blocks. Eine
+    /// zweite Summe reicht vom Kopf dieser Verwaltung bis zu der Adresse hinter der Kennung. Beide werden im letzten
+    /// Wort ihres Bereichs ausgeglichen; ob sie gelten, entscheidet erst das Nachrechnen.
+    /// </summary>
+    private static IEnumerable<ChecksumBlock> BoschBlocks(byte[] data)
+    {
+        var mask = BitOperations.RoundUpToPowerOf2((uint)data.Length) - 1;
+        for (var at = 16; at + 16 <= data.Length; at += 4)
+        {
+            if (ChecksumBlock.Read(data, at, true) != ChecksumBlock.BoschMarkFirst || ChecksumBlock.Read(data, at + 4, true) != ChecksumBlock.BoschMarkSecond)
+            {
+                continue;
+            }
+
+            foreach (var (start, end, table) in new[]
+                     {
+                         ((long)(ChecksumBlock.Read(data, at - 8, true) & mask), (ChecksumBlock.Read(data, at - 4, true) & mask) + 1L, at - 8),
+                         (at - 16L, (ChecksumBlock.Read(data, at + 12, true) & mask) + 8L, at + 8),
+                     })
+            {
+                // Die Adressen selbst dürfen nicht im ausgeglichenen Wort liegen, sonst hebt sich die Korrektur auf.
+                if (start % 4 == 0 && end % 4 == 0 && end - start >= 0x20 && end <= data.Length && (end - 4 >= table + 8 || end <= table))
+                {
+                    yield return new ChecksumBlock((int)start, (int)end, ChecksumMethod.BoschBlockSum, (int)end - 4, true, false, table);
+                }
+            }
+        }
+    }
+
+    /// <summary>Besteht ein langes Stück des Blocks nur aus FF? Dann hat das Lesegerät diesen Teil nicht mitgeliefert.</summary>
+    public static bool HasGap(byte[] original, ChecksumBlock block)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(block);
+        const int gap = 0x8000;
+        for (int at = block.Start, run = 0; at < block.End; at++)
+        {
+            run = original[at] == 0xFF ? run + 1 : 0;
+            if (run >= gap)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsBlank(ReadOnlySpan<byte> block) => !block.ContainsAnyExcept((byte)0xFF) || !block.ContainsAnyExcept((byte)0x00);
 
     /// <summary>Einträge [Start][Ende][Wert] oder [Start][Ende][Wert][~Wert], je 32 Bit.</summary>
     private static void FindTables(byte[] data, Prefixes sums, List<ChecksumBlock> found, List<ChecksumBlock> weak)

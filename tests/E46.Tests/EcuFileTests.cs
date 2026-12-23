@@ -85,7 +85,7 @@ public sealed class EcuFileTests
         var own = (byte[])original.Clone();
         SyntheticEcuFile.Scale(own, SyntheticEcuFile.BoostData, 16 * 12, 1.6);
         var report = EcuWorkshop.Compare(original, own, null, Car);
-        Assert.Equal(["Ladedruck", "Raildruck", "Begrenzer"], report.Guard.Select(g => g.Subject));
+        Assert.Equal(["Ladedruck", "Raildruck", "Begrenzer", "Abgastemperatur (Modell)"], report.Guard.Select(g => g.Subject));
         Assert.All(report.Guard, g => Assert.Equal(GuardStatus.NotCheckable, g.Status));
     }
 
@@ -105,7 +105,7 @@ public sealed class EcuFileTests
         Assert.Equal(3, definitions.Maps.Count);
 
         var report = EcuWorkshop.Compare(original, own, definitions, Car);
-        Assert.Equal([b, r, l], report.Guard.Select(g => g.Status));
+        Assert.Equal([b, r, l], report.Guard.Take(3).Select(g => g.Status));
         if (boost > 1.2)
         {
             Assert.Contains("2,40 → 3,12 bar", report.Guard[0].Text, StringComparison.Ordinal);
@@ -232,7 +232,7 @@ public sealed class EcuFileTests
     }
 
     [Fact]
-    public void Befunde_warnen_bei_falschem_Steuergeraet_aber_sperren_nichts()
+    public void Befunde_nennen_ein_falsches_Steuergeraet()
     {
         var original = SyntheticEcuFile.Build();
         static string Texts(EcuReport r) => string.Join("\n", r.Findings.Select(f => f.Text));

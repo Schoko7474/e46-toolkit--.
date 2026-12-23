@@ -5,8 +5,8 @@ using E46.Tuning.EcuFiles;
 namespace E46.Tests;
 
 /// <summary>
-/// EDC16C1-Vorlage und Flash-Export an nachgebauten Datenständen. Echte Datenstände liegen dem Projekt nicht vor;
-/// die Tests belegen das Suchverfahren, nicht die Trefferquote an einer bestimmten Software.
+/// EDC16C1-Vorlage und Flash-Export an nachgebauten Datenständen. Echte Datenstände gehören nicht ins Projekt; die
+/// Tests belegen das Suchverfahren, nicht die Trefferquote an einer bestimmten Software.
 /// </summary>
 public sealed class MapSearchTests
 {
@@ -15,6 +15,9 @@ public sealed class MapSearchTests
     private const int WishAt = 0x53000;
     private const int CurveAt = 0x54000;
     private const int AltitudeAt = 0x55000;
+
+    /// <summary>Abstand zur zweiten Ausführung desselben Kennfelds.</summary>
+    private const int Copy = 0x400;
 
     private static readonly VehicleSpec Car = VehicleCatalog.Get("e46-320cd");
     private static readonly double[] Rpm = [.. Enumerable.Range(0, 16).Select(i => 750.0 + (i * 290))];
@@ -30,13 +33,45 @@ public sealed class MapSearchTests
         Assert.Equal(
             [
                 (MapRole.Boost, BoostAt + 4 + (2 * 28)),
+                (MapRole.Boost, BoostAt + Copy + 4 + (2 * 28)),
                 (MapRole.Rail, RailAt + 4 + (2 * 28)),
+                (MapRole.Rail, RailAt + Copy + 4 + (2 * 28)),
                 (MapRole.DriverWish, WishAt + 4 + (2 * 26)),
+                (MapRole.DriverWish, WishAt + Copy + 4 + (2 * 26)),
                 (MapRole.Limiter, CurveAt + 2 + (2 * 14)),
-                (MapRole.Limiter, AltitudeAt + 4 + (2 * 19)),
+                (MapRole.Limiter, CurveAt + Copy + 2 + (2 * 14)),
+                (MapRole.Limiter, CurveAt + (2 * Copy) + 2 + (2 * 14)),
+                (MapRole.BoostCap, AltitudeAt + 4 + (2 * 19)),
             ],
             found.Maps.Select(m => (m.Role, m.Address)));
         Assert.All(found.Maps, m => Assert.True(m.Suspected));
+    }
+
+    [Fact]
+    public void Einzelne_Treffer_bekommen_keinen_Zweck_zugeschrieben()
+    {
+        // So lag es an einer echten Datei: ein fremdes Kennfeld mit passenden Zahlen, weit weg von den drei richtigen.
+        var file = SyntheticM47File.Build();
+        var found = MapSearch.Resolve(EcuTemplates.Edc16C1(), file);
+        Assert.Equal([3, 2, 2, 6, 1], new[] { MapRole.Boost, MapRole.Rail, MapRole.DriverWish, MapRole.Limiter, MapRole.BoostCap }.Select(r => found.Maps.Count(m => m.Role == r)));
+        Assert.Equal([SyntheticM47File.DecoyMapData, SyntheticM47File.DecoyCurveData], found.Maps.Where(m => m.Role == MapRole.Other).Select(m => m.Address));
+
+        // Nur ein einzelnes Kennfeld mit dem Aufbau: gefunden, aber nicht als Ladedruck gewertet.
+        var single = Noise();
+        Map(single, BoostAt, Rpm, Quantity, Boost);
+        var one = MapSearch.Resolve(EcuTemplates.Edc16C1(), single);
+        Assert.Equal(MapRole.Other, Assert.Single(one.Maps).Role);
+        Assert.Contains(one.Misses, m => m.Pattern.Role == MapRole.Boost && m.Reason.Contains("0x5103C", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Eigene_Definition_ordnet_nach_Aufbau_nicht_nach_Bezeichnung()
+    {
+        var file = SyntheticM47File.Build();
+        var csv = $"{MapDefinitionReader.CsvHeader}\nMax Boost Limit;;0x{SyntheticM47File.CapData:X};10;10;u16be;1;0;hPa\nTarget Boost;;0x{SyntheticM47File.BoostData:X};16;16;u16be;1;0;hPa";
+        var set = MapDefinitionReader.Read(csv, "eigene.csv");
+        Assert.All(set.Maps, m => Assert.Equal(MapRole.Boost, m.Role));
+        Assert.Equal([MapRole.BoostCap, MapRole.Boost], MapSearch.Resolve(set, file).Maps.Select(m => m.Role));
     }
 
     [Fact]
@@ -74,23 +109,22 @@ public sealed class MapSearchTests
         var own = (byte[])original.Clone();
         SyntheticEcuFile.Scale(own, BoostAt + 4 + (2 * 28), 192, boost);
         var report = EcuWorkshop.Compare(original, own, EcuTemplates.Edc16C1(), Car);
-        Assert.Equal(["Ladedruck", "Raildruck", "Begrenzer", "Fahrerwunsch"], report.Guard.Select(g => g.Subject));
-        Assert.Equal([expected, GuardStatus.Ok, GuardStatus.Ok, GuardStatus.Ok], report.Guard.Select(g => g.Status));
+        Assert.Equal(["Ladedruck", "Raildruck", "Begrenzer", "Fahrerwunsch", "Abgastemperatur (Modell)"], report.Guard.Select(g => g.Subject));
+        Assert.Equal([expected, GuardStatus.Ok, GuardStatus.Ok, GuardStatus.Ok, GuardStatus.Ok], report.Guard.Select(g => g.Status));
         Assert.All(report.Guard, g => Assert.True(g.Suspected));
         Assert.Contains("vermutet, 0x5103C", report.Guard[0].Text, StringComparison.Ordinal);
-        Assert.Equal("Ladedruck-Sollwert (vermutet)", Assert.Single(report.Areas).Title);
+        Assert.Equal("Ladedruck-Sollwert 1 (vermutet)", Assert.Single(report.Areas).Title);
     }
 
     [Fact]
     public void Mehrere_Kennfelder_einer_Art_zaehlen_alle_und_das_schlechteste_entscheidet()
     {
         var original = Build();
-        Map(original, 0x58000, Rpm, Quantity, Boost);
         var own = (byte[])original.Clone();
-        SyntheticEcuFile.Scale(own, 0x58000 + 4 + (2 * 28), 192, 1.4);
+        SyntheticEcuFile.Scale(own, BoostAt + Copy + 4 + (2 * 28), 192, 1.4);
         var row = EcuWorkshop.Compare(original, own, EcuTemplates.Edc16C1(), Car).Guard[0];
         Assert.Equal(GuardStatus.Exceeded, row.Status);
-        Assert.Contains("Ladedruck-Sollwert 2 (vermutet, 0x5803C)", row.Text, StringComparison.Ordinal);
+        Assert.Contains("Ladedruck-Sollwert 2 (vermutet, 0x5143C)", row.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -98,7 +132,7 @@ public sealed class MapSearchTests
     {
         var file = Noise();
         var report = EcuWorkshop.Compare(file, file, EcuTemplates.Edc16C1(), Car);
-        Assert.Equal(4, report.Guard.Count);
+        Assert.Equal(5, report.Guard.Count);
         Assert.All(report.Guard, g => Assert.Equal(GuardStatus.NotCheckable, g.Status));
         Assert.Contains("nichts mit diesem Aufbau gefunden", report.Guard[0].Text, StringComparison.Ordinal);
     }
@@ -140,9 +174,9 @@ public sealed class MapSearchTests
     [Fact]
     public void Export_rechnet_die_Pruefsummen_und_beschreibt_die_Datei_im_Bericht()
     {
-        var original = SyntheticEcuFile.Build();
+        var original = SyntheticM47File.Build(software: "1037372345");
         var own = (byte[])original.Clone();
-        SyntheticEcuFile.Scale(own, SyntheticEcuFile.BoostData, 192, 1.6);
+        SyntheticEcuFile.Scale(own, SyntheticM47File.BoostData, 256, 1.05);
         var before = (byte[])own.Clone();
         var report = EcuWorkshop.Compare(original, own, EcuTemplates.Edc16C1(), Car);
         var package = FlashExport.Create(report, original, own, Car, "original.bin", "Stage 1 für Übung.bin", new DateTimeOffset(2026, 12, 22, 14, 5, 0, TimeSpan.Zero), "0.8.0");
@@ -152,22 +186,26 @@ public sealed class MapSearchTests
         Assert.True(EcuWorkshop.Compare(original, package.Data, null, Car).ChecksumsOk);
         Assert.Equal(before, own);
         Assert.Contains(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(package.Data)), package.Report, StringComparison.Ordinal);
-        Assert.Contains("GRENZE ÜBERSCHRITTEN (Adresse vermutet)", package.Report, StringComparison.Ordinal);
-        Assert.Contains("Ladedruck über der Grenze", Assert.Single(FlashExport.Concerns(report)), StringComparison.Ordinal);
+        Assert.Contains("Ladedruck: in Ordnung (Adresse vermutet)", package.Report, StringComparison.Ordinal);
+        Assert.Contains("Vor dem Export bestätigt", package.Report, StringComparison.Ordinal);
+        Assert.Contains("mindestens 13,0 V", package.Report, StringComparison.Ordinal);
+        Assert.Contains("Stufe 2", package.Report, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Ohne_nachgewiesene_Pruefsummen_steht_das_im_Namen_und_im_Bericht()
     {
+        var car = VehicleCatalog.Get("e60-530d");
         var original = SyntheticEcuFile.Build(checksums: false);
         var own = (byte[])original.Clone();
         SyntheticEcuFile.Scale(own, SyntheticEcuFile.BoostData, 192, 1.05);
-        var package = FlashExport.Create(EcuWorkshop.Compare(original, own, null, Car), original, own, Car, "a.bin", "b.bin", DateTimeOffset.UnixEpoch, "0.8.0");
+        var package = FlashExport.Create(EcuWorkshop.Compare(original, own, null, car), original, own, car, "a.bin", "b.bin", DateTimeOffset.UnixEpoch, "0.8.0");
         Assert.False(package.ChecksumsDone);
         Assert.EndsWith(FlashExport.OpenChecksumMark, package.BaseName, StringComparison.Ordinal);
         Assert.Equal(own, package.Data);
         Assert.Contains("Prüfsummen-Korrektur einschalten", package.Report, StringComparison.Ordinal);
         Assert.Contains("NICHT PRÜFBAR", package.Report, StringComparison.Ordinal);
+        Assert.Contains("[ ] Prüfsummen-Korrektur im Flash-Programm eingeschaltet", package.Report, StringComparison.Ordinal);
     }
 
     private static double Boost(int x, int y) => 1000 + (1250 * Math.Min(1, (x + 1) / 6.0) * y / 11);
@@ -176,23 +214,29 @@ public sealed class MapSearchTests
     private static byte[] Build()
     {
         var data = Noise();
-        Map(data, BoostAt, Rpm, Quantity, Boost);
-        Map(data, RailAt, Rpm, Quantity, (x, y) => 3000 + (13000 * (0.4 + (0.6 * x / 15)) * (y + 3) / 14));
-
-        // Fahrerwunsch: Pedal zuerst, dann Drehzahl; bei hoher Drehzahl ohne Gas negativ (Schubmoment).
         double[] pedal = [.. Enumerable.Range(0, 10).Select(i => i * 10000.0 / 9)];
-        Map(data, WishAt, pedal, Rpm, (x, y) => (short)Math.Round((3900.0 * x / 9) - (25 * y)));
-
-        Word(data, CurveAt, 14);
-        for (var i = 0; i < 14; i++)
+        foreach (var copy in new[] { 0, Copy })
         {
-            Word(data, CurveAt + 2 + (2 * i), 700 + (330 * i));
-            Word(data, CurveAt + 30 + (2 * i), 1500 + (2600 * Math.Sin((i + 1.0) / 15 * Math.PI)));
+            Map(data, BoostAt + copy, Rpm, Quantity, Boost);
+            Map(data, RailAt + copy, Rpm, Quantity, (x, y) => 3000 + (13000 * (0.4 + (0.6 * x / 15)) * (y + 3) / 14));
+
+            // Fahrerwunsch: Pedal zuerst, dann Drehzahl; bei hoher Drehzahl ohne Gas negativ (Schubmoment).
+            Map(data, WishAt + copy, pedal, Rpm, (x, y) => (short)Math.Round((3900.0 * x / 9) - (25 * y)));
+        }
+
+        for (var k = 0; k < 3; k++)
+        {
+            Word(data, CurveAt + (k * Copy), 14);
+            for (var i = 0; i < 14; i++)
+            {
+                Word(data, CurveAt + (k * Copy) + 2 + (2 * i), 700 + (330 * i));
+                Word(data, CurveAt + (k * Copy) + 30 + (2 * i), 1500 + (2600 * Math.Sin((i + 1.0) / 15 * Math.PI)));
+            }
         }
 
         double[] ambient = [600, 700, 800, 900, 1013];
         double[] rpm = [.. Enumerable.Range(0, 14).Select(i => 700.0 + (330 * i))];
-        Map(data, AltitudeAt, rpm, ambient, (x, y) => (1500 + (2600 * Math.Sin((x + 1.0) / 15 * Math.PI))) * (0.7 + (0.06 * y)));
+        Map(data, AltitudeAt, rpm, ambient, (x, y) => 2600 - ((4 - y) * (120 + (10 * x))));
         return data;
     }
 

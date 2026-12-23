@@ -43,19 +43,24 @@ public sealed partial class StagePairTile(StageTopic topic, string setId, string
     [ObservableProperty]
     public partial bool IsDeviating { get; set; }
 
+    /// <summary>Istwert liegt gerade innerhalb der Toleranz.</summary>
+    [ObservableProperty]
+    public partial bool IsOnTarget { get; set; }
+
     public void Reset()
     {
-        (SetText, ActualText, IsDeviating) = ("–", "–", false);
+        (SetText, ActualText, IsDeviating, IsOnTarget) = ("–", "–", false, false);
         StateText = IsAvailable ? string.Empty : "nicht prüfbar";
     }
 
-    public void Update(IReadOnlyDictionary<string, double> values, bool deviating)
+    public void Update(IReadOnlyDictionary<string, double> values, StageCheck check)
     {
         double? set = values.TryGetValue(SetId, out var s) ? s : null;
         double? actual = values.TryGetValue(ActualId, out var a) ? a : null;
         SetText = set?.ToString("0", German) ?? "–";
         ActualText = actual?.ToString("0", German) ?? "–";
-        IsDeviating = deviating;
+        IsDeviating = check.IsActive(Topic);
+        IsOnTarget = !IsDeviating && set is { } wanted && actual is { } measured && check.IsOnTarget(Topic, wanted, measured);
         StateText = set is null || actual is null
             ? IsAvailable ? "keine Werte" : "nicht prüfbar"
             : $"{(actual.Value - set.Value).ToString("+0;−0;±0", German)} {Unit}";
@@ -90,23 +95,34 @@ public enum StagePhase
 }
 
 /// <summary>
-/// Stage-Check: Testfahrt nach dem Flashen. Vergleicht Soll- und Istwerte des Motors, meldet Abweichungen sofort und
-/// speichert am Ende Messprotokoll und Bericht. Am Fahrzeug werden nur Messwerte und Fehlercodes gelesen.
+/// Live Stage-Check: Testfahrt nach dem Flashen. Vergleicht Soll- und Istwerte des Motors, meldet Abweichungen und neue
+/// Fehlereinträge sofort und speichert am Ende Messprotokoll und Bericht. Am Fahrzeug werden nur Messwerte und Fehlercodes gelesen.
 /// </summary>
 public sealed partial class StageCheckViewModel : PageViewModel
 {
     private const int DemoRuns = 2;
     private const double DemoRunSeconds = 13;
+
+    /// <summary>
+    /// So oft wird der Fehlerspeicher außerhalb der Volllast gelesen; nach einer Beschleunigung schon früher. Unter
+    /// Volllast nie: Jede Anfrage kostet auf der K-Line einen Teil der Messrate.
+    /// </summary>
+    private const double FaultPollSeconds = 15;
+    private const double FaultPollAfterPullSeconds = 4;
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
     private readonly AppState _state;
     private readonly List<StagePoint> _points = [];
     private readonly CancellationTokenSource _shutdown = new();
+    private readonly StageLimits _limits;
     private StageCheck _check;
     private IReadOnlyList<MeasurementDefinition> _columns = [];
     private IDisposable? _subscription;
     private CsvRecorder? _recorder;
     private FaultReadResult? _faultsBefore;
+    private double _lastFaultPoll;
+    private bool _pollingFaults;
+    private bool _pullSincePoll;
     private string? _basePath;
     private string? _logProblem;
     private string _source = string.Empty;
@@ -127,10 +143,11 @@ public sealed partial class StageCheckViewModel : PageViewModel
     }
 
     public StageCheckViewModel(AppState state)
-        : base("Stage-Check", "Icon.Service")
+        : base("Live Stage-Check", "Icon.Service")
     {
         _state = state;
-        _check = new StageCheck(state.Vehicle);
+        _limits = StageLimits.For(state.Vehicle);
+        _check = new StageCheck(state.Vehicle, _limits);
         PairTiles = [.. new StagePairTile[]
         {
             new(StageTopic.Boost, "boost_set", "boost_act"),
@@ -214,6 +231,17 @@ public sealed partial class StageCheckViewModel : PageViewModel
 
     [ObservableProperty]
     public partial bool IsCoolantHigh { get; set; }
+
+    /// <summary>Betriebswarm und unter der Warnschwelle.</summary>
+    [ObservableProperty]
+    public partial bool IsCoolantGood { get; set; }
+
+    /// <summary>Wann der Fehlerspeicher zuletzt gelesen wurde und mit welchem Ergebnis.</summary>
+    [ObservableProperty]
+    public partial string FaultStatus { get; set; } = "–";
+
+    [ObservableProperty]
+    public partial bool HasNewFaults { get; set; }
 
     /// <summary>Messdauer, Volllast und Messrate.</summary>
     [ObservableProperty]
@@ -320,7 +348,7 @@ public sealed partial class StageCheckViewModel : PageViewModel
     {
         Phase = StagePhase.Preparing;
         Status("Fehlerspeicher wird gelesen …", "Danach beginnt die Aufzeichnung.");
-        _check = new StageCheck(_state.Vehicle);
+        _check = new StageCheck(_state.Vehicle, _limits);
         RefreshSource();
         _points.Clear();
         Events.Clear();
@@ -328,6 +356,7 @@ public sealed partial class StageCheckViewModel : PageViewModel
         OnPropertyChanged(nameof(HasEvents));
         (Result, FaultNote, LogText, ReportPath, LogPath, _logProblem) = (null, string.Empty, string.Empty, null, null, null);
         (_firstSample, _withoutEngine, _basePath) = (null, 0, null);
+        (_lastFaultPoll, _pullSincePoll, FaultStatus, HasNewFaults) = (0, false, "–", false);
         ChartChanged?.Invoke();
         foreach (var tile in PairTiles)
         {
@@ -343,6 +372,13 @@ public sealed partial class StageCheckViewModel : PageViewModel
             return;
         }
 
+        FaultStatus = _faultsBefore switch
+        {
+            null => "nicht im Profil",
+            { Ok: false } => "nicht lesbar",
+            { Entries.Count: 0 } => "leer",
+            { Entries.Count: var n } => $"{n} alte",
+        };
         _started = DateTimeOffset.Now;
         OpenLog();
         Phase = StagePhase.Running;
@@ -370,7 +406,7 @@ public sealed partial class StageCheckViewModel : PageViewModel
         _points.Add(new StagePoint(local.Seconds, Get("boost_set"), Get("boost_act"), Get("rail_set"), Get("rail_act")));
         foreach (var tile in PairTiles)
         {
-            tile.Update(v, _check.IsActive(tile.Topic));
+            tile.Update(v, _check);
         }
 
         RpmText = Get("rpm")?.ToString("0", German) ?? "–";
@@ -378,14 +414,61 @@ public sealed partial class StageCheckViewModel : PageViewModel
         InjectionText = Get("injq")?.ToString("0.0", German) ?? "–";
         CoolantText = Get("coolant")?.ToString("0", German) ?? "–";
         IsCoolantHigh = _check.IsActive(StageTopic.Coolant);
+        IsCoolantGood = !IsCoolantHigh && Get("coolant") is { } temperature && temperature >= _limits.CoolantWarm && temperature < _limits.CoolantHigh;
         var rate = local.CycleDuration.TotalSeconds > 0 ? 1 / local.CycleDuration.TotalSeconds : 0;
         ProgressText = string.Create(German, $"{local.Seconds:0} s gemessen · {_check.FullLoadSeconds:0.0} s Volllast · {rate:0.0} Messungen je Sekunde");
         RefreshEvents(known);
         ShowState(local);
         ChartChanged?.Invoke();
+        if (IsFaultPollDue(local.Seconds))
+        {
+            _ = PollFaultsAsync(local.Seconds);
+        }
 
         double? Get(string id) => v.TryGetValue(id, out var value) ? value : null;
     }
+
+    private bool IsFaultPollDue(double seconds)
+    {
+        _pullSincePoll |= _check.UnderLoad;
+        return !_check.UnderLoad && !_pollingFaults && _faultsBefore is { Ok: true } &&
+               seconds - _lastFaultPoll >= (_pullSincePoll ? FaultPollAfterPullSeconds : FaultPollSeconds);
+    }
+
+    /// <summary>
+    /// Liest während der Fahrt nur die Fehlercodes des Motorsteuergeräts und meldet neue sofort. Klappt eine Abfrage
+    /// nicht, bleibt es beim nächsten Versuch; die Auswertung liest am Ende ohnehin noch einmal.
+    /// </summary>
+    internal async Task PollFaultsAsync(double seconds)
+    {
+        var check = _check;
+        (_pollingFaults, _lastFaultPoll, _pullSincePoll) = (true, seconds, false);
+        try
+        {
+            var now = await ReadFaultsAsync(codesOnly: true);
+            if (Phase != StagePhase.Running || !ReferenceEquals(check, _check) || StageCheck.NewFaults(_faultsBefore, now) is not { } news)
+            {
+                return;
+            }
+
+            var known = _check.Events.Count;
+            if (_check.ReportFaults(news))
+            {
+                RefreshEvents(known);
+                ShowNewFaults();
+            }
+
+            HasNewFaults = _check.NewFaultsSoFar.Count > 0;
+            FaultStatus = HasNewFaults ? $"{_check.NewFaultsSoFar.Count} neu" : "nichts Neues";
+        }
+        finally
+        {
+            _pollingFaults = false;
+        }
+    }
+
+    private void ShowNewFaults() =>
+        Status("Vom Gas gehen", $"Neu im Fehlerspeicher des Motorsteuergeräts: {string.Join(", ", _check.NewFaultsSoFar)}. Sicher anhalten, Testfahrt beenden und die Ursache klären.", alarm: true);
 
     private void ShowState(LiveSample sample)
     {
@@ -410,6 +493,10 @@ public sealed partial class StageCheckViewModel : PageViewModel
         {
             Status("Vom Gas gehen", string.Join(". ", active.Select(e => e.Text)), alarm: true);
         }
+        else if (_check.NewFaultsSoFar.Count > 0)
+        {
+            ShowNewFaults();
+        }
         else if (_check.UnderLoad)
         {
             Status("Volllast", "Soll und Ist werden verglichen.", good: _check.HasEnoughData && !HasSeriousEvents);
@@ -424,7 +511,6 @@ public sealed partial class StageCheckViewModel : PageViewModel
 
     private void ShowWaiting(double? coolant)
     {
-        var limits = StageLimits.For(_state.Vehicle);
         if (HasSeriousEvents)
         {
             Status("Abweichung aufgezeichnet", "Du kannst die Testfahrt beenden und die Auswertung ansehen.", alarm: true);
@@ -433,13 +519,13 @@ public sealed partial class StageCheckViewModel : PageViewModel
         {
             Status("Genug gemessen, bisher keine Abweichung", "Du kannst die Testfahrt beenden oder weiter beschleunigen.", good: true);
         }
-        else if (coolant < limits.CoolantWarm)
+        else if (coolant < _limits.CoolantWarm)
         {
-            Status("Motor erst warm fahren", $"Kühlmittel {coolant.Value.ToString("0", German)} °C. Bewertet wird ab {limits.CoolantWarm.ToString("0", German)} °C.");
+            Status("Motor erst warm fahren", $"Kühlmittel {coolant.Value.ToString("0", German)} °C. Bewertet wird ab {_limits.CoolantWarm.ToString("0", German)} °C.");
         }
         else
         {
-            var rpm = Math.Ceiling(limits.FullLoadRpmShare * _state.Vehicle.Engine.MaxRpm / 100) * 100;
+            var rpm = Math.Ceiling(_limits.FullLoadRpmShare * _state.Vehicle.Engine.MaxRpm / 100) * 100;
             Status("Bereit für die Beschleunigung", $"Im 3. oder 4. Gang ab {rpm.ToString("0", German)} 1/min Vollgas geben und einige Sekunden halten.");
         }
     }
@@ -522,6 +608,7 @@ public sealed partial class StageCheckViewModel : PageViewModel
         var news = StageCheck.NewFaults(_faultsBefore, after);
         FaultNote = news switch
         {
+            null when _check.NewFaultsSoFar.Count > 0 => $"Während der Fahrt neu im Fehlerspeicher: {string.Join(", ", _check.NewFaultsSoFar)}. Am Ende ließ er sich nicht noch einmal lesen.",
             null when !readFaults => "Fehlerspeicher nicht verglichen: Die Verbindung wurde vorher getrennt.",
             null => $"Fehlerspeicher nicht verglichen: {(_faultsBefore is { Ok: true } ? after : _faultsBefore)?.Error ?? "Das Fahrzeugprofil kennt keinen."}",
             { Count: 0 } => "Kein neuer Eintrag im Fehlerspeicher des Motorsteuergeräts.",
@@ -535,6 +622,9 @@ public sealed partial class StageCheckViewModel : PageViewModel
         {
             Rows.Add(new StageRow(StageCheck.Name(c.Topic), StageReport.Describe(c), c.State == StageState.Ok, c.State == StageState.Deviation));
         }
+
+        var (coolantText, coolantState) = StageReport.DescribeCoolant(result, _limits);
+        Rows.Add(new StageRow(StageCheck.Name(StageTopic.Coolant), coolantText, coolantState == StageState.Ok, coolantState == StageState.Deviation));
 
         Result = result;
         Status(result.Headline, string.Empty, alarm: result.Verdict is StageVerdict.Deviation or StageVerdict.LimpMode, good: result.Verdict == StageVerdict.Clean);
@@ -558,7 +648,7 @@ public sealed partial class StageCheckViewModel : PageViewModel
     }
 
     /// <summary>Fehlerspeicher des Motorsteuergeräts (nur lesen). null: das Profil kennt keinen.</summary>
-    private async Task<FaultReadResult?> ReadFaultsAsync()
+    private async Task<FaultReadResult?> ReadFaultsAsync(bool codesOnly = false)
     {
         if (_state.Bus is not { } bus || _state.Profile.Ecus.FirstOrDefault(e => e.Id == LiveProfiles.EngineId) is not { Faults: not null } ecu)
         {
@@ -567,7 +657,7 @@ public sealed partial class StageCheckViewModel : PageViewModel
 
         try
         {
-            return await new FaultMemoryService(bus, _state.Knowledge).ReadAsync(ecu, _shutdown.Token);
+            return await new FaultMemoryService(bus, _state.Knowledge).ReadAsync(ecu, _shutdown.Token, codesOnly);
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or InvalidOperationException)
         {

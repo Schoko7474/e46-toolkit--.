@@ -19,5 +19,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\E46.Tests\SyntheticEcuFile.cs" Link="SyntheticEcuFile.cs" />
+    <Compile Include="..\E46.Tests\SyntheticM47File.cs" Link="SyntheticM47File.cs" />
   </ItemGroup>
 </Project>

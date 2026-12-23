@@ -50,7 +50,8 @@ public sealed class FaultMemoryService(DiagnosticBus bus, DtcKnowledgeBase knowl
         return results;
     }
 
-    public async Task<FaultReadResult> ReadAsync(EcuDefinition ecu, CancellationToken cancellationToken)
+    /// <param name="codesOnly">Nur Codes und Status, ohne die Umgebungsdaten je Eintrag: eine einzige Anfrage, auch während einer Messung.</param>
+    public async Task<FaultReadResult> ReadAsync(EcuDefinition ecu, CancellationToken cancellationToken, bool codesOnly = false)
     {
         ArgumentNullException.ThrowIfNull(ecu);
         var faults = ecu.Faults ?? throw new InvalidOperationException($"{ecu.Id} hat keinen Fehlerspeicher im Profil.");
@@ -62,7 +63,7 @@ public sealed class FaultMemoryService(DiagnosticBus bus, DtcKnowledgeBase knowl
             foreach (var (code, status, count) in raw)
             {
                 DtcEnvironment? env = null;
-                if (faults.EnvironmentRequest is { } envPrefix)
+                if (!codesOnly && faults.EnvironmentRequest is { } envPrefix)
                 {
                     env = await TryReadEnvironmentAsync(ecu, envPrefix, (ushort)code, cancellationToken).ConfigureAwait(false);
                 }

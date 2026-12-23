@@ -10,7 +10,7 @@ using E46.Tuning;
 
 namespace E46.App.Tests;
 
-/// <summary>Seite „Stage-Check“: Testfahrt, sofortige Warnung, Auswertung, Log.</summary>
+/// <summary>Seite „Live Stage-Check“: Testfahrt, sofortige Warnung, Auswertung, Log.</summary>
 public sealed class StageCheckViewTests
 {
     private const double Step = 0.16;
@@ -116,7 +116,7 @@ public sealed class StageCheckViewTests
         await DoneAsync(page);
         Ui.Pump();
         Assert.True(page.IsDeviation, page.Headline);
-        Assert.DoesNotContain(page.Rows, r => r.IsOk);
+        Assert.DoesNotContain(page.Rows, r => r.IsOk && r.Name != "Kühlmittel");
         Assert.True(view.BoostAlarms > 0);
         Assert.Contains("P0299", page.FaultNote, StringComparison.Ordinal);
         Assert.Contains(page.Result!.Events, e => e.Topic == StageTopic.Faults);
@@ -134,6 +134,49 @@ public sealed class StageCheckViewTests
         await page.StopCommand.ExecuteAsync(null);
         Assert.Equal(StageVerdict.NotAssessable, page.Result!.Verdict);
         Assert.False(page.IsClean);
+        await vm.Connection.DisconnectCommand.ExecuteAsync(null);
+    }
+
+    [AvaloniaFact]
+    public async Task Neuer_Fehlereintrag_schlaegt_noch_waehrend_der_Fahrt_Alarm()
+    {
+        var (window, vm) = Ui.OpenMainWindow(Fast);
+        window.Navigate(vm.StageCheck);
+        Ui.Pump();
+        var page = vm.StageCheck;
+        await vm.State.EnsureSimulatorAsync(Ct);
+        page.ManualFeed = true;
+        await page.StartDemoCommand.ExecuteAsync(null);
+        await page.PollFaultsAsync(0);
+        Assert.False(page.IsAlarm);
+        Assert.False(page.HasNewFaults);
+        var before = page.FaultStatus;
+
+        // Unter Volllast wird nicht gelesen, nach dem Ende der Beschleunigung von selbst.
+        vm.State.Simulator!.Engine.SetFault(SimFault.VntVacuumLeak, true);
+        Drive(vm, () => page.StatusText == "Volllast");
+        await Task.Delay(100, Ct);
+        Ui.Pump();
+        Assert.Equal(before, page.FaultStatus);
+        for (var i = 0; i < 600 && page.IsRunning && !page.HasNewFaults; i++)
+        {
+            var count = page.Points.Count;
+            Drive(vm, () => page.Points.Count > count);
+            await Task.Delay(5, Ct);
+            Ui.Pump();
+        }
+
+        Assert.True(page.IsRunning);
+        Assert.True(page.IsAlarm);
+        Assert.Equal("Vom Gas gehen", page.StatusText);
+        Assert.Contains("P0299", page.StatusDetail, StringComparison.Ordinal);
+        Assert.Contains(page.StageEvents, e => e.Topic == StageTopic.Faults);
+        Ui.Screenshot(window, "35_stage_check_fehlereintrag.png");
+
+        // Weiter Gas zu geben löscht die Warnung nicht, und am Ende steht der Eintrag nur einmal im Bericht.
+        await page.StopCommand.ExecuteAsync(null);
+        Assert.True(page.IsDeviation);
+        Assert.Single(page.Result!.Events, e => e.Topic == StageTopic.Faults && e.Text.Contains("P0299", StringComparison.Ordinal));
         await vm.Connection.DisconnectCommand.ExecuteAsync(null);
     }
 

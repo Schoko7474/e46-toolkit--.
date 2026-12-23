@@ -31,13 +31,29 @@ public sealed record GuardItem(GuardRow Row)
     {
         GuardStatus.Ok => Row.Suspected ? "in Ordnung, Adresse vermutet" : "in Ordnung",
         GuardStatus.Exceeded => Row.Suspected ? "Grenze überschritten, Adresse vermutet" : "Grenze überschritten",
+        GuardStatus.Caution => "knapp an der Grenze",
         _ => "nicht prüfbar",
     };
 }
 
+/// <summary>Eine Stufe zur Auswahl in Schritt 2.</summary>
+public sealed record StageChoice(StageProfile Profile, bool IsApplied)
+{
+    public string Name => Profile.Name;
+
+    public string Target => Profile.Target;
+
+    public string Summary => Profile.Summary;
+
+    public string? Notice => Profile.Notice;
+
+    public string ButtonText => IsApplied ? "Angewendet" : "Auf mein Original anwenden";
+}
+
 /// <summary>
-/// Kennfeld-Werkstatt für echte .bin-Dateien: Original und eigene Datei vergleichen, Motorschutz und Prüfsummen
-/// prüfen, fertige Flash-Datei mit Prüfbericht ablegen. Mit dem Fahrzeug spricht diese Seite nicht.
+/// Kennfeld-Werkstatt für echte .bin-Dateien: eine Stufe auf das eigene Original anwenden oder eine eigene Datei
+/// damit vergleichen, Motorschutz und Prüfsummen prüfen, fertige Flash-Datei mit Prüfbericht ablegen. Dateien über den
+/// Schutzgrenzen bleiben gesperrt. Mit dem Fahrzeug spricht diese Seite nicht.
 /// </summary>
 public sealed partial class EcuFileViewModel : PageViewModel
 {
@@ -65,7 +81,7 @@ public sealed partial class EcuFileViewModel : PageViewModel
         {
             // Beim Fahrzeugwechsel bleiben die geladenen Dateien stehen und werden neu bewertet.
             (_original, _own, _definitions) = (previous._original, previous._own, previous._definitions);
-            (OriginalName, OwnName, OriginalPath, BackupText) = (previous.OriginalName, previous.OwnName, previous.OriginalPath, previous.BackupText);
+            (OriginalName, OwnName, OriginalPath, BackupText, Stage) = (previous.OriginalName, previous.OwnName, previous.OriginalPath, previous.BackupText, previous.Stage);
         }
 
         // Beim EDC16C1 ist die Vorlage von Anfang an gewählt. Woanders gilt sie nur, wenn der Benutzer sie selbst wählt.
@@ -77,6 +93,11 @@ public sealed partial class EcuFileViewModel : PageViewModel
         else if (IsTemplate && !(_templateChoice == true ? EcuTemplates.Fits(state.Vehicle) : EcuTemplates.IsMadeFor(state.Vehicle)))
         {
             _definitions = null;
+        }
+
+        if (EcuTemplates.IsMadeFor(state.Vehicle))
+        {
+            _ = PlaceTemplate();
         }
 
         if (previous is not null)
@@ -102,11 +123,21 @@ public sealed partial class EcuFileViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReport), nameof(IsComparable), nameof(OriginalText), nameof(OwnText), nameof(Findings), nameof(Guard), nameof(Areas), nameof(Checksums), nameof(AreaSummary), nameof(ChecksumSummary), nameof(HasChecksums), nameof(HasAreas))]
-    [NotifyPropertyChangedFor(nameof(CanCorrect), nameof(CanExport), nameof(ExportText), nameof(ExportConcerns), nameof(HasExportConcerns), nameof(ExportLabel), nameof(DefinitionText))]
+    [NotifyPropertyChangedFor(nameof(ExportText), nameof(DefinitionText), nameof(IsLocked), nameof(Locks), nameof(NeedsConfirmation), nameof(Cautions), nameof(ShowChecklist))]
+    [NotifyPropertyChangedFor(nameof(CanCorrect), nameof(CanExport), nameof(CorrectNote))]
     public partial EcuReport? Report { get; private set; }
 
+    /// <summary>Urteil der Motorschutz-Sperre über die geladene Datei.</summary>
+    private FlashVerdict _verdict = new([], []);
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanApplyStage), nameof(CanCorrect), nameof(CanExport), nameof(CorrectNote))]
     public partial bool IsBusy { get; private set; }
+
+    /// <summary>Ergebnis der zuletzt gewählten Stufe (null: eigene Datei oder noch keine Wahl).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Stages), nameof(StageSteps), nameof(HasStageSteps), nameof(StageProblems), nameof(HasStageProblems), nameof(StageHeadline))]
+    public partial StageResult? Stage { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasMessage))]
@@ -140,7 +171,29 @@ public sealed partial class EcuFileViewModel : PageViewModel
 
     public string OriginalText => Describe(OriginalName, _original, "Ausgelesenes Original des Steuergeräts (Backup)");
 
-    public string OwnText => Describe(OwnName, _own, "Dein abgestimmter Datenstand");
+    public string OwnText => Describe(OwnName, _own, CanUseStages ? "Stufe wählen oder eine eigene Datei laden" : "Dein abgestimmter Datenstand");
+
+    /// <summary>Gibt es für dieses Fahrzeug Stufen? (M47TU mit EDC16C1)</summary>
+    public bool CanUseStages => StageProfiles.Fits(_state.Vehicle);
+
+    public bool CanApplyStage => _original is not null && !IsBusy;
+
+    public IReadOnlyList<StageChoice> Stages => CanUseStages ? [.. StageProfiles.All.Select(p => new StageChoice(p, Stage is { Success: true } s && s.Profile == p))] : [];
+
+    public string StageHeadline => Stage switch
+    {
+        null => string.Empty,
+        { Success: true } s => $"Was „{s.Profile.Name}“ an deinem Original ändert",
+        var s => $"„{s.Profile.Name}“ ist auf dieses Original nicht anwendbar",
+    };
+
+    public IReadOnlyList<string> StageSteps => Stage is { Success: true } s ? s.Steps : [];
+
+    public bool HasStageSteps => StageSteps.Count > 0;
+
+    public string StageProblems => Stage is { Success: false } s ? string.Join(Environment.NewLine, s.Problems) : string.Empty;
+
+    public bool HasStageProblems => StageProblems.Length > 0;
 
     /// <summary>Ist die mitgelieferte Vorlage gewählt?</summary>
     public bool IsTemplate => _definitions?.Source == EcuTemplates.Edc16C1Name;
@@ -167,7 +220,7 @@ public sealed partial class EcuFileViewModel : PageViewModel
                 return $"{d.Source} · sucht Ladedruck, Raildruck, Fahrerwunsch und Drehmomentbegrenzer am Aufbau im Original";
             }
 
-            var text = $"{d.Source} · {found.Maps.Count} Kennfelder im Original gefunden, Adressen vermutet";
+            var text = $"{d.Source} · {found.Maps.Count(m => m.Role != MapRole.Other)} Kennfelder im Original erkannt, Adressen vermutet";
             return found.Misses.Count == 0 ? text : $"{text} · nicht gefunden: {string.Join(", ", found.Misses.Select(m => m.Pattern.Name))}";
         }
     }
@@ -203,24 +256,44 @@ public sealed partial class EcuFileViewModel : PageViewModel
     /// <summary>Zuletzt gespeicherte Flash-Datei.</summary>
     public string? ExportPath { get; private set; }
 
-    public bool CanExport => IsComparable && !IsBusy;
+    /// <summary>Motorschutz-Sperre: Diese Datei darf nicht ins Auto und lässt sich hier nicht freigeben.</summary>
+    public bool IsLocked => IsComparable && _verdict.IsLocked;
+
+    public IReadOnlyList<string> Locks => IsLocked ? _verdict.Locks : [];
+
+    /// <summary>Punkte, die vor dem Export zu bestätigen sind.</summary>
+    public IReadOnlyList<string> Cautions => NeedsConfirmation ? _verdict.Cautions : [];
+
+    public bool NeedsConfirmation => IsComparable && _verdict.NeedsConfirmation;
+
+    /// <summary>Der Benutzer hat die offenen Punkte gelesen. Gilt nur für diesen Vergleich.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCorrect), nameof(CanExport), nameof(CorrectNote))]
+    public partial bool IsConfirmed { get; set; }
+
+    public bool CanExport => IsComparable && !IsBusy && !IsLocked && (!NeedsConfirmation || IsConfirmed);
+
+    public bool ShowChecklist => IsComparable && !IsLocked;
+
+    public static IReadOnlyList<string> Checklist => FlashExport.Checklist;
 
     public static bool CanOpenFolders => SystemTools.IsAvailable;
 
-    /// <summary>Was gegen das Schreiben dieser Datei spricht. Gesperrt wird nichts, aber es steht neben dem Knopf.</summary>
-    public string ExportConcerns => Report is { IsComparable: true } report ? string.Join(Environment.NewLine, FlashExport.Concerns(report)) : string.Empty;
-
-    public bool HasExportConcerns => ExportConcerns.Length > 0;
-
-    public string ExportLabel => HasExportConcerns ? "Trotzdem exportieren" : "Flash-Datei exportieren";
-
     public string ExportText => ExportResult ?? (!IsComparable
-        ? "Original und eigene Datei laden. Danach liegt die geprüfte Datei mit einem Klick bereit."
+        ? $"Original laden und {(CanUseStages ? "Stufe wählen" : "eigene Datei laden")}. Danach liegt die geprüfte Datei mit einem Klick bereit."
+        : IsLocked
+        ? "Diese Datei ist für den Export gesperrt."
         : HasChecksums
             ? $"Rechnet die Prüfsummen neu und legt Datei und Prüfbericht in „{AppFolders.ReadyToFlash}“ ab."
             : $"Legt Datei und Prüfbericht in „{AppFolders.ReadyToFlash}“ ab. Die Prüfsummen muss dein Flash-Programm rechnen, weil am Original kein Verfahren nachweisbar ist.");
 
-    public bool CanCorrect => HasChecksums && !Report!.ChecksumsOk && !IsBusy;
+    /// <summary>Auch die nur korrigierte Datei ist eine Flash-Datei: Es gelten dieselben Bedingungen wie beim Export.</summary>
+    public bool CanCorrect => HasChecksums && !Report!.ChecksumsOk && CanExport;
+
+    /// <summary>Warum sich die Prüfsummen gerade nicht korrigieren lassen (leer: kein Hindernis).</summary>
+    public string CorrectNote => !HasChecksums || Report!.ChecksumsOk || IsBusy || CanExport
+        ? string.Empty
+        : IsLocked ? "Gesperrt, siehe Schritt 4." : "Zuerst die Punkte in Schritt 4 bestätigen.";
 
     /// <summary>Warum hier nichts ins Steuergerät geschrieben wird.</summary>
     public string TransferNote =>
@@ -237,7 +310,14 @@ public sealed partial class EcuFileViewModel : PageViewModel
             return;
         }
 
+        if (Stage is not null)
+        {
+            // Die Stufe gehörte zum vorigen Original.
+            (_own, OwnName, Stage) = (null, null, null);
+        }
+
         (_original, OriginalName, OriginalPath) = (data, name, path);
+        OnPropertyChanged(nameof(CanApplyStage));
         BackupText = Backup(name, data, path);
         SetMessage(null, false);
         await CompareAsync();
@@ -251,8 +331,51 @@ public sealed partial class EcuFileViewModel : PageViewModel
             return;
         }
 
-        (_own, OwnName) = (data, name);
+        (_own, OwnName, Stage) = (data, name, null);
         SetMessage(null, false);
+        await CompareAsync();
+    }
+
+    /// <summary>
+    /// Schritt 2: wendet eine Stufe auf das geladene Original an. Wird sie abgelehnt, bleibt keine Datei stehen, die
+    /// man versehentlich exportieren könnte.
+    /// </summary>
+    [RelayCommand]
+    private async Task ApplyStageAsync(StageProfile profile)
+    {
+        if (!CanUseStages || !CanApplyStage || _original is not { } original)
+        {
+            return;
+        }
+
+        if (_definitions is null)
+        {
+            (_definitions, _templateChoice) = (EcuTemplates.Edc16C1(), true);
+            RaiseDefinition();
+        }
+
+        var run = ++_run;
+        var (definitions, vehicle) = (_definitions, _state.Vehicle);
+        SetMessage(null, false);
+        IsBusy = true;
+        try
+        {
+            var result = await Task.Run(() => StageBuilder.Build(original, definitions, vehicle, profile));
+            if (run != _run)
+            {
+                return; // inzwischen wurde eine andere Datei geladen
+            }
+
+            (_own, OwnName, Stage) = (result.Data, result.Success ? $"{profile.Name}.bin" : null, result);
+        }
+        finally
+        {
+            if (run == _run)
+            {
+                IsBusy = false;
+            }
+        }
+
         await CompareAsync();
     }
 
@@ -287,20 +410,24 @@ public sealed partial class EcuFileViewModel : PageViewModel
 
     /// <summary>
     /// Speichert eine Adressliste als CSV zum Weiterbearbeiten: nach einem Vergleich mit den gefundenen Adressen,
-    /// sonst die unveränderte Vorlage als Beispiel.
+    /// sonst liegt die mitgelieferte Liste bereit.
     /// </summary>
     [RelayCommand]
     private void SaveAddressList()
     {
         var found = Report?.Definitions;
-        var hasAddresses = found is { Maps.Count: > 0 };
+        if (found is not { Maps.Count: > 0 })
+        {
+            var (place, problem) = PlaceTemplate();
+            SetMessage(problem is null ? $"Adressliste liegt bereit: {place}" : $"Adressliste konnte nicht gespeichert werden: {problem}", problem is not null);
+            return;
+        }
+
         var software = Report?.Original.SoftwareNumbers is { Count: > 0 } numbers ? $"SW{numbers[0]}" : "SW-unbekannt";
-        var text = hasAddresses
-            ? EcuTemplates.ToCsv(found!.Maps, $"Adressliste zu {OriginalName}, {Report!.Original.IdentText}\n" +
-                "vermutet = nur am Aufbau erkannt. Nach eigener Prüfung in der Spalte stand auf bestaetigt ändern." +
-                string.Concat(found.Misses.Select(m => $"\nNicht gefunden: {m.Pattern.Name}")))
-            : EcuTemplates.Edc16C1Text;
-        var path = Path.Combine(AppFolders.Get(AppFolders.Maps), hasAddresses ? $"Adressliste_{software}.csv" : "EDC16C1-Beispiel.csv");
+        var text = EcuTemplates.ToCsv(found.Maps, $"Adressliste zu {OriginalName}, {Report!.Original.IdentText}\n" +
+            "vermutet = nur am Aufbau erkannt. Nach eigener Prüfung in der Spalte stand auf bestaetigt ändern." +
+            string.Concat(found.Misses.Select(m => $"\nNicht gefunden: {m.Pattern.Name}")));
+        var path = Path.Combine(AppFolders.Get(AppFolders.Maps), $"Adressliste_{software}.csv");
         try
         {
             path = Unused(path);
@@ -351,7 +478,7 @@ public sealed partial class EcuFileViewModel : PageViewModel
             ExportResult = $"Gespeichert: {path} (Prüfbericht liegt daneben). {package.ChecksumText}";
             SetMessage(null, false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             SetMessage($"Export nicht möglich: {ex.Message}", true);
         }
@@ -366,7 +493,7 @@ public sealed partial class EcuFileViewModel : PageViewModel
     /// <summary>Korrigierte Datei zum Speichern (null: nicht möglich, die Meldung erklärt warum).</summary>
     public byte[]? BuildCorrected()
     {
-        if (_original is null || _own is null)
+        if (!CanCorrect || _original is null || _own is null)
         {
             return null;
         }
@@ -383,7 +510,7 @@ public sealed partial class EcuFileViewModel : PageViewModel
     /// <summary>Die korrigierte Datei ist gespeichert und wird ab jetzt verglichen.</summary>
     public async Task ReportSavedAsync(string name, byte[] data)
     {
-        (_own, OwnName) = (data, name);
+        (_own, OwnName, Stage) = (data, name, null);
         await CompareAsync();
         SetMessage($"„{name}“ gespeichert: Prüfsummen neu berechnet und nachgerechnet. Das Original ist unverändert.", false);
     }
@@ -431,10 +558,15 @@ public sealed partial class EcuFileViewModel : PageViewModel
         }
     }
 
-    partial void OnIsBusyChanged(bool value)
+    /// <summary>Jeder neue Vergleich wird neu beurteilt und neu bestätigt.</summary>
+    partial void OnReportChanging(EcuReport? value)
     {
-        OnPropertyChanged(nameof(CanCorrect));
-        OnPropertyChanged(nameof(CanExport));
+        IsConfirmed = false;
+        _verdict = value is null ? new FlashVerdict([], []) : FlashLock.Judge(value, _state.Vehicle);
+        if (value is not null && _state.Approvals.Get(value.Own.Sha256) is { Status: BinApproval.Blocked } blocked)
+        {
+            _verdict = _verdict with { Locks = [$"Diese Datei hat auf dem virtuellen Prüfstand den Motor zerstört. {blocked.Reason}", .. _verdict.Locks] };
+        }
     }
 
     private int Clamp(int address)
@@ -535,6 +667,29 @@ public sealed partial class EcuFileViewModel : PageViewModel
 
     private static string Describe(string? name, byte[]? data, string hint) =>
         name is null || data is null ? hint : $"{name} · {EcuFileInspector.Inspect(data) switch { var i => $"{i.SizeText} · {i.IdentText}" }}";
+
+    /// <summary>
+    /// Legt die mitgelieferte Adressliste für das EDC16C1 in den Maps-Ordner, damit sie sich ansehen und ergänzen lässt.
+    /// Eine vorhandene Datei bleibt unangetastet: Sie kann schon bearbeitet sein.
+    /// </summary>
+    private static (string? Path, string? Problem) PlaceTemplate()
+    {
+        try
+        {
+            var path = Path.Combine(AppFolders.Get(AppFolders.Maps), EcuTemplates.Edc16C1FileName);
+            if (!File.Exists(path))
+            {
+                File.WriteAllText(path, EcuTemplates.Edc16C1Text, Utf8WithMark);
+            }
+
+            return (path, null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Error("EDC16C1-Adressliste ablegen", ex);
+            return (null, ex.Message);
+        }
+    }
 
     private void RaiseDefinition()
     {

@@ -1,4 +1,4 @@
-TrackCore 0.8.0 - Diagnose, Codierung, Pruefstand und Kennfeld-Werkstatt
+TrackCore 0.9.0 - Diagnose, Codierung, Pruefstand und Kennfeld-Werkstatt
 =========================================================================
 
 Einrichten:   ZIP ganz entpacken, dann Install-Desktop.bat doppelklicken.
@@ -24,7 +24,8 @@ Deine Daten liegen getrennt vom Programm in:
         Lichtspiele\         eigene Lichtshows aus dem Lichtspiel-Editor
         Logs\                trackcore.log (Protokoll), crash.log (Abstuerze),
                              stagecheck_*.txt/.csv (Testfahrten)
-        Maps\                Test-Maps (.bin) und eigene Dateien
+        Maps\                Test-Maps (.bin), EDC16C1-Adressliste (.csv) und
+                             eigene Dateien
         Backups\             schreibgeschuetzte Kopien geladener Original-.bin
                              (hiess bis 0.7 "Original-Dateien", wird umbenannt)
         ReadyToFlash\        fertige Flash-Dateien mit Pruefbericht
@@ -47,16 +48,24 @@ Am Auto (nur lesen):
     CAN-Adapter:   VW, Audi, Seat, Skoda ab etwa 2003 (SLCAN-Befehlssatz)
 
 Kennfeld-Werkstatt (nur Dateien, kein Schreiben ins Steuergeraet):
-    Original-.bin und eigene .bin laden, Unterschiede ansehen, Motorschutz und
-    Pruefsummen pruefen, "Flash-Datei exportieren". Fuer den E46 320cd ist die
-    EDC16C1-Vorlage schon gewaehlt. Auslesen und Schreiben macht weiterhin dein
-    Flash-Kabel mit seinem Programm (MPPS, KESS ...). Steht im Dateinamen
+    1. Original mit MPPS auslesen und hier laden (TrackCore legt ein
+       schreibgeschuetztes Backup an).
+    2. E46 320cd: "TrackCore Stage 1" oder "Stage 2 Sport" auf das Original
+       anwenden. Sonst eine eigene .bin laden.
+    3. Befunde und Motorschutz-Check lesen, offene Punkte bestaetigen.
+    4. "Fuer MPPS V18 exportieren". Datei und Pruefbericht mit Checkliste
+       liegen in ReadyToFlash.
+    Dateien ueber den Motorschutz-Grenzen sind gesperrt. Auslesen und Schreiben
+    macht weiterhin dein Flash-Kabel mit seinem Programm. Steht im Dateinamen
     PRUEFSUMME-OFFEN, muss dieses Programm die Pruefsummen korrigieren.
+    Beim Schreiben: Ladegeraet mit mindestens 13,0 V, Zuendung Stufe 2, Motor aus.
 
-Stage-Check (Testfahrt nach dem Flashen, nur lesen):
+Live Stage-Check (Testfahrt nach dem Flashen, nur lesen):
     K+DCAN-Kabel anstecken, verbinden, im Leerlauf unter "Live-Daten" pruefen,
-    ob die Werte plausibel sind. Dann "Stage-Check", "Testfahrt starten" und
+    ob die Werte plausibel sind. Dann "Live Stage-Check", "Testfahrt starten" und
     zwei- bis dreimal im 3. oder 4. Gang Vollgas. Am Ende "Beenden und auswerten".
+    Meldet die Seite "Vom Gas gehen", sofort abbrechen; das gilt auch fuer neue
+    Eintraege im Fehlerspeicher.
     Nur auf abgesperrtem Gelaende, den Laptop bedient eine zweite Person.
 
 Privates Repository: UPDATE.bat braucht dann die GitHub CLI ("gh auth login")

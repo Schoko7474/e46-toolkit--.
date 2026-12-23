@@ -24,7 +24,7 @@
         <ScrollViewer Grid.Column="0">
             <StackPanel Spacing="12" Margin="0,0,12,0">
                 <StackPanel Spacing="2" Margin="0,0,0,4">
-                    <TextBlock Text="Stage-Check" Classes="h1" />
+                    <TextBlock Text="Live Stage-Check" Classes="h1" />
                     <TextBlock Text="{Binding Intro}" Classes="muted" TextWrapping="Wrap" />
                 </StackPanel>
 
@@ -54,7 +54,8 @@
                         <TextBlock TextWrapping="Wrap" Text="1. Zündung an, verbinden und im Leerlauf unter „Live-Daten“ prüfen, ob die Werte plausibel sind." />
                         <TextBlock TextWrapping="Wrap" Text="2. Motor warm fahren, dann die Testfahrt starten." />
                         <TextBlock TextWrapping="Wrap" Text="3. Zwei- bis dreimal im 3. oder 4. Gang Vollgas geben und jeweils einige Sekunden halten." />
-                        <TextBlock TextWrapping="Wrap" Text="4. Bei einer roten Meldung sofort vom Gas gehen. Sonst anhalten und auswerten." />
+                        <TextBlock TextWrapping="Wrap" Text="4. Bei einer roten Meldung sofort vom Gas gehen. Das gilt auch für neue Einträge im Fehlerspeicher, den TrackCore nach jeder Beschleunigung liest." />
+                        <TextBlock TextWrapping="Wrap" Text="5. Anhalten, beenden und auswerten." />
                         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                                    Text="Am Fahrzeug werden nur Messwerte und Fehlercodes gelesen. Messprotokoll und Auswertung landen in Dokumente\TrackCore\Logs." />
                     </StackPanel>
@@ -127,7 +128,7 @@
                                             <TextBlock Text="{Binding ActualText}" Classes="readout" Classes.danger="{Binding IsDeviating}" />
                                         </StackPanel>
                                     </Grid>
-                                    <TextBlock Text="{Binding StateText}" Classes="muted" Classes.danger="{Binding IsDeviating}" FontSize="12" MinHeight="16" />
+                                    <TextBlock Text="{Binding StateText}" Classes="muted" Classes.ok="{Binding IsOnTarget}" Classes.danger="{Binding IsDeviating}" FontSize="12" MinHeight="16" />
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
@@ -137,14 +138,14 @@
                 <UniformGrid Rows="1" ColumnSpacing="8">
                     <Border Classes="card" Padding="14,10">
                         <StackPanel>
-                            <TextBlock Text="Einspritzmenge [mg/Hub]" Classes="muted" FontSize="12" />
+                            <TextBlock Text="Menge [mg/Hub]" Classes="muted" FontSize="12" />
                             <TextBlock x:Name="InjectionText" Text="{Binding InjectionText}" Classes="readout" />
                         </StackPanel>
                     </Border>
                     <Border Classes="card" Padding="14,10">
                         <StackPanel>
                             <TextBlock Text="Kühlmittel [°C]" Classes="muted" FontSize="12" />
-                            <TextBlock x:Name="CoolantText" Text="{Binding CoolantText}" Classes="readout" Classes.danger="{Binding IsCoolantHigh}" />
+                            <TextBlock x:Name="CoolantText" Text="{Binding CoolantText}" Classes="readout" Classes.ok="{Binding IsCoolantGood}" Classes.danger="{Binding IsCoolantHigh}" />
                         </StackPanel>
                     </Border>
                     <Border Classes="card" Padding="14,10">
@@ -157,6 +158,12 @@
                         <StackPanel>
                             <TextBlock Text="Fahrpedal [%]" Classes="muted" FontSize="12" />
                             <TextBlock Text="{Binding PedalText}" Classes="readout" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" Padding="14,10">
+                        <StackPanel>
+                            <TextBlock Text="Fehlerspeicher Motor" Classes="muted" FontSize="12" />
+                            <TextBlock x:Name="FaultStatusText" Text="{Binding FaultStatus}" FontSize="16" FontWeight="SemiBold" Classes.danger="{Binding HasNewFaults}" MinHeight="28" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
                 </UniformGrid>

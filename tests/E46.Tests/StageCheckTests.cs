@@ -336,6 +336,36 @@ public sealed class StageCheckTests
         Assert.False(engine.LimpMode);
     }
 
+    [Fact]
+    public void Fehlereintraege_waehrend_der_Fahrt_zaehlen_sofort_und_nur_einmal()
+    {
+        var check = new StageCheck(VehicleCatalog.Get("e46-320cd"));
+        Assert.False(check.ReportFaults([]));
+        Assert.True(check.ReportFaults(["P0299"]));
+        Assert.False(check.ReportFaults(["P0299"]));
+        Assert.Equal(StageSeverity.Deviation, Assert.Single(check.Events).Severity);
+        var result = check.Finish(["P0299", "P0401"]);
+        Assert.Equal(["Neu im Fehlerspeicher: P0299", "Neu im Fehlerspeicher: P0401"], result.Events.Select(e => e.Text));
+        Assert.Equal(StageVerdict.Deviation, result.Verdict);
+
+        // Auch ohne zweites Lesen am Ende bleibt der Eintrag im Urteil.
+        var cut = new StageCheck(VehicleCatalog.Get("e46-320cd"));
+        cut.ReportFaults(["P0299"]);
+        Assert.Equal(StageVerdict.Deviation, cut.Finish().Verdict);
+    }
+
+    [Theory]
+    [InlineData(StageTopic.Boost, 2400, 2250, true)]
+    [InlineData(StageTopic.Boost, 2400, 2150, false)]
+    [InlineData(StageTopic.Boost, 2400, 2650, false)]
+    [InlineData(StageTopic.Rail, 1600, 1500, true)]
+    [InlineData(StageTopic.Rail, 1600, 1400, false)]
+    [InlineData(StageTopic.AirMass, 1000, 900, true)]
+    [InlineData(StageTopic.AirMass, 1000, 800, false)]
+    [InlineData(StageTopic.AirMass, 0, 0, false)]
+    public void Gruener_Bereich_entspricht_den_Grenzen_der_Bewertung(StageTopic topic, double set, double actual, bool expected) =>
+        Assert.Equal(expected, new StageCheck(VehicleCatalog.Get("e46-320cd")).IsOnTarget(topic, set, actual));
+
     /// <summary>Zwei Beschleunigungen im Motormodell, abgetastet wie über das Kabel.</summary>
     private static StageResult Simulate(VehicleSpec vehicle, Action<EngineModel> prepare)
     {

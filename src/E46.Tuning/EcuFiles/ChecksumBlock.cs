@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 
 namespace E46.Tuning.EcuFiles;
 
-/// <summary>Rechenverfahren, die der Detektor kennt. Alle sind allgemein üblich und unabhängig vom Hersteller.</summary>
+/// <summary>Rechenverfahren, die der Detektor kennt: allgemein übliche Summen und die Blocksumme der Bosch-EDC16.</summary>
 public enum ChecksumMethod
 {
     Sum8,
@@ -19,6 +19,12 @@ public enum ChecksumMethod
 
     /// <summary>CRC-32 mit Startwert 0 ohne Schluss-Invertierung.</summary>
     Crc32FromZero,
+
+    /// <summary>
+    /// Blocksumme der Bosch-EDC16: Das letzte 32-Bit-Wort des Bereichs gleicht die Summe aller Wörter auf einen
+    /// festen Zielwert aus. Der Wert liegt also im Bereich selbst.
+    /// </summary>
+    BoschBlockSum,
 }
 
 /// <summary>Eine am Original nachgewiesene Prüfsumme: Bereich, Verfahren und Ablageort des Werts.</summary>
@@ -30,6 +36,10 @@ public enum ChecksumMethod
 /// <param name="TableOffset">Adresse des Tabelleneintrags mit Start und Ende (−1: Wert steht am Blockende).</param>
 public sealed record ChecksumBlock(int Start, int End, ChecksumMethod Method, int ValueOffset, bool BigEndian, bool HasComplement, int TableOffset)
 {
+    /// <summary>Kennung hinter jedem Bosch-Block; aus denselben beiden Wörtern ergibt sich der Zielwert der Summe.</summary>
+    internal const uint BoschMarkFirst = 0xFADECAFE;
+    internal const uint BoschMarkSecond = 0xCAFEAFFE;
+
     public string RangeText => $"0x{Start:X5}–0x{End - 1:X5}";
 
     public string MethodText => Method switch
@@ -37,6 +47,7 @@ public sealed record ChecksumBlock(int Start, int End, ChecksumMethod Method, in
         ChecksumMethod.Sum8 => "Summe über 8 Bit",
         ChecksumMethod.Sum16LittleEndian or ChecksumMethod.Sum16BigEndian => "Summe über 16 Bit",
         ChecksumMethod.Sum32LittleEndian or ChecksumMethod.Sum32BigEndian => "Summe über 32 Bit",
+        ChecksumMethod.BoschBlockSum => "Bosch-Blocksumme",
         _ => "CRC-32",
     } + (HasComplement ? " mit Kehrwert" : string.Empty);
 
@@ -68,6 +79,13 @@ public sealed record ChecksumBlock(int Start, int End, ChecksumMethod Method, in
                 }
 
                 return sum;
+            case ChecksumMethod.BoschBlockSum:
+                for (var i = Start; i + 3 < End; i += 4)
+                {
+                    sum += i == ValueOffset ? 0 : Read(file, i, BigEndian);
+                }
+
+                return unchecked(BoschMarkSecond - BoschMarkFirst - sum);
             case ChecksumMethod.Crc32:
                 return Crc32Ieee.Compute(data);
             case ChecksumMethod.Crc32WithoutFinal:

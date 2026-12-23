@@ -1,5 +1,6 @@
 using System.Text;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using E46.App.Services;
@@ -12,6 +13,9 @@ public sealed partial class EcuFileView : UserControl
 {
     private static readonly FilePickerFileType BinFiles = new("Datenstand (*.bin)") { Patterns = ["*.bin", "*.ori", "*.mod"] };
     private static readonly FilePickerFileType Definitions = new("Kennfeld-Definition (*.xdf, *.csv)") { Patterns = ["*.xdf", "*.csv"] };
+
+    /// <summary>Überschrift von Schritt 2: Stufen gibt es nur für das EDC16C1.</summary>
+    public static FuncValueConverter<bool, string> StepTwoTitle { get; } = new(stages => stages ? "2. Tuning-Stufe" : "2. Eigene Datei");
 
     public EcuFileView() => InitializeComponent();
 

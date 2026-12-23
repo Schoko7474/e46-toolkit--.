@@ -6,9 +6,9 @@ App-Name: **TrackCore** (markenneutral, bis Version 0.6 „Fluxbolt“). Das Log
 Die Lösung heißt intern weiter `E46Toolkit.slnx`, die Projekte `E46.*` – das Fahrzeug ist ein
 Profil, kein Produktname.
 
-Stand (Version 0.8.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
+Stand (Version 0.9.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
 Codierung, Service-Funktionen und Prüfstand laufen als digitaler Zwilling im Simulator, die
-Kennfeld-Werkstatt arbeitet mit echten .bin-Dateien, der Stage-Check wertet Testfahrten am Fahrzeug lesend aus. Der Katalog kennt 501 Modelle von BMW, VW, Audi, Seat und
+Kennfeld-Werkstatt arbeitet mit echten .bin-Dateien, der Live Stage-Check wertet Testfahrten am Fahrzeug lesend aus. Der Katalog kennt 501 Modelle von BMW, VW, Audi, Seat und
 Škoda; Tuning ist für alle BMW E- und F-Baureihen und drei VW freigegeben.
 Referenzfahrzeug ist der BMW E46 320cd von 2004, M47D20TÜ (M47TU, 150 PS), Motorsteuergerät DDE 5.0
 (vermutlich Bosch EDC16C1, Bestätigung über die Bosch-Nummer 0281… folgt).
@@ -18,7 +18,7 @@ Referenzfahrzeug ist der BMW E46 320cd von 2004, M47D20TÜ (M47TU, 150 PS), Moto
 > Wegfahrsperren-Funktionen (EWS) und keine Funktionen, die an echten Steuergeräten Abgas- oder
 > Sicherheitssysteme abschalten. Das Hardware-Setup des Prüfstands verändert nur das Motormodell. Die
 > Kennfeld-Werkstatt prüft die **technische Integrität** einer .bin-Datei (Kennung, Bereiche, Prüfsummen) und
-> bewertet Motorschutz-Werte; sie sperrt keinen Kennfeldinhalt.
+> sperrt den Export von Dateien über den Motorschutz-Grenzen.
 
 ---
 
@@ -95,8 +95,8 @@ Grundsätze:
 | `src/E46.Tuning` | Simulator-Datenstand (.bin) mit Checksummen, Prüfung und Korrektur, Hex-Vergleich, virtueller Prüfstand, Performance-Timer, Schadensmodell, Freigabeliste; `EcuFiles/` für echte .bin-Dateien (Kennung, Vergleich, Kennfeldsuche, Definitionen, Motorschutz, Prüfsummen) |
 | `src/E46.Cli` | Kommandozeile `e46` |
 | `src/E46.App` | Desktop-App `TrackCore.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
-| `tests/E46.Tests` | 478 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt, Stage-Check |
-| `tests/E46.App.Tests` | 108 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
+| `tests/E46.Tests` | 505 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt, Stage-Check |
+| `tests/E46.App.Tests` | 111 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 
@@ -298,12 +298,20 @@ Die **Kennfeld-Werkstatt** (`E46.Tuning/EcuFiles`) bearbeitet echte .bin-Dateien
 | Schritt | Klasse | Regel |
 |---|---|---|
 | Kennung | `EcuFileInspector` | Steuergerätefamilie, Bosch-Nummern 0281/0261 und 1037/1039, Größe, SHA-256; erkennt verschlüsselte, leere und Simulator-Dateien |
-| Vergleich | `ByteDiff`, `EcuWorkshop` | Original gegen eigene Datei; Kennungen des verbundenen Fahrzeugs werden mitgeprüft. Befunde warnen, sie sperren nichts |
+| Vergleich | `ByteDiff`, `EcuWorkshop` | Original gegen eigene Datei; Kennungen des verbundenen Fahrzeugs werden mitgeprüft. Falsches Steuergerät, andere Softwarenummer, Simulator-, leere und verschlüsselte Dateien sperren den Export |
 | Kennfelder | `MapDefinitionReader`, `MapFinder` | Namen und Adressen kommen aus der Definition des Benutzers (`.xdf`, `.csv`). Ohne sie sucht der Finder Strukturen aus Länge, Achsen und Daten und nennt sie „vermutlich Kennfeld“ |
-| Vorlage | `MapSearch`, `EcuTemplates` | `Vorlagen/EDC16C1-Vorlage.csv` beschreibt fünf Kennfelder über Aufbau, Achsen und Wertebereich (`suche` statt Adresse). Bestätigte Adressen für die EDC16C1 gibt es nicht öffentlich, deshalb liefert TrackCore keine mit. Treffer im Original heißen „vermutet“, fehlende stehen als „nicht prüfbar“ |
-| Export | `FlashExport` | Prüfsummen rechnen, eindeutiger Name, Prüfbericht. Ohne nachgewiesenes Verfahren `PRUEFSUMME-OFFEN` im Namen. Auffälligkeiten verlangen einen zweiten Klick, gesperrt wird nichts |
-| Motorschutz | `MotorGuard` | Höchstwert des Originals plus Reserve: Ladedruck relativ +20 % (Diesel) / +30 % (Benziner) und 0,05 bar, Raildruck +5 %, Begrenzer +20 %. Begrenzer auf Maximalwert gilt als aufgehoben. Ohne passende Definition „nicht prüfbar“, nie „in Ordnung“ |
+| Vorlage | `MapSearch`, `EcuTemplates` | `Vorlagen/EDC16C1-Vorlage.csv` beschreibt fünf Kennfelder über Aufbau, Achsen und Wertebereich (`suche` statt Adresse). Ein Zweck gilt erst als erkannt, wenn mehrere passende Kennfelder innerhalb von 4 KiB liegen (Begrenzer drei, Sollwerte zwei gleicher Größe); so fielen an sechs echten EDC16C31-Dateien alle Scheintreffer weg. Eigene Definitionen ergänzt die Vorlage beim M47TU. Bestätigte Adressen für die EDC16C1 gibt es nicht öffentlich, deshalb liefert TrackCore keine mit. Treffer im Original heißen „vermutet“, fehlende stehen als „nicht prüfbar“ |
+| Export | `FlashExport` | Prüfsummen rechnen, eindeutiger Name, Prüfbericht. Ohne nachgewiesenes Verfahren `PRUEFSUMME-OFFEN` im Namen. `Create` lehnt gesperrte Dateien selbst ab, nicht nur die Oberfläche |
+| Stufen | `StageProfiles`, `StageBuilder`, `OriginalCheck` | Stage 1 und 2 für den M47TU: Verhältnis Stufe/Serie aus den Prüfstands-Kennlinien, übertragen auf die Kennfelder des Originals; Lade- und Raildruck steigen erst ab der oberen Lasthälfte. Verlangt sicher erkannte Kennfelder und ein Original auf Serienniveau. Eine Selbstkontrolle verwirft jede Änderung außerhalb der angehobenen Kennfelder |
+| Sperre | `FlashLock` | Urteil über den Export: Grenze überschritten, Fehlerbefund oder getuntes Original sperrt; beim M47TU auch „nicht prüfbar“. Vermutete Adressen, unbekannte Änderungen und Werte nahe der Grenze sind zu bestätigen |
+| Abgastemperatur | `FullLoad`, `ThermalModel` | Überträgt die Änderungen an Begrenzern, Fahrerwunsch, Lade- und Raildruck auf das Motormodell und lässt den virtuellen Prüfstand laufen. Rechnet mit weit geöffneter Rauchbegrenzung (Lambda 1,0), also eher zu heiß als zu kühl |
+| Motorschutz | `MotorGuard` | Höchstwert des Originals plus Reserve: Ladedruck relativ +20 % (Diesel) / +30 % (Benziner) und 0,05 bar, Raildruck +5 %, Begrenzer +22 % (bis +33 % zu bestätigen). Beim M47TU gelten zusätzlich die festen Grenzen des Schadensmodells (1,75 bar, 1700 bar, 850 °C). Verschobene Achsen sind „nicht prüfbar“. Begrenzer auf Maximalwert gilt als aufgehoben. Ohne passende Definition „nicht prüfbar“, nie „in Ordnung“ |
 | Prüfsummen | `ChecksumDetector`, `ChecksumCorrector` | Ein Verfahren gilt nur, wenn es am Original nachrechenbar ist (siehe unten) |
+
+**Bosch-Blocksummen.** EDC16-Blöcke tragen am Anfang Start, Ende und die Kennung `FADECAFE CAFEAFFE`. Die Summe aller
+32-Bit-Wörter plus `FADECAFE` ergibt `CAFEAFFE`; das letzte Wort gleicht aus. Jeder Block hat eine zweite, kleinere Summe.
+An allen sechs echten Dateien ließ sich das nachrechnen. Passt eine Blocksumme schon im Original nicht, wurde die Datei
+bearbeitet oder ist unvollständig ausgelesen.
 
 **Prüfsummen ohne Vermutung.** Der Detektor sucht an jeder durch vier teilbaren Adresse Tabelleneinträge aus Start, Ende, Wert und
 optional Kehrwert sowie CRC-32-Werte am Ende von Speicherblöcken und rechnet sie über laufende Summen nach (8, 16
@@ -572,14 +580,15 @@ Richtwerte und nicht am Fahrzeug bestätigt.
 - **Performance-Timer:** Lauf aus dem Stand mit großer Tempoanzeige, Kurve „Tempo über Zeit“
   (Datenstand blau, Serie grau gestrichelt), Streckenbild und fünf Ergebniskarten mit Differenz zur
   Serie.
-- **Kennfeld-Werkstatt** (`EcuFileViewModel`, `HexDiffView`): Original, eigene Datei und Definition laden, Befunde,
+- **Kennfeld-Werkstatt** (`EcuFileViewModel`, `HexDiffView`): Original laden, Stufe anwenden oder eigene Datei laden, Definition, Befunde,
   Motorschutz, Prüfsummen, geänderte Bereiche und Hex-Vergleich nebeneinander. Das Original bekommt eine
   schreibgeschützte Kopie in `Backups` und wird als Speicherziel abgelehnt. Schritt 4 exportiert Flash-Datei und
   Prüfbericht nach `ReadyToFlash`. Beim Fahrzeugwechsel bleiben die Dateien geladen und werden neu bewertet.
-- **Stage-Check** (`StageCheckViewModel`, Logik in `StageCheck`): Kacheln Soll/Ist, zwei Diagramme, Vorkommnisse,
+- **Live Stage-Check** (`StageCheckViewModel`, Logik in `StageCheck`): Kacheln Soll/Ist, zwei Diagramme, Vorkommnisse,
   Urteil. Bewertet wird nur unter Volllast bei warmem Motor; fehlende Messwerte zählen nie als „in Ordnung“. Lücken in der
-  Messung setzen laufende Beobachtungen zurück. Vor und nach der Fahrt wird der Fehlerspeicher der DDE gelesen und
-  verglichen. Ein Seitenwechsel beendet die Aufzeichnung nicht, Trennen wertet das bis dahin Gemessene aus. Im Simulator
+  Messung setzen laufende Beobachtungen zurück. Der Fehlerspeicher der DDE wird vor und nach der Fahrt gelesen,
+  dazwischen nur die Codes (eine Anfrage): 4 s nach einer Beschleunigung oder alle 15 s, nie unter Volllast. Neue Einträge
+  lösen sofort Alarm aus. Ein Seitenwechsel beendet die Aufzeichnung nicht, Trennen wertet das bis dahin Gemessene aus. Im Simulator
   fährt die Seite zwei Beschleunigungen selbst. Ein Test fährt alle Turbo-Fahrzeuge mit allen Test-Maps und verlangt,
   dass keine gesunde Fahrt eine Abweichung meldet.
 - **Telegramme:** jeder gesendete/empfangene Rahmen mit Zeitstempel, Filter, Pause,
@@ -718,12 +727,12 @@ mit „unbestätigt“-Markierung können falsch umgerechnet sein.
 | 2 | Fehlerspeicher lesen/löschen mit Reparaturhilfe | **fertig im Simulator**, am Fahrzeug lesen + löschen mit Bestätigung (Telegramme unbestätigt) |
 | 3 | Codierung GM5/LSZ/Kombi mit Backup und Rücklese-Vergleich, virtuelles Fahrzeug | **fertig im Simulator**, am Fahrzeug gesperrt bis Codier-Index und Bits bestätigt sind |
 | 4 | Datenstände prüfen, Checksummen, Prüfstand mit Schadensmodell, Freigabeliste | **fertig im Simulator** |
-| 4a | Kennfeld-Werkstatt: echte .bin-Dateien vergleichen, prüfen, Prüfsummen korrigieren, EDC16C1-Vorlage, Flash-Export | **fertig**, nur mit nachgebauten Dateien getestet |
+| 4a | Kennfeld-Werkstatt: echte .bin-Dateien vergleichen, prüfen, Prüfsummen korrigieren, EDC16C1-Vorlage, Stage 1 und 2, Motorschutz-Sperre, Flash-Export | **fertig**, an nachgebauten Dateien und sechs echten EDC16C31-Dateien geprüft, noch nicht an einem EDC16C1 und nicht am Fahrzeug |
 | 4b | Motorsteuergerät am Fahrzeug auslesen und beschreiben | offen, braucht je Steuergerät Bosch-Nummer, bestätigtes Layout und ein Testgerät (Abschnitt 6) |
 | 5 | Service & Check (km-/FIN-Abgleich, Injektor-Abgleich, Service, Batterie, DPF), Lichtspiel, Performance-Timer, Hardware-Setup | **fertig im Simulator**; am E46 später km/FIN lesend, sobald die Telegramme bestätigt sind |
 | 6 | Kabel-Assistent, Nur-Lesen-Schutz, Raw-Trace für den ersten Test am E46 | **fertig**, am echten Fahrzeug noch nicht erprobt |
 | 7 | D-CAN, ENET, KWP1281, TP2.0, UDS, automatische Erkennung, Fahrzeugkatalog | **fertig zum Lesen**, gegen nachgebildete Steuergeräte getestet, am echten Fahrzeug noch nicht erprobt |
-| 8 | Stage-Check: Testfahrt nach dem Flashen auswerten | **fertig**, gegen Simulator und nachgebildete DDE getestet, am echten Fahrzeug noch nicht erprobt |
+| 8 | Live Stage-Check: Testfahrt nach dem Flashen auswerten | **fertig**, gegen Simulator und nachgebildete DDE getestet, am echten Fahrzeug noch nicht erprobt |
 
 ## 13. Bauen und Testen
 
