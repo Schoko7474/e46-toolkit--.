@@ -60,14 +60,18 @@ internal sealed class IntroWindow : Window
 
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background); // zuerst das erste Bild abschicken
         var clock = Stopwatch.StartNew();
+        var clockStart = Stopwatch.GetTimestamp();
         Task UntilAsync(TimeSpan time) =>
             picture is not null && time - clock.Elapsed is { Ticks: > 0 } rest ? Task.Delay(rest) : Task.CompletedTask;
 
         var window = create();
+        var built = clock.Elapsed.TotalMilliseconds;
         await UntilAsync(TimeSpan.FromSeconds(IntroScene.Settled)); // Dann steht das Bild still, und der Ruckler beim Öffnen fällt nicht auf.
         Topmost = IsActive; // verdeckt das neue Fenster, bis es gezeichnet ist (nicht, wenn gerade ein anderes Programm vorn ist)
         window.Position = Position; // auf demselben Bildschirm
+        var showing = Stopwatch.GetTimestamp();
         window.Show();
+        var shown = Stopwatch.GetTimestamp();
         try
         {
             await NextFrameAsync(window);
@@ -82,6 +86,13 @@ internal sealed class IntroWindow : Window
         finally
         {
             Close();
+            var now = Stopwatch.GetTimestamp();
+            var f = Player.Frames.ToArray();
+            double Ms(long from, long to) => (to - from) * 1000.0 / Stopwatch.Frequency;
+            var gaps = f.Zip(f.Skip(1), (a, b) => (At: Ms(f[0], b), Gap: Ms(a, b))).ToArray();
+            var process = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds;
+            var c = System.Globalization.CultureInfo.InvariantCulture;
+            AppLog.Info(string.Create(c, $"Messung: erstes Bild {process - Ms(f[0], now):0} ms nach Prozessstart; ab dem ersten Bild: UI-Uhr {Ms(f[0], clockStart):0} ms, Fenster gebaut {Ms(f[0], clockStart) + built:0} ms, öffnen {Ms(f[0], showing):0}-{Ms(f[0], shown):0} ms, Ausblenden {Ms(f[0], Player.EndAt):0} ms, Schluss {Ms(f[0], now):0} ms; {f.Length} Bilder, Lücken über 40 ms: {string.Join(", ", gaps.Where(g => g.Gap > 40).Select(g => $"{g.Gap:0}@{g.At:0}"))}"));
         }
     }
 
@@ -101,12 +112,15 @@ internal sealed class IntroWindow : Window
 
         private readonly Stopwatch _clock = new(); // CompositionNow geht beim ersten Bild rund 0,1 s nach, der Blitz käme vor dem Knall
         private TimeSpan? _end;
+        public static readonly List<long> Frames = [];
+        public static long EndAt;
 
         public override void OnMessage(object message)
         {
             if (message == End)
             {
                 _end = _clock.Elapsed;
+                EndAt = Stopwatch.GetTimestamp();
             }
 
             RegisterForNextAnimationFrameUpdate();
@@ -120,6 +134,7 @@ internal sealed class IntroWindow : Window
 
         public override void OnRender(ImmediateDrawingContext drawingContext)
         {
+            Frames.Add(Stopwatch.GetTimestamp());
             if (!_clock.IsRunning)
             {
                 _clock.Start();

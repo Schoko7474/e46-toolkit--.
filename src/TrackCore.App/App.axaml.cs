@@ -31,7 +31,9 @@ public sealed partial class App : Application
 
     private static MainWindow CreateMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
     {
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
         var viewModel = CreateViewModel();
+        var t1 = uhr.ElapsedMilliseconds;
         viewModel.Notice ??= StartMarker.Note;
         if (AppUpdater.StartNote(desktop.Args) is { } updated)
         {
@@ -40,6 +42,7 @@ public sealed partial class App : Application
 
         _ = viewModel.State.CarModels.LoadSavedAsync();
         var window = new MainWindow { DataContext = viewModel };
+        AppLog.Info($"Messung: Datenmodell {t1} ms, Fenster {uhr.ElapsedMilliseconds - t1} ms");
         window.Opened += (_, _) =>
         {
             AppUpdater.CleanUp(Environment.ProcessPath);

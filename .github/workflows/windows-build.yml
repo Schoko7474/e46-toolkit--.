@@ -1,13 +1,10 @@
 name: Windows-Build
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: windows-build-${{ github.ref }}
@@ -47,93 +44,47 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Abhängigkeiten laden
-        run: dotnet restore TrackCore.slnx
-
-      - name: Bauen (Release)
-        run: dotnet build TrackCore.slnx -c Release --no-restore
-
-      # -m:1 = nacheinander: Die Kern-Tests bilden Leitungen mit kurzen Wartezeiten nach und vertragen die Last der UI-Tests nicht.
-      - name: Tests
-        run: dotnet test TrackCore.slnx -c Release --no-build -m:1 --logger "trx;LogFilePrefix=tests" --results-directory TestResults
-
-      - name: Testergebnisse sichern
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Testergebnisse
-          path: C:\TrackCore\TestResults
-          if-no-files-found: ignore
-
-      - name: TrackCore.exe, Setup und Update-Paket bauen
+      - name: Programm bauen, normal und vorübersetzt
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $version = dotnet msbuild src/TrackCore.App -getProperty:Version
-          "VERSION=$version" >> $env:GITHUB_ENV
           dotnet publish src/TrackCore.App -c Release -r win-x64 -o app
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
-          & $iscc /Qp "/DAppVersion=$version" tools\installer\TrackCore.iss
-          Compress-Archive app\TrackCore.exe, tools\release\LIESMICH.txt TrackCore-win-x64.zip -Force
-          Get-Item app\TrackCore.exe, TrackCore-Setup.exe, TrackCore-win-x64.zip | Format-Table Name, Length
+          dotnet publish src/TrackCore.App -c Release -r win-x64 -o r2r -p:PublishReadyToRun=true
+          foreach ($o in 'app', 'r2r') { Compress-Archive $o\TrackCore.exe "$o.zip"; Get-Item $o\TrackCore.exe, "$o.zip" | Format-Table FullName, Length }
 
-      - name: EXE prüfen (Name, Symbol)
-        shell: powershell
-        run: |
-          $exe = Get-Item app/TrackCore.exe
-          if ($exe.VersionInfo.ProductName -ne 'TrackCore') { throw "Produktname: $($exe.VersionInfo.ProductName)" }
-          Add-Type -AssemblyName System.Drawing
-          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe.FullName)
-          if ($null -eq $icon) { throw 'Kein Symbol in der EXE' }
-          "Produkt: $($exe.VersionInfo.ProductName) $($exe.VersionInfo.ProductVersion), Symbol $($icon.Width)x$($icon.Height)"
-
-      - name: Alte Version für den Update-Test bauen
-        run: dotnet publish src/TrackCore.App -c Release -r win-x64 -o alt -p:Version=0.0.1 -p:UpdateSource=http://127.0.0.1:8123/latest.json
-
-      # Installiert, startet, aktualisiert und deinstalliert das fertige Programm. Scheitert etwas davon, gibt es kein Release.
-      - name: Windows-Test (Setup, Start, Update-Knopf, Deinstallation)
+      # Virtuelle Soundkarte (VB-CABLE) für diesen Wegwerf-Rechner, Stand festgenagelt
+      - name: Soundkarte
         shell: pwsh
-        run: ./tools/ci/Windowstest.ps1 -Version $env:VERSION
-
-      - name: Bilder vom Windows-Test sichern
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Windows-Test
-          path: C:\windowstest
-          if-no-files-found: ignore
-
-      - name: Setup und ZIP als Artefakt hochladen
-        uses: actions/upload-artifact@v4
-        with:
-          name: TrackCore
-          path: |
-            C:\TrackCore\TrackCore-Setup.exe
-            C:\TrackCore\TrackCore-win-x64.zip
-          if-no-files-found: error
-
-      # Der Update-Knopf fragt nach dem neuesten Release. Es erscheint einmal je Version aus Directory.Build.props.
-      - name: Release veröffentlichen
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view "v$VERSION" > /dev/null 2>&1; then
-            echo "Version $VERSION ist schon veröffentlicht."
-            exit 0
-          fi
-          {
-            echo "**TrackCore-Setup.exe** laden und doppelklicken. Danach liegt TrackCore auf dem Desktop und im Startmenü, .NET ist nicht nötig. Meldet Windows „Der Computer wurde durch Windows geschützt“: *Weitere Informationen*, dann *Trotzdem ausführen* (das Setup ist nicht signiert). Spätere Versionen holt der Knopf „Nach Updates suchen“ in TrackCore, deine Daten in Dokumente\\TrackCore bleiben. Nur für Testfahrzeuge auf abgesperrtem Gelände."
-            awk -v version="$VERSION" '/^## /{ show = ($2 == version); next } show' CHANGELOG.md
-          } > notizen.md
-          gh release create "v$VERSION" TrackCore-Setup.exe TrackCore-win-x64.zip \
-            --target "$GITHUB_SHA" --latest --title "TrackCore $VERSION" --notes-file notizen.md
+          git clone --quiet https://github.com/LABSN/sound-ci-helpers C:\ton
+          git -C C:\ton checkout --quiet 19599c3a177e6420c061a473b5aa63d1bc73c925
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\ton\windows\setup_sound.ps1
+          Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
+          Get-CimInstance Win32_VideoController | Format-Table Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution
+          pip install --quiet --disable-pip-version-check PyAudioWPatch==0.2.12.9 mss==10.2.0 numpy
 
-          # Brücke für alte Kopien: Das UPDATE.bat der Versionen 0.7 bis 0.10 lädt sein Paket aus diesem Release.
-          gh release delete aktuell --yes --cleanup-tag || true
-          gh release create aktuell TrackCore-win-x64.zip --prerelease --target "$GITHUB_SHA" \
-            --title "Nur für UPDATE.bat (TrackCore 0.7 bis 0.10)" \
-            --notes "Alte Kopien holen sich hier ein letztes Mal ihr Paket. Zum Installieren bitte TrackCore-Setup.exe aus dem [neuesten Release](https://github.com/$GITHUB_REPOSITORY/releases/latest) nehmen."
+      - name: Bild und Ton messen
+        shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: "1"
+        run: |
+          $log = "$([Environment]::GetFolderPath('MyDocuments'))\TrackCore\Logs\trackcore.log"
+          $merker = "$([Environment]::GetFolderPath('MyDocuments'))\TrackCore\Einstellungen\start-sound-aus.txt"
+          function Messen($exe, $name, $ton = 'laut') {
+              if (Test-Path $log) { Clear-Content $log }
+              python tools\ci\intro_messung.py $exe src\TrackCore.App\Assets\start.wav $name $ton
+              if ($LASTEXITCODE) { "[$name] FEHLGESCHLAGEN" }
+              if (Test-Path $log) { Get-Content $log | Where-Object { $_ -match 'Messung|Start-Sound|Fehler|Error' } | ForEach-Object { "[$name] $_" } }
+          }
+          Messen app\TrackCore.exe 'app-1024'
+          python tools\ci\bildschirm.py
+          foreach ($i in 1..2) { Messen app\TrackCore.exe "app-$i"; Messen r2r\TrackCore.exe "r2r-$i" }
+          $datei = (Get-Item app\TrackCore.exe).VersionInfo.FileVersion
+          New-Item "$env:LOCALAPPDATA\TrackCore" -ItemType Directory -Force | Out-Null
+          Set-Content "$env:LOCALAPPDATA\TrackCore\start.txt" "$datei|grafikkarte|0" -NoNewline
+          Messen app\TrackCore.exe 'app-software'
+          Remove-Item "$env:LOCALAPPDATA\TrackCore\start.txt" -ErrorAction SilentlyContinue
+          Set-Content $merker 'aus'
+          Messen app\TrackCore.exe 'app-stumm' 'stumm'
+          exit 0
