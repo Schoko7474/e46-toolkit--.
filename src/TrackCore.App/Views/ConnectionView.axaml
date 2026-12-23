@@ -315,7 +315,7 @@
                     <StackPanel Spacing="6" HorizontalAlignment="Center" Margin="0,24">
                         <PathIcon Data="{StaticResource Icon.Plug}" Width="28" Height="28" Foreground="{StaticResource MutedBrush}" />
                         <TextBlock Text="Noch keine Suche durchgeführt" HorizontalAlignment="Center" FontWeight="SemiBold" />
-                        <TextBlock Text="Nach dem Verbinden fragt „Steuergeräte suchen“ alle Steuergeräte einzeln ab." HorizontalAlignment="Center" Classes="muted" />
+                        <TextBlock Text="Nach dem Verbinden fragt „Steuergeräte suchen“ alle Steuergeräte einzeln ab." HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Classes="muted" />
                     </StackPanel>
                 </Border>
 

@@ -17,6 +17,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient,
 Add-Type -Namespace TrackCore -Name Win32 -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr window, uint message, System.IntPtr w, System.IntPtr l);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr window, int[] rect);'
 New-Item $Bilder -ItemType Directory -Force | Out-Null
+Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier Programmstart # Auswertung am Ende: keine Konsole
 
 $desktop = [Environment]::GetFolderPath('Desktop')
 $startmenue = [Environment]::GetFolderPath('Programs')
@@ -114,6 +115,15 @@ function Invoke-Setup($file, $log) {
     Assert ($process.ExitCode -eq 0) "${file}: Code $($process.ExitCode)`n$(Get-Content "$Bilder\$log.log" -Raw)"
 }
 
+# Bedienelement in irgendeinem Fenster des Prozesses (null = nicht da)
+function Find-Element($process, $property, $value) {
+    $eigene = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+    $gesucht = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::"${property}Property", $value)
+    foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $eigene)) {
+        if ($found = $window.FindFirst('Descendants', $gesucht)) { return $found }
+    }
+}
+
 # --- Kein Konsolenfenster: Subsystem 2 (GUI) im PE-Kopf
 foreach ($file in $Setup, $Neu) {
     $bytes = [byte[]]::new(4096)
@@ -150,6 +160,21 @@ Assert ($reste.Count -eq 0) "Übrig geblieben: $($reste.FullName -join ', ')"
 foreach ($folder in $altLokal, $lokal) { Assert (Test-Path "$folder\Daten\Logs\alt.log") "Daten in $folder wurden gelöscht" }
 Assert ((Get-ItemProperty $eintrag).DisplayVersion -eq $Version) "Installierte Apps zeigt Version $((Get-ItemProperty $eintrag).DisplayVersion)"
 'ok  installiert: ein Symbol auf dem Desktop, eines im Startmenü, Daten unberührt'
+
+# --- Setup mit Fenster, wie beim Doppelklick: ohne Rückfrage bis „Fertigstellen“, dann startet TrackCore
+Clear-Data
+Start-Process $Setup
+$knopf = $null
+foreach ($i in 1..120) {
+    Start-Sleep -Milliseconds 500
+    $assistent = Get-Process TrackCore-Setup.tmp -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($assistent -and ($knopf = Find-Element $assistent Name 'Fertigstellen')) { break }
+}
+Save-Screen 'setup-fertig'
+Assert $knopf 'Das Setup ist nicht von selbst bis „Fertigstellen“ gekommen'
+$null = [TrackCore.Win32]::SendMessageW($knopf.Current.NativeWindowHandle, 0xF5, 0, 0) # BM_CLICK
+Close-App (Wait-App $exe) 'start-aus-dem-setup'
+'ok  Setup mit Fenster: ein Klick auf „Fertigstellen“ startet TrackCore'
 
 # --- Startlagen
 Clear-Data
@@ -229,12 +254,6 @@ Copy-Item $Zip $quelle
             browser_download_url = 'http://127.0.0.1:8123/TrackCore-win-x64.zip'
         })
 } | ConvertTo-Json -Depth 3 | Set-Content "$quelle\latest.json"
-
-function Find-Element($process, $property, $value) {
-    [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle).FindFirst(
-        [System.Windows.Automation.TreeScope]::Descendants,
-        [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::"${property}Property", $value))
-}
 
 # Drückt in der alten Version den Knopf und gibt das Programm zurück, das danach von selbst läuft.
 function Invoke-Update($file, $name) {
@@ -318,4 +337,17 @@ foreach ($path in $exe, "$lokal\unins000.exe", "$desktop\TrackCore.lnk", "$start
 foreach ($path in $bleibt) { Assert (Test-Path $path) "$path wurde gelöscht" }
 'ok  deinstalliert, Daten behalten'
 Clear-Data
+
+# --- Kein Konsolenfenster: Weder Setup noch TrackCore noch deren Kinder haben eine Konsole gestartet
+$unsere = [System.Collections.Generic.HashSet[uint32]]::new()
+$konsolen = foreach ($start in Get-Event -SourceIdentifier Programmstart | ForEach-Object { $_.SourceEventArgs.NewEvent }) {
+    if ($start.ProcessName -match '^(TrackCore|unins000)' -or $unsere.Contains($start.ParentProcessID)) {
+        $null = $unsere.Add($start.ProcessID)
+        if ($start.ProcessName -match '^(conhost|cmd|powershell|pwsh|OpenConsole|WindowsTerminal)') { $start.ProcessName }
+    }
+    else { $null = $unsere.Remove($start.ProcessID) } # Windows vergibt Nummern erneut
+}
+Assert ($unsere.Count -ge 20) "Nur $($unsere.Count) eigene Programmstarts aufgezeichnet"
+Assert (-not $konsolen) "Konsole gestartet: $($konsolen -join ', ')"
+"ok  kein Konsolenfenster bei $($unsere.Count) Programmstarts"
 'Alle Windows-Tests bestanden.'
