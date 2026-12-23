@@ -1,0 +1,58 @@
+﻿2026-12-23 20:54:49.899   Log opened. (Time zone: UTC+00:00)
+2026-12-23 20:54:49.899   Setup version: Inno Setup version 6.7.1
+2026-12-23 20:54:49.899   Original Setup EXE: C:\TrackCore\TrackCore-Setup.exe
+2026-12-23 20:54:49.899   Setup command line: /SL5="$F0268,34935275,971776,C:\TrackCore\TrackCore-Setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="C:\windowstest\setup-waehrend-trackcore-laeuft.log"
+2026-12-23 20:54:49.899   Windows version: 10.0.26100
+2026-12-23 20:54:49.899   Windows architecture: x64 (64-bit)
+2026-12-23 20:54:49.899   Machine types supported by system: x86 x64
+2026-12-23 20:54:49.901   User privileges: Administrative
+2026-12-23 20:54:49.903   Administrative install mode: No
+2026-12-23 20:54:49.903   Install mode root key: HKEY_CURRENT_USER
+2026-12-23 20:54:49.903   64-bit install mode: Yes
+2026-12-23 20:54:49.903   RedirectionGuard status for current process: Enabled in enforcing mode
+2026-12-23 20:54:49.903   Created protected temporary directory: C:\Users\RUNNER~1\AppData\Local\Temp\is-XXMLD8FAMQ.tmp
+2026-12-23 20:54:49.954   Found 1 files to register with RestartManager.
+2026-12-23 20:54:49.954   Calling RestartManager's RmGetList.
+2026-12-23 20:54:49.974   RmGetList finished successfully.
+2026-12-23 20:54:49.974   RestartManager found an application using one of our files: TrackCore
+2026-12-23 20:54:49.974   Can use RestartManager to avoid reboot? Yes (0)
+2026-12-23 20:54:49.978   Starting the installation process.
+2026-12-23 20:54:49.979   Shutting down applications using our files. (forced)
+2026-12-23 20:54:50.083   Directory for uninstall files: C:\Users\runneradmin\AppData\Local\TrackCore
+2026-12-23 20:54:50.083   Will append to existing uninstall log: C:\Users\runneradmin\AppData\Local\TrackCore\unins000.dat
+2026-12-23 20:54:50.085   -- File entry --
+2026-12-23 20:54:50.085   Dest filename: C:\Users\runneradmin\AppData\Local\TrackCore\unins000.exe
+2026-12-23 20:54:50.085   Non-default bitness: 32-bit
+2026-12-23 20:54:50.087   Time stamp of our file: 2026-12-23 20:54:49.845
+2026-12-23 20:54:50.087   Dest file exists.
+2026-12-23 20:54:50.087   Time stamp of existing file: 2026-12-23 20:52:56.522
+2026-12-23 20:54:50.087   Version of our file: 51.1054.0.0
+2026-12-23 20:54:50.088   Version of existing file: 51.1054.0.0
+2026-12-23 20:54:50.088   Installing the file.
+2026-12-23 20:54:50.096   Leaving temporary file in place for now.
+2026-12-23 20:54:50.096   -- File entry --
+2026-12-23 20:54:50.096   Dest filename: C:\Users\runneradmin\AppData\Local\TrackCore\TrackCore.exe
+2026-12-23 20:54:50.096   Time stamp of our file: 2026-12-23 20:52:06.000
+2026-12-23 20:54:50.096   Dest file exists.
+2026-12-23 20:54:50.096   Time stamp of existing file: 2026-12-23 20:52:06.000
+2026-12-23 20:54:50.096   Installing the file.
+2026-12-23 20:54:52.545   Successfully installed the file.
+2026-12-23 20:54:52.545   -- Icon entry --
+2026-12-23 20:54:52.545   Dest filename: C:\Users\runneradmin\Desktop\TrackCore.lnk
+2026-12-23 20:54:52.545   Creating the icon.
+2026-12-23 20:54:52.646   Successfully created the icon.
+2026-12-23 20:54:52.651   -- Icon entry --
+2026-12-23 20:54:52.651   Dest filename: C:\Users\runneradmin\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\TrackCore.lnk
+2026-12-23 20:54:52.651   Creating the icon.
+2026-12-23 20:54:52.656   Successfully created the icon.
+2026-12-23 20:54:52.664   Saving uninstall information.
+2026-12-23 20:54:52.664   Renaming uninstaller.
+2026-12-23 20:54:52.665   Deleting uninstall key left over from previous non administrative install.
+2026-12-23 20:54:52.665   Creating new uninstall key: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\{5E98510A-0FF8-4A6D-ADF5-08218460C50E}_is1
+2026-12-23 20:54:52.665   Writing uninstall key values.
+2026-12-23 20:54:52.665   Detected previous administrative 64-bit install? No
+2026-12-23 20:54:52.665   Detected previous administrative 32-bit install? No
+2026-12-23 20:54:52.673   Installation process succeeded.
+2026-12-23 20:54:52.673   Need to restart Windows? No
+2026-12-23 20:54:52.674   Deinitializing Setup.
+2026-12-23 20:54:52.678   Log closed.
