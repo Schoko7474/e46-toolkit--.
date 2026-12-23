@@ -768,10 +768,10 @@ UI-Screenshots erzeugen: Umgebungsvariable `TRACKCORE_SCREENSHOT_DIR` auf einen 
 | `TrackCore-win-x64.zip` | Paket für den Update-Knopf: `TrackCore.exe` (eine Datei, .NET enthalten) und `LIESMICH.txt` |
 
 `tools/ci/Windowstest.ps1` prüft beide auf dem Windows-Rechner, bevor etwas veröffentlicht wird: installieren über
-nachgestellte alte Einrichtungen, Start in neun Ausgangslagen (Fenster da, reagiert, hat ein Symbol, liegt auf dem
-Bildschirm, schließt mit Rückgabewert 0), Setup bei laufendem Programm, Update-Knopf, Startfehler mit `crash.log`,
-Deinstallation. Kein Konsolenfenster heißt: Setup und Programm sind im PE-Kopf Fensterprogramme, und TrackCore startet
-nirgends `cmd` oder PowerShell.
+nachgestellte alte Einrichtungen, einmal still und einmal mit den beiden Klicks im Setup, Start in neun Ausgangslagen
+(Fenster da, reagiert, hat ein Symbol, liegt auf dem Bildschirm, schließt mit Rückgabewert 0), Setup bei laufendem
+Programm, Update-Knopf, Startfehler mit `crash.log`, Deinstallation. Kein Konsolenfenster heißt: Setup und Programm sind
+im PE-Kopf Fensterprogramme, und die Aufzeichnung aller Programmstarts enthält keine Konsole.
 
 Auf `main` erscheint danach das Release `v<Version>`, je `<Version>` aus `Directory.Build.props` einmal, mit dem
 Abschnitt aus `CHANGELOG.md`. Das Vorab-Release „aktuell“ enthält nur noch das ZIP: Dort holt das `UPDATE.bat` der
