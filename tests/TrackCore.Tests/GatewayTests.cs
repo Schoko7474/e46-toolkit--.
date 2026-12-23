@@ -22,10 +22,10 @@ public sealed class GatewayTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static async Task<DiagnosticBus> ConnectAsync(IKLineTransport transport, LiveLink link, LiveCapabilities? capabilities = null, VehicleSpec? vehicle = null, bool safeRead = true)
+    private static async Task<DiagnosticBus> ConnectAsync(IKLineTransport transport, LiveLink link, LiveCapabilities? capabilities = null, VehicleSpec? vehicle = null, bool safeRead = true, int retries = 0)
     {
         var profile = vehicle is null ? LiveProfiles.Probe(link, capabilities ?? new()) : LiveProfiles.Create(vehicle, link, capabilities ?? new());
-        var bus = new DiagnosticBus(transport, profile, options: new BusOptions { EchoMode = EchoMode.None, SafeRead = safeRead, Retries = 0 });
+        var bus = new DiagnosticBus(transport, profile, options: new BusOptions { EchoMode = EchoMode.None, SafeRead = safeRead, Retries = retries });
         await bus.ConnectAsync(Ct);
         return bus;
     }
@@ -222,6 +222,7 @@ public sealed class GatewayTests
 
         var service = new FaultMemoryService(bus, DtcKnowledgeBase.LoadFor(VehicleCatalog.Golf4TdiArl));
         var faults = await service.ReadAsync(engine, Ct);
+        Assert.Null(faults.Error);
         Assert.Equal(["P1556", "P0204"], faults.Entries.Select(e => e.Code));
         Assert.Equal([0x462C, 0x40CC], faults.Entries.Select(e => e.RawCode));
 
@@ -235,8 +236,31 @@ public sealed class GatewayTests
         Assert.True(ecu.KeepAlives >= 1);
         Assert.Equal(1, ecu.Sessions);
         await service.ClearAsync(engine, Ct);
-        Assert.Empty((await service.ReadAsync(engine, Ct)).Entries);
+        faults = await service.ReadAsync(engine, Ct);
+        Assert.Null(faults.Error);
+        Assert.Empty(faults.Entries);
+
+        // Lehnt das Steuergerät ab, ist das ein Lesefehler und kein „fehlerfrei“.
+        ecu.Faults = [];
+        Assert.NotNull((await service.ReadAsync(engine, Ct)).Error);
         Assert.False((await EcuScanner.IdentifyAsync(bus, bus.Profile.GetEcu("KOMBI"), Ct)).Reachable);
+    }
+
+    /// <summary>Antwortet das Steuergerät einmal zu spät, baut die Wiederholung die Sitzung neu auf, ohne sich an der verspäteten Antwort zu verschlucken.</summary>
+    [Fact]
+    public async Task Kwp1281_faengt_sich_nach_einer_Stoerung()
+    {
+        var ecu = new Kwp1281Ecu(BitTime) { Address = 0x01, Identification = ["038906019HJ "], Faults = [0x46, 0x2C, 0xA3] };
+        await using var transport = new Kwp1281Transport(ecu, bitTime: BitTime);
+        await using var bus = await ConnectAsync(transport, LiveLink.VagKwp1281, vehicle: VehicleCatalog.Golf4TdiArl, retries: 2);
+        var engine = bus.Profile.GetEcu("DDE");
+        await EcuScanner.IdentifyAsync(bus, engine, Ct);
+
+        ecu.Hiccup = TimeSpan.FromMilliseconds(400);
+        var faults = await new FaultMemoryService(bus, DtcKnowledgeBase.LoadFor(VehicleCatalog.Golf4TdiArl)).ReadAsync(engine, Ct);
+        Assert.Null(faults.Error);
+        Assert.Equal("P1556", faults.Entries.Single().Code);
+        Assert.True(ecu.Sessions >= 2);
     }
 
     [Fact]

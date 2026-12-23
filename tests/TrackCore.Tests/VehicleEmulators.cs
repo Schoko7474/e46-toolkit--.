@@ -482,7 +482,11 @@ internal sealed class Kwp1281Ecu : IKLineTransport
     /// <summary>Kennungsblöcke nach der Reizung.</summary>
     public required IReadOnlyList<string> Identification { get; init; }
 
+    /// <summary>Fehlerblock; leer = das Steuergerät lehnt die Anfrage ab.</summary>
     public byte[] Faults { get; set; } = [0xFF, 0xFF, 0x88];
+
+    /// <summary>Einmalige Pause vor der nächsten Antwort: eine Störung auf der Leitung.</summary>
+    public TimeSpan Hiccup { get; set; }
 
     /// <summary>Messwertgruppen: Nummer → vier Tripel (Formel, a, b).</summary>
     public Dictionary<byte, byte[]> Groups { get; } = [];
@@ -548,6 +552,7 @@ internal sealed class Kwp1281Ecu : IKLineTransport
         var valid = _bits.Count == 10 && !_bits[0] && _bits[9] && _bits.Skip(1).Take(8).Count(b => b) % 2 == 1;
         _bits.Clear();
         await _session;
+        _toTester.Clear(); // wie SerialKLineTransport: Die Reizung verwirft, was noch im Empfang liegt.
         if (valid && address == Address && CurrentSettings?.BaudRate == BaudRate)
         {
             _toEcu.Clear();
@@ -581,12 +586,15 @@ internal sealed class Kwp1281Ecu : IKLineTransport
             while (true)
             {
                 var (title, data) = await ReceiveBlockAsync(token);
+                var pause = Hiccup;
+                Hiccup = TimeSpan.Zero;
+                await Task.Delay(pause, token);
                 switch (title)
                 {
                     case 0x06:
                         return;
                     case 0x07:
-                        await SendBlockAsync(0xFC, Faults, token);
+                        await SendBlockAsync(Faults.Length > 0 ? (byte)0xFC : (byte)0x0A, Faults, token);
                         break;
                     case 0x05:
                         Faults = [0xFF, 0xFF, 0x88];

@@ -447,7 +447,7 @@ dotnet run --project src/TrackCore.Cli -- scan --port COM3 --trace scan.txt
 dotnet test TrackCore.slnx
 ```
 
-540 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
+541 Kern-Tests (Telegramme, alle Protokolle gegen nachgebildete Steuergeräte, automatische Erkennung,
 Fahrzeugkatalog, Sicherheits-Policy, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher,
 Codierliste mit Wirkung, Lichtspiel, Service-Funktionen, Injektor-Abgleich, Performance-Timer, Bin-Prüfung,
 Checksummen, Prüfstand, Test-Maps, Freigabeliste, Kennfeld-Werkstatt, Stage-Check, Werkstatt-Module) und 120 App-Tests (alle Seiten, Update-Knopf, Start mit jedem Fahrzeug

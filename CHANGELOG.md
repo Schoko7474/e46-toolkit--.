@@ -14,6 +14,7 @@ deine Daten in `Dokumente\TrackCore` bleiben.
 
 ### Geändert
 - Projektordner, Lösung, Namespaces und Release-Dateien heißen einheitlich TrackCore.
+- Lehnt ein VW-Steuergerät mit KWP1281 das Lesen des Fehlerspeichers ab, meldet TrackCore das jetzt als Lesefehler statt „keine Fehler“.
 - `START.bat`, `UPDATE.bat`, `Install-Desktop.bat` und `Fluxbolt-win-x64.zip` entfallen. Ein vorhandenes `UPDATE.bat` aus 0.7 bis 0.10 bringt noch auf den neuesten Stand, danach übernimmt der Knopf in der App.
 
 ### Grenzen
@@ -21,7 +22,7 @@ deine Daten in `Dokumente\TrackCore` bleiben.
 - Für den Rückfahrscheinwerfer nennt die BMW-Diagnosebeschreibung des E46-LSZ (ab 09/2001) keinen eigenen Ausgang. Flackert er weiter, liegt es eher an der LED, der Masse oder dem Rückfahrlichtschalter.
 - Setup und Programm sind nicht signiert. Windows fragt beim ersten Start des Setups deshalb nach.
 
-Getestet: 540 Kern-Tests, 120 UI-Tests, dazu Setup, Start, Update-Knopf und Deinstallation auf Windows in der CI.
+Getestet: 541 Kern-Tests, 120 UI-Tests, dazu Setup, Start, Update-Knopf und Deinstallation auf Windows in der CI.
 
 ## 0.10.0 – 2026-12-23: Werkstatt-Module
 

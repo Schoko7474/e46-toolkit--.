@@ -129,6 +129,12 @@ public sealed partial class Kwp1281Transport(IKLineTransport line, ITraceSink? t
                 await SendBlockAsync(TitleReadFaults, [], cancellationToken).ConfigureAwait(false);
                 var faults = new List<byte>();
                 var block = await ReceiveBlockAsync(cancellationToken).ConfigureAwait(false);
+                if (block.Title is not (TitleFaults or TitleAcknowledge))
+                {
+                    // Abgelehnt heißt nicht fehlerfrei.
+                    return [KwpCodes.NegativeResponse, service, KwpCodes.NrcServiceNotSupported];
+                }
+
                 while (block.Title == TitleFaults)
                 {
                     faults.AddRange(block.Data);
