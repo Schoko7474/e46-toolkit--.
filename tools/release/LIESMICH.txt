@@ -2,9 +2,10 @@ TrackCore - Diagnose, Codierung, Pruefstand und Kennfeld-Werkstatt
 ==================================================================
 
 Einrichten:   Am einfachsten mit TrackCore-Setup.exe von der Release-Seite: doppelklicken,
-              danach liegt TrackCore auf dem Desktop und im Startmenue (Programm in
-              %LOCALAPPDATA%\TrackCore, keine Admin-Rechte noetig). Dieses ZIP ist das
-              Update-Paket. Die TrackCore.exe daraus laeuft auch ohne Installation.
+              "Installieren", "Fertigstellen". Danach liegt TrackCore auf dem Desktop
+              und im Startmenue (Programm in %LOCALAPPDATA%\TrackCore, keine Admin-Rechte
+              noetig). Dieses ZIP ist das Update-Paket. Die TrackCore.exe daraus laeuft
+              auch ohne Installation.
               Meldet Windows "Der Computer wurde durch Windows geschuetzt":
               "Weitere Informationen", dann "Trotzdem ausfuehren" (nicht signiert).
 Aktualisieren: in TrackCore oben auf "Nach Updates suchen" klicken. TrackCore laedt die

@@ -2,8 +2,8 @@
 
 ## 0.11.0 – 2026-12-23: Setup, Update-Knopf und LED-Schalter
 
-Download: `TrackCore-Setup.exe` unter *Releases*, doppelklicken, fertig. Eine vorhandene Einrichtung löst das Setup ab,
-deine Daten in `Dokumente\TrackCore` bleiben.
+Download: `TrackCore-Setup.exe` unter *Releases*, doppelklicken, *Installieren*, *Fertigstellen*. Eine vorhandene Einrichtung
+löst das Setup ab, deine Daten in `Dokumente\TrackCore` bleiben.
 
 ### Neu
 - **TrackCore-Setup.exe:** Installiert TrackCore wie jedes Windows-Programm, ohne Administratorrechte und Konsolenfenster. Danach gibt es ein Symbol auf dem Desktop und eines im Startmenü, entfernt wird es über die Windows-Einstellungen.

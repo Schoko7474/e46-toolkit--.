@@ -161,20 +161,22 @@ foreach ($folder in $altLokal, $lokal) { Assert (Test-Path "$folder\Daten\Logs\a
 Assert ((Get-ItemProperty $eintrag).DisplayVersion -eq $Version) "Installierte Apps zeigt Version $((Get-ItemProperty $eintrag).DisplayVersion)"
 'ok  installiert: ein Symbol auf dem Desktop, eines im Startmenü, Daten unberührt'
 
-# --- Setup mit Fenster, wie beim Doppelklick: ohne Rückfrage bis „Fertigstellen“, dann startet TrackCore
+# --- Setup mit Fenster, wie beim Doppelklick: zwei Klicks, dann läuft TrackCore
 Clear-Data
 Start-Process $Setup
-$knopf = $null
-foreach ($i in 1..120) {
-    Start-Sleep -Milliseconds 500
-    $assistent = Get-Process TrackCore-Setup.tmp -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($assistent -and ($knopf = Find-Element $assistent Name 'Fertigstellen')) { break }
+foreach ($name in 'Installieren', 'Fertigstellen') {
+    $knopf = $null
+    foreach ($i in 1..120) {
+        Start-Sleep -Milliseconds 500
+        $assistent = Get-Process TrackCore-Setup.tmp -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($assistent -and ($knopf = Find-Element $assistent Name $name)) { break }
+    }
+    Save-Screen "setup-$name"
+    Assert $knopf "Im Setup fehlt der Knopf „$name“"
+    $null = [TrackCore.Win32]::SendMessageW($knopf.Current.NativeWindowHandle, 0xF5, 0, 0) # BM_CLICK
 }
-Save-Screen 'setup-fertig'
-Assert $knopf 'Das Setup ist nicht von selbst bis „Fertigstellen“ gekommen'
-$null = [TrackCore.Win32]::SendMessageW($knopf.Current.NativeWindowHandle, 0xF5, 0, 0) # BM_CLICK
 Close-App (Wait-App $exe) 'start-aus-dem-setup'
-'ok  Setup mit Fenster: ein Klick auf „Fertigstellen“ startet TrackCore'
+'ok  Setup mit Fenster: „Installieren“, „Fertigstellen“, TrackCore läuft'
 
 # --- Startlagen
 Clear-Data

@@ -1,6 +1,6 @@
 ﻿; Baut TrackCore-Setup.exe mit Inno Setup 6. Aufruf (siehe .github/workflows/windows-build.yml):
 ;   ISCC /DAppVersion=0.11.0 tools\installer\TrackCore.iss
-; Installiert je Benutzer, ohne Administratorrechte, ohne Rückfragen und ohne Konsolenfenster.
+; Installiert je Benutzer, ohne Administratorrechte und ohne Konsolenfenster: „Installieren“, „Fertigstellen“.
 
 [Setup]
 ; Gleiche AppId = gleiche Installation: Ein neueres Setup ersetzt die alte Version. Steht auch in AppUpdater.cs.
@@ -15,7 +15,6 @@ PrivilegesRequired=lowest
 DefaultDirName={localappdata}\TrackCore
 DisableDirPage=yes
 DisableProgramGroupPage=yes
-DisableReadyPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0

@@ -128,7 +128,7 @@ Ein K+DCAN-Kabel kann das CAN-Protokoll der VAG-Fahrzeuge nicht. Die App sagt da
 1. **[TrackCore-Setup.exe](../../releases/latest/download/TrackCore-Setup.exe)** laden und doppelklicken.
 2. Meldet Windows „Der Computer wurde durch Windows geschützt“: *Weitere Informationen → Trotzdem ausführen*. Das Setup
    ist nicht signiert.
-3. Fertig. TrackCore liegt mit einem Symbol auf dem Desktop und im Startmenü.
+3. *Installieren*, dann *Fertigstellen*. TrackCore startet und liegt mit einem Symbol auf dem Desktop und im Startmenü.
 
 Administratorrechte und .NET sind nicht nötig, ein Konsolenfenster erscheint nie. Das Programm liegt in
 `%LOCALAPPDATA%\TrackCore`. Eine ältere Einrichtung mit `Install-Desktop.bat` (bis 0.10) oder unter dem früheren Namen

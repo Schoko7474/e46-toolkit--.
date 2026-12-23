@@ -4,6 +4,8 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <RootNamespace>TrackCore.Tests</RootNamespace>
+    <!-- Rechenintensive Tests belegen sonst alle Threads: Antworten der nachgebildeten Steuergeräte kämen auf dem CI-Rechner bis zu 3 s zu spät. -->
+    <ThreadPoolMinThreads>32</ThreadPoolMinThreads>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

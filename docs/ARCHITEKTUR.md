@@ -764,7 +764,7 @@ UI-Screenshots erzeugen: Umgebungsvariable `TRACKCORE_SCREENSHOT_DIR` auf einen 
 
 | Datei | Zweck |
 |---|---|
-| `TrackCore-Setup.exe` | Installer (Inno Setup, `tools/installer/TrackCore.iss`): je Benutzer nach `%LOCALAPPDATA%\TrackCore`, ohne Administratorrechte und Rückfragen, je ein Symbol auf dem Desktop und im Startmenü. Ersetzt ältere Einrichtungen mit .bat-Dateien und unter dem Namen Fluxbolt, Daten bleiben |
+| `TrackCore-Setup.exe` | Installer (Inno Setup, `tools/installer/TrackCore.iss`): je Benutzer nach `%LOCALAPPDATA%\TrackCore`, ohne Administratorrechte, zwei Klicks („Installieren“, „Fertigstellen“), je ein Symbol auf dem Desktop und im Startmenü. Ersetzt ältere Einrichtungen mit .bat-Dateien und unter dem Namen Fluxbolt, Daten bleiben |
 | `TrackCore-win-x64.zip` | Paket für den Update-Knopf: `TrackCore.exe` (eine Datei, .NET enthalten) und `LIESMICH.txt` |
 
 `tools/ci/Windowstest.ps1` prüft beide auf dem Windows-Rechner, bevor etwas veröffentlicht wird: installieren über
