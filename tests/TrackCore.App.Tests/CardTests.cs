@@ -27,6 +27,7 @@ public sealed class CardTests
         var (window, vm) = Ui.OpenMainWindow(Fast);
         await vm.State.EnsureSimulatorAsync();
         Open(window, vm.Service);
+        await Ui.WaitUntilAsync(() => vm.Service.ServiceItems.Count > 0 && !vm.Service.IsBusy, TimeSpan.FromSeconds(10), "Wartungsanzeige beim Öffnen");
         var view = Ui.FindView<ServiceView>(window);
         var heading = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Service-Intervalle");
         var card = heading.FindAncestorOfType<Expander>()!;
@@ -39,6 +40,7 @@ public sealed class CardTests
         Ui.Click(window, read);
         Assert.True(clicked);
         Assert.True(card.IsExpanded);
+        await Ui.WaitUntilAsync(() => vm.Service.HasMessage, TimeSpan.FromSeconds(10), "Meldung nach dem Lesen"); // sie schiebt die Seite nach unten
 
         var height = card.Bounds.Height;
         Ui.Click(window, heading);
