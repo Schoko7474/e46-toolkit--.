@@ -1,38 +1,32 @@
 name: Windows-Build
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
+# Nur für den temporären Branch: prüft die Oberflächentests auf Windows.
+on: workflow_dispatch
 
 permissions:
-  contents: write
-
-concurrency:
-  group: windows-build-${{ github.ref }}
-  cancel-in-progress: true
+  contents: read
 
 jobs:
-  build:
-    name: Bauen, testen, TrackCore-Setup.exe erzeugen
+  messung:
+    name: Klicktest messen
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [karten, alles]
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
       AVALONIA_TELEMETRY_OPTOUT: "1"
-    # Der Repository-Name endet auf einen Punkt. Windows entfernt Punkte am Ende von
-    # Ordnernamen, daher funktioniert der Standard-Arbeitsordner (und actions/checkout)
-    # nicht. Der Code wird deshalb selbst nach C:\TrackCore geholt.
     defaults:
       run:
         working-directory: C:\TrackCore
+        shell: pwsh
 
     steps:
       - name: Quellcode holen
         working-directory: C:\
-        shell: pwsh
         env:
           TOKEN: ${{ github.token }}
         run: |
@@ -40,100 +34,23 @@ jobs:
           git -C C:\TrackCore remote add origin "https://x-access-token:$env:TOKEN@github.com/${{ github.repository }}.git"
           git -C C:\TrackCore fetch --quiet --depth 1 origin "${{ github.sha }}"
           git -C C:\TrackCore checkout --quiet FETCH_HEAD
-          git -C C:\TrackCore log -1 --oneline
 
       - name: .NET 10 einrichten
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
 
-      - name: Abhängigkeiten laden
-        run: dotnet restore TrackCore.slnx
+      - name: Tests bauen
+        run: dotnet build tests/TrackCore.App.Tests -c Release
 
-      - name: Bauen (Release)
-        run: dotnet build TrackCore.slnx -c Release --no-restore
-
-      # -m:1 = nacheinander: Die Kern-Tests bilden Leitungen mit kurzen Wartezeiten nach und vertragen die Last der UI-Tests nicht.
-      - name: Tests
-        run: dotnet test TrackCore.slnx -c Release --no-build -m:1 --logger "trx;LogFilePrefix=tests" --results-directory TestResults
-
-      - name: Testergebnisse sichern
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Testergebnisse
-          path: C:\TrackCore\TestResults
-          if-no-files-found: ignore
-
-      - name: TrackCore.exe, Setup und Update-Paket bauen
-        shell: pwsh
+      - name: Prüfen
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $version = dotnet msbuild src/TrackCore.App -getProperty:Version
-          "VERSION=$version" >> $env:GITHUB_ENV
-          dotnet publish src/TrackCore.App -c Release -r win-x64 -o app
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
-          & $iscc /Qp "/DAppVersion=$version" tools\installer\TrackCore.iss
-          Compress-Archive app\TrackCore.exe, tools\release\LIESMICH.txt TrackCore-win-x64.zip -Force
-          Get-Item app\TrackCore.exe, TrackCore-Setup.exe, TrackCore-win-x64.zip | Format-Table Name, Length
-
-      - name: EXE prüfen (Name, Symbol)
-        shell: powershell
-        run: |
-          $exe = Get-Item app/TrackCore.exe
-          if ($exe.VersionInfo.ProductName -ne 'TrackCore') { throw "Produktname: $($exe.VersionInfo.ProductName)" }
-          Add-Type -AssemblyName System.Drawing
-          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe.FullName)
-          if ($null -eq $icon) { throw 'Kein Symbol in der EXE' }
-          "Produkt: $($exe.VersionInfo.ProductName) $($exe.VersionInfo.ProductVersion), Symbol $($icon.Width)x$($icon.Height)"
-
-      - name: Alte Version für den Update-Test bauen
-        run: dotnet publish src/TrackCore.App -c Release -r win-x64 -o alt -p:Version=0.0.1 -p:UpdateSource=http://127.0.0.1:8123/latest.json
-
-      # Installiert, startet, aktualisiert und deinstalliert das fertige Programm. Scheitert etwas davon, gibt es kein Release.
-      - name: Windows-Test (Setup, Start, Update-Knopf, Deinstallation)
-        shell: pwsh
-        run: ./tools/ci/Windowstest.ps1 -Version $env:VERSION
-
-      - name: Bilder vom Windows-Test sichern
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Windows-Test
-          path: C:\windowstest
-          if-no-files-found: ignore
-
-      - name: Setup und ZIP als Artefakt hochladen
-        uses: actions/upload-artifact@v4
-        with:
-          name: TrackCore
-          path: |
-            C:\TrackCore\TrackCore-Setup.exe
-            C:\TrackCore\TrackCore-win-x64.zip
-          if-no-files-found: error
-
-      # Der Update-Knopf fragt nach dem neuesten Release. Es erscheint einmal je Version aus Directory.Build.props.
-      - name: Release veröffentlichen
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          if gh release view "v$VERSION" > /dev/null 2>&1; then
-            echo "Version $VERSION ist schon veröffentlicht."
-            exit 0
-          fi
-          {
-            echo "**TrackCore-Setup.exe** laden und doppelklicken. Danach liegt TrackCore auf dem Desktop und im Startmenü, .NET ist nicht nötig. Meldet Windows „Der Computer wurde durch Windows geschützt“: *Weitere Informationen*, dann *Trotzdem ausführen* (das Setup ist nicht signiert). Spätere Versionen holt der Knopf „Nach Updates suchen“ in TrackCore, deine Daten in Dokumente\\TrackCore bleiben. Nur für Testfahrzeuge auf abgesperrtem Gelände."
-            awk -v version="$VERSION" '/^## /{ show = ($2 == version); next } show' CHANGELOG.md
-          } > notizen.md
-          gh release create "v$VERSION" TrackCore-Setup.exe TrackCore-win-x64.zip \
-            --target "$GITHUB_SHA" --latest --title "TrackCore $VERSION" --notes-file notizen.md
-
-          # Brücke für alte Kopien: Das UPDATE.bat der Versionen 0.7 bis 0.10 lädt sein Paket aus diesem Release.
-          gh release delete aktuell --yes --cleanup-tag || true
-          gh release create aktuell TrackCore-win-x64.zip --prerelease --target "$GITHUB_SHA" \
-            --title "Nur für UPDATE.bat (TrackCore 0.7 bis 0.10)" \
-            --notes "Alte Kopien holen sich hier ein letztes Mal ihr Paket. Zum Installieren bitte TrackCore-Setup.exe aus dem [neuesten Release](https://github.com/$GITHUB_REPOSITORY/releases/latest) nehmen."
+          $dll = 'tests/TrackCore.App.Tests/bin/Release/net10.0/TrackCore.App.Tests.dll'
+          if ('${{ matrix.teil }}' -eq 'karten') { $laeufe = 10; $wahl = '-class', 'TrackCore.App.Tests.CardTests' } else { $laeufe = 1; $wahl = @() }
+          $rot = 0
+          foreach ($i in 1..$laeufe) {
+              $ausgabe = dotnet $dll @wahl
+              if ($LASTEXITCODE) { $rot++; $ausgabe } else { $ausgabe | Select-String 'Total' }
+          }
+          "$rot von $laeufe Läufen rot"
+          exit $rot
