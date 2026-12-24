@@ -30,7 +30,7 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,*">
+    <Grid RowDefinitions="Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="24,20,24,14">
             <StackPanel Spacing="2">
                 <TextBlock Text="Kennfeld-Werkstatt" Classes="h1" />
@@ -39,7 +39,15 @@
             <controls:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
         </Grid>
 
-        <ScrollViewer Grid.Row="1">
+        <!-- Fester unterer Rand: Meldungen sind immer zu sehen und verschieben nichts. -->
+        <controls:MessageArea Grid.Row="2" Scroll="{Binding #PageScroll}">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Margin="24,6" />
+            <Border x:Name="MessageBox" Classes="notice" Margin="24,6" Classes.danger="{Binding MessageIsError}" Classes.ok="{Binding !MessageIsError}" IsVisible="{Binding HasMessage}">
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+            </Border>
+        </controls:MessageArea>
+
+        <ScrollViewer x:Name="PageScroll" Grid.Row="1">
             <StackPanel Margin="24,0,24,24" Spacing="14">
                 <Expander Classes="card" Header="Dateien und Export">
                     <StackPanel Spacing="14">
@@ -167,12 +175,6 @@
                         </StackPanel>
                     </StackPanel>
                 </Expander>
-
-                <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
-
-                <Border x:Name="MessageBox" Classes="notice" Classes.danger="{Binding MessageIsError}" Classes.ok="{Binding !MessageIsError}" IsVisible="{Binding HasMessage}">
-                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
-                </Border>
 
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="14" IsVisible="{Binding HasReport}">
                     <Expander Classes="card" VerticalAlignment="Stretch" Header="Befunde">

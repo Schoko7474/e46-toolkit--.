@@ -5,7 +5,7 @@
              x:Class="TrackCore.App.Views.LiveDataView"
              x:DataType="vm:LiveDataViewModel">
 
-    <Grid RowDefinitions="Auto,Auto,*" Margin="24,20,24,16">
+    <Grid RowDefinitions="Auto,*" Margin="24,20,24,16">
 
         <!-- Werkzeugleiste -->
         <StackPanel Spacing="12">
@@ -39,30 +39,31 @@
             </WrapPanel>
         </StackPanel>
 
-        <!-- Hinweise -->
-        <StackPanel Grid.Row="1" Spacing="8" Margin="0,12,0,0">
-            <Border Classes="notice info" IsVisible="{Binding ShowNotConnectedHint}">
-                <TextBlock TextWrapping="Wrap" Text="Nicht verbunden. Unter „Verbindung“ den Simulator oder das K+DCAN-Kabel verbinden, dann hier „Start“." />
-            </Border>
-            <Border Classes="notice info" IsVisible="{Binding HasNoMeasurements}">
-                <TextBlock TextWrapping="Wrap"
-                           Text="Das Motorsteuergerät beantwortet die genormten Live-Daten-Abfragen (OBD) nicht. Fahrgestellnummer und Fehlerspeicher lassen sich trotzdem lesen." />
-            </Border>
-            <Border Classes="notice warn" IsVisible="{Binding ShowUnverifiedWarning}">
-                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}"
-                           Text="Ausgewählte Messwerte sind mit „unbestätigt“ markiert: Position und Umrechnung stammen aus der Literatur und sind an deinem Motorsteuergerät noch nicht geprüft. Werte erst mit einem zweiten Tester oder am Prüfstand vergleichen." />
-            </Border>
-            <Border Classes="notice danger" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" />
-            </Border>
-            <TextBlock Text="{Binding RecordingText}" Classes="muted mono" TextWrapping="Wrap"
-                       IsVisible="{Binding RecordingText, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        </StackPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="250,*" RowDefinitions="*,Auto" Margin="0,12,0,0" ClipToBounds="True">
 
-        <Grid Grid.Row="2" ColumnDefinitions="250,*" Margin="0,12,0,0">
+            <!-- Hinweise am unteren Rand: Sie verschieben weder die Auswahl noch die Diagramme. -->
+            <ctl:MessageArea Grid.Row="1" Grid.Column="1" Margin="16,0,0,0" Scroll="{Binding #ChartScroll}">
+                <Border Classes="notice info" Margin="0,12,0,0" IsVisible="{Binding ShowNotConnectedHint}">
+                    <TextBlock TextWrapping="Wrap" Text="Nicht verbunden. Unter „Verbindung“ den Simulator oder das K+DCAN-Kabel verbinden, dann hier „Start“." />
+                </Border>
+                <Border Classes="notice info" Margin="0,12,0,0" IsVisible="{Binding HasNoMeasurements}">
+                    <TextBlock TextWrapping="Wrap"
+                               Text="Das Motorsteuergerät beantwortet die genormten Live-Daten-Abfragen (OBD) nicht. Fahrgestellnummer und Fehlerspeicher lassen sich trotzdem lesen." />
+                </Border>
+                <Border Classes="notice warn" Margin="0,12,0,0" IsVisible="{Binding ShowUnverifiedWarning}">
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}"
+                               Text="Ausgewählte Messwerte sind mit „unbestätigt“ markiert: Position und Umrechnung stammen aus der Literatur und sind an deinem Motorsteuergerät noch nicht geprüft. Werte erst mit einem zweiten Tester oder am Prüfstand vergleichen." />
+                </Border>
+                <Border Classes="notice danger" Margin="0,12,0,0" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" />
+                </Border>
+                <TextBlock Text="{Binding RecordingText}" Classes="muted mono" TextWrapping="Wrap" Margin="0,12,0,0"
+                           AutomationProperties.LiveSetting="Off"
+                           IsVisible="{Binding RecordingText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </ctl:MessageArea>
 
             <!-- Messwert-Auswahl -->
-            <Expander Classes="card" Padding="12,2,12,12" Header="Messwerte">
+            <Expander Grid.RowSpan="2" Classes="card" Padding="12,2,12,12" Header="Messwerte">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
                         <Button Content="Kern" Command="{Binding SelectCoreCommand}" Padding="10,3" FontSize="12" />
@@ -118,7 +119,7 @@
                 </Expander>
 
                 <Expander Grid.Row="1" Classes="card section" Header="Verlauf">
-                    <ScrollViewer>
+                    <ScrollViewer x:Name="ChartScroll">
                         <UniformGrid x:Name="ChartHost" Columns="3" />
                     </ScrollViewer>
                 </Expander>

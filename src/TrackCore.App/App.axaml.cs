@@ -75,7 +75,7 @@ public sealed partial class App : Application
         }
     }
 
-    /// <summary>Ein Fehler bei der Bedienung beendet die App nicht mehr: Er wird protokolliert und oben im Fenster gemeldet.</summary>
+    /// <summary>Ein Fehler bei der Bedienung beendet die App nicht mehr: Er wird protokolliert und im Fenster gemeldet.</summary>
     private static void KeepRunningOnErrors(MainWindowViewModel viewModel)
     {
         var handled = 0;

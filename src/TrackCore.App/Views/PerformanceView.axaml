@@ -47,7 +47,7 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid RowDefinitions="Auto,*" ColumnDefinitions="340,*" Margin="24,20,24,20">
+    <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="340,*" Margin="24,20,24,20">
         <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,14">
             <StackPanel Spacing="2">
                 <TextBlock Text="Performance-Timer" Classes="h1" />
@@ -56,8 +56,14 @@
             <controls:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
         </Grid>
 
+        <controls:MessageArea Grid.Row="2" Scroll="{Binding #SetupScroll}">
+            <Border Classes="notice" Margin="0,12,12,0" Classes.warn="{Binding MessageIsWarning}" IsVisible="{Binding HasMessage}">
+                <TextBlock x:Name="PerformanceMessage" Text="{Binding Message}" TextWrapping="Wrap" />
+            </Border>
+        </controls:MessageArea>
+
         <!-- Datenstand und Start -->
-        <ScrollViewer Grid.Row="1" Grid.Column="0">
+        <ScrollViewer x:Name="SetupScroll" Grid.Row="1" Grid.Column="0">
             <StackPanel Spacing="12" Margin="0,0,12,0">
                 <Expander Classes="card" Header="Datenstand">
                     <StackPanel Spacing="8">
@@ -115,14 +121,11 @@
                 <Border Classes="notice warn" IsVisible="{Binding IsLiveVehicle}">
                     <TextBlock Text="Ein echtes Fahrzeug ist verbunden. Der Timer misst nur die simulierte Straße, zum Starten die Verbindung trennen." TextWrapping="Wrap" />
                 </Border>
-                <Border Classes="notice" Classes.warn="{Binding MessageIsWarning}" IsVisible="{Binding HasMessage}">
-                    <TextBlock x:Name="PerformanceMessage" Text="{Binding Message}" TextWrapping="Wrap" />
-                </Border>
             </StackPanel>
         </ScrollViewer>
 
         <!-- Straße, Zeiten, Verlauf -->
-        <ScrollViewer Grid.Row="1" Grid.Column="1">
+        <ScrollViewer Grid.Row="1" Grid.RowSpan="2" Grid.Column="1">
             <StackPanel Spacing="12" Margin="4,0,12,0">
                 <Expander Classes="card" Padding="0" ClipToBounds="True" Header="Strecke">
                     <Grid Height="320">

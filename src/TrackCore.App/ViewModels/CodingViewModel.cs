@@ -472,6 +472,9 @@ public sealed partial class CodingViewModel : PageViewModel
     [ObservableProperty]
     public partial string? NcsMessage { get; set; }
 
+    /// <summary>Beide stehen am selben Rand: Eine neue Meldung löst den Hinweis zum Auszug ab.</summary>
+    partial void OnMessageChanged(string value) => NcsMessage = null;
+
     /// <summary>Ist mindestens eine Überwachung auf „aus“ gestellt? Sonst sagt die Meldung, was fehlt.</summary>
     public bool ReadyForNcsTrace()
     {

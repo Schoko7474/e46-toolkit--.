@@ -2,10 +2,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TrackCore.App.ViewModels"
              xmlns:tr="using:TrackCore.Core.Tracing"
+             xmlns:ctl="using:TrackCore.App.Controls"
              x:Class="TrackCore.App.Views.TraceView"
              x:DataType="vm:TraceViewModel">
 
-    <Grid RowDefinitions="Auto,Auto,*" Margin="24,20,24,16">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="24,20,24,16">
         <Grid ColumnDefinitions="Auto,*,Auto">
             <StackPanel Spacing="2">
                 <TextBlock Text="Telegramme" Classes="h1" />
@@ -21,10 +22,13 @@
             </StackPanel>
         </Grid>
 
-        <TextBlock Grid.Row="1" Text="{Binding StatusMessage}" Classes="muted mono" Margin="0,8,0,0"
-                   IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <ctl:MessageArea Grid.Row="2" Scroll="{Binding #EntryList.Scroll}">
+            <Border Classes="notice" Margin="0,12,0,0" IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" />
+            </Border>
+        </ctl:MessageArea>
 
-        <Border Grid.Row="2" Classes="card" Padding="0" Margin="0,12,0,0">
+        <Border Grid.Row="1" Classes="card" Padding="0" Margin="0,12,0,0">
             <Grid RowDefinitions="Auto,*">
                 <Grid ColumnDefinitions="100,30,80,70,*" Margin="14,8">
                     <TextBlock Text="Zeit" Classes="caption" />

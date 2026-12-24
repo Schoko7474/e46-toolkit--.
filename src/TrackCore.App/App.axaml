@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:TrackCore.App"
              xmlns:conv="using:TrackCore.App.Converters"
+             xmlns:ctl="using:TrackCore.App.Controls"
              x:Class="TrackCore.App.App"
              RequestedThemeVariant="Dark">
 
@@ -272,6 +273,15 @@
         <Style Selector="Border.notice.info">
             <Setter Property="BorderBrush" Value="{StaticResource BrandBrush}" />
             <Setter Property="Background" Value="{StaticResource InfoSoftBrush}" />
+        </Style>
+
+        <!-- Meldungen und Rückfragen am unteren Rand: deckender Grund, neue Texte liest der Screenreader vor -->
+        <Style Selector="ctl|MessageArea">
+            <Setter Property="Background" Value="{StaticResource BgBrush}" />
+            <Setter Property="ZIndex" Value="1" />
+        </Style>
+        <Style Selector="ctl|MessageArea :is(TextBlock)">
+            <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
         </Style>
 
         <!-- Schaltflächen -->

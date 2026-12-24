@@ -32,7 +32,7 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,*" ColumnDefinitions="400,*" Margin="24,20,24,20">
+    <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="400,*" Margin="24,20,24,20">
         <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,14">
             <StackPanel Spacing="2">
                 <TextBlock Text="Virtueller Prüfstand" Classes="h1" />
@@ -42,7 +42,7 @@
         </Grid>
 
         <!-- Datenstand, Datei, Live-Betrieb, Grenzen -->
-        <ScrollViewer Grid.Row="1" Grid.Column="0">
+        <ScrollViewer Grid.Row="1" Grid.RowSpan="2" Grid.Column="0">
             <StackPanel Spacing="12" Margin="0,0,8,0">
                 <Expander Classes="card" Header="Test-Maps (.bin)">
                     <StackPanel Spacing="8">
@@ -280,8 +280,17 @@
             </StackPanel>
         </ScrollViewer>
 
+        <controls:MessageArea Grid.Row="2" Grid.Column="1" Scroll="{Binding #ResultScroll}">
+            <Border Classes="notice" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource LineBrush}" Margin="8,12,12,0" IsVisible="{Binding HasMessage}">
+                <Panel>
+                    <TextBlock x:Name="DynoMessage" Text="{Binding Message}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !MessageIsError}" />
+                    <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding MessageIsError}" />
+                </Panel>
+            </Border>
+        </controls:MessageArea>
+
         <!-- Messung und Ergebnis -->
-        <ScrollViewer Grid.Row="1" Grid.Column="1">
+        <ScrollViewer x:Name="ResultScroll" Grid.Row="1" Grid.Column="1">
             <StackPanel Spacing="14" Margin="8,0,12,0">
                 <Border Classes="notice warn" IsVisible="{Binding IsLiveVehicle}">
                     <TextBlock TextWrapping="Wrap" FontSize="12"
@@ -345,13 +354,6 @@
                 </Expander>
 
                 <Expander x:Name="PowerCard" Classes="card" Padding="12,0,12,6" Header="Leistung und Drehmoment über Drehzahl" />
-
-                <Border Classes="notice" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource LineBrush}" IsVisible="{Binding HasMessage}">
-                    <Panel>
-                        <TextBlock x:Name="DynoMessage" Text="{Binding Message}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !MessageIsError}" />
-                        <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding MessageIsError}" />
-                    </Panel>
-                </Border>
 
                 <Border x:Name="LiveDamageAlarm" Classes="notice danger" Background="#26E5484D" IsVisible="{Binding HasLiveDamage}" Padding="16,12">
                     <StackPanel Spacing="8">

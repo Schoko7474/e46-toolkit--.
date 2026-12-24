@@ -33,7 +33,7 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,*">
+    <Grid RowDefinitions="Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="24,20,24,14">
             <StackPanel Spacing="2">
                 <TextBlock Text="Verbindung" Classes="h1" />
@@ -42,7 +42,31 @@
             <ctl:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
         </Grid>
 
-        <ScrollViewer Grid.Row="1">
+        <!-- Fester unterer Rand: Meldungen und Rückfrage sind immer zu sehen und verschieben nichts. -->
+        <ctl:MessageArea Grid.Row="2" Scroll="{Binding #PageScroll}">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" MinHeight="3" Margin="24,6" AutomationProperties.Name="Fortschritt der Verbindung" />
+            <Border Classes="notice" Margin="24,6" IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" />
+            </Border>
+            <Border Classes="notice danger" Margin="24,6" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+            </Border>
+            <Border Classes="notice" Margin="24,6" IsVisible="{Binding HasTraceMessage}">
+                <TextBlock x:Name="TraceMessage" Text="{Binding TraceMessage}" TextWrapping="Wrap" />
+            </Border>
+            <Border Classes="notice warn" Margin="24,6" IsVisible="{Binding ConfirmSafeReadOff}">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Name="SafeReadQuestion" TextWrapping="Wrap" FontWeight="SemiBold"
+                               Text="Schutz wirklich ausschalten? Nötig ist das nur, um den Fehlerspeicher am Fahrzeug zu löschen. Nach dem Trennen ist er wieder an." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Schutz ausschalten" Classes="danger" Command="{Binding TurnSafeReadOffCommand}" />
+                        <Button Content="An lassen" Command="{Binding KeepSafeReadCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </ctl:MessageArea>
+
+        <ScrollViewer x:Name="PageScroll" Grid.Row="1">
             <Grid ColumnDefinitions="420,*" Margin="24,0,24,24">
 
                 <!-- Linke Spalte: Verbindung + Simulator -->
@@ -111,15 +135,10 @@
                                 <Button Content="Trennen" Command="{Binding DisconnectCommand}" IsVisible="{Binding !IsDetecting}" />
                                 <Button x:Name="ScanButton" Content="Steuergeräte suchen" Command="{Binding ScanCommand}" />
                             </StackPanel>
-                            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" MinHeight="3" />
-                            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                            <Border Classes="notice danger" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" />
-                            </Border>
                         </StackPanel>
                     </Expander>
 
-                    <!-- Nur-Lesen-Schutz: Zustand und Schalter in der Überschrift, die Rückfrage darunter; beides ist auch zugeklappt zu sehen. -->
+                    <!-- Nur-Lesen-Schutz: Zustand und Schalter in der Überschrift sind auch zugeklappt zu sehen, die Rückfrage steht am unteren Rand. -->
                     <Expander x:Name="SafeReadCard" Classes="card" Classes.ok="{Binding SafeReadOn}" Classes.warn="{Binding SafeReadOff}">
                         <Expander.Header>
                             <Grid Classes="cardHead" ColumnDefinitions="Auto,*,Auto">
@@ -133,16 +152,6 @@
                         </Expander.Header>
                         <TextBlock Text="{Binding SafeReadText}" TextWrapping="Wrap" FontSize="12.5" />
                     </Expander>
-                    <Border Classes="notice warn" IsVisible="{Binding ConfirmSafeReadOff}">
-                        <StackPanel Spacing="8">
-                            <TextBlock x:Name="SafeReadQuestion" TextWrapping="Wrap" FontWeight="SemiBold"
-                                       Text="Schutz wirklich ausschalten? Nötig ist das nur, um den Fehlerspeicher am Fahrzeug zu löschen. Nach dem Trennen ist er wieder an." />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="Schutz ausschalten" Classes="danger" Command="{Binding TurnSafeReadOffCommand}" />
-                                <Button Content="An lassen" Command="{Binding KeepSafeReadCommand}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
 
                     <Expander Classes="card" Header="Raw-Trace">
                         <StackPanel Spacing="8">
@@ -152,7 +161,6 @@
                                 <Button x:Name="SaveTraceButton" Content="Raw-Trace speichern" Command="{Binding SaveTraceCommand}" />
                                 <Button Content="Ordner öffnen" Command="{Binding OpenTraceFolderCommand}" IsVisible="{Binding CanOpenFolders}" />
                             </StackPanel>
-                            <TextBlock x:Name="TraceMessage" Text="{Binding TraceMessage}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasTraceMessage}" />
                         </StackPanel>
                     </Expander>
 

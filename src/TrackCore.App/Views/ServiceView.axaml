@@ -33,19 +33,24 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,*">
-        <!-- Feste Kopfzeile: Rückfrage und Meldung sind immer zu sehen. -->
-        <StackPanel Spacing="12" Margin="24,20,24,14">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                <StackPanel Spacing="2">
-                    <TextBlock Text="Service &amp; Fahrzeug-Check" Classes="h1" />
-                    <TextBlock Text="{Binding Subtitle}" Classes="muted" TextWrapping="Wrap" />
-                </StackPanel>
-                <controls:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
-            </Grid>
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="24,20,24,14">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Service &amp; Fahrzeug-Check" Classes="h1" />
+                <TextBlock Text="{Binding Subtitle}" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+            <controls:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
+        </Grid>
+
+        <!-- Fester unterer Rand: Meldung und Rückfrage sind immer zu sehen und verschieben nichts. -->
+        <controls:MessageArea Grid.Row="2" Scroll="{Binding #PageScroll}">
+            <Border x:Name="MessageBar" Classes="notice" Margin="24,6" IsVisible="{Binding HasMessage}"
+                    Classes.danger="{Binding MessageIsError}" Classes.ok="{Binding !MessageIsError}">
+                <TextBlock x:Name="MessageText" Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" />
+            </Border>
 
             <!-- Bestätigung: jede schreibende Aktion einzeln freigeben -->
-            <Border x:Name="ConfirmBanner" Classes="card raised" BorderBrush="{StaticResource WarnBrush}"
+            <Border x:Name="ConfirmBanner" Classes="card raised" Margin="24,6" BorderBrush="{StaticResource WarnBrush}"
                     IsVisible="{Binding HasPendingConfirmation}">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="4" VerticalAlignment="Center">
@@ -58,14 +63,9 @@
                     </StackPanel>
                 </Grid>
             </Border>
+        </controls:MessageArea>
 
-            <Border x:Name="MessageBar" Classes="notice" IsVisible="{Binding HasMessage}"
-                    Classes.danger="{Binding MessageIsError}" Classes.ok="{Binding !MessageIsError}">
-                <TextBlock x:Name="MessageText" Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" />
-            </Border>
-        </StackPanel>
-
-        <ScrollViewer Grid.Row="1">
+        <ScrollViewer x:Name="PageScroll" Grid.Row="1">
             <StackPanel Spacing="16" Margin="24,0,24,24">
                 <Border Classes="notice info">
                     <TextBlock Text="{Binding ModeNote}" TextWrapping="Wrap" FontSize="12" />

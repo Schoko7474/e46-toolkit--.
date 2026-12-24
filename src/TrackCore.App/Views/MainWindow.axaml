@@ -4,6 +4,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:TrackCore.App.ViewModels"
         xmlns:veh="using:TrackCore.Core.Vehicles"
+        xmlns:ctl="using:TrackCore.App.Controls"
         mc:Ignorable="d" d:DesignWidth="1400" d:DesignHeight="900"
         x:Class="TrackCore.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -12,7 +13,7 @@
         MinWidth="1000" MinHeight="600"
         WindowStartupLocation="CenterScreen">
 
-    <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="236,*">
+    <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="236,*">
 
         <!-- Kopfzeile: Marke links, das gewählte Fahrzeug als zentrales Element, Zustand rechts -->
         <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{StaticResource SurfaceBrush}"
@@ -146,17 +147,19 @@
             </Grid>
         </Border>
 
-        <!-- Hinweis (z. B. nach dem Fahrzeugwechsel) -->
-        <Border Grid.Row="1" Grid.ColumnSpan="2" x:Name="NoticeBar" Classes="notice info" CornerRadius="0"
-                IsVisible="{Binding HasNotice}" Padding="18,8">
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Content="Schließen" Padding="10,3" FontSize="12" Command="{Binding DismissNoticeCommand}" />
-            </Grid>
-        </Border>
+        <!-- Hinweis (z. B. nach dem Fahrzeugwechsel), bis zum Schließen über der Statusleiste: So bleiben auch die Leisten der Seiten stehen. -->
+        <ctl:MessageArea Grid.Row="1" Grid.RowSpan="2" Grid.ColumnSpan="2" VerticalAlignment="Bottom">
+            <Border x:Name="NoticeBar" Classes="notice info" CornerRadius="0"
+                    IsVisible="{Binding HasNotice}" Padding="18,8">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="Schließen" Padding="10,3" FontSize="12" Command="{Binding DismissNoticeCommand}" />
+                </Grid>
+            </Border>
+        </ctl:MessageArea>
 
         <!-- Navigation in Gruppen -->
-        <Border Grid.Row="2" Grid.Column="0" Background="{StaticResource SurfaceBrush}"
+        <Border Grid.Row="1" Grid.Column="0" Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0" Padding="10,4,10,14">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Bottom" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="8,8,8,0"
@@ -190,10 +193,10 @@
         </Border>
 
         <!-- Inhalt -->
-        <ContentControl Grid.Row="2" Grid.Column="1" Content="{Binding SelectedPage}" />
+        <ContentControl Grid.Row="1" Grid.Column="1" Content="{Binding SelectedPage}" />
 
         <!-- Statusleiste -->
-        <Border Grid.Row="3" Grid.ColumnSpan="2" Background="{StaticResource SurfaceBrush}"
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,6">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                 <TextBlock Text="{Binding StatusText}" Classes="mono muted" FontSize="11" TextTrimming="CharacterEllipsis" />

@@ -5,7 +5,7 @@
              x:Class="TrackCore.App.Views.LogViewerView"
              x:DataType="vm:LogViewerViewModel">
 
-    <Grid RowDefinitions="Auto,*" ColumnDefinitions="300,*" Margin="24,20,24,20">
+    <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="300,*" Margin="24,20,24,20">
         <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,14">
             <StackPanel Spacing="2">
                 <TextBlock Text="Log-Viewer" Classes="h1" />
@@ -37,22 +37,26 @@
             </Grid>
         </Expander>
 
-        <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
-            <Border Classes="notice danger" IsVisible="{Binding HasMessage}">
+        <!-- Unter der Dateiliste: Rechts würden sonst Titel oder Messkurven verrutschen. -->
+        <ctl:MessageArea Grid.Row="2" Scroll="{Binding #LogFiles.Scroll}">
+            <Border Classes="notice danger" Margin="0,12,16,0" IsVisible="{Binding HasMessage}">
                 <TextBlock x:Name="LogMessage" Text="{Binding Message}" TextWrapping="Wrap" />
             </Border>
-            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        </ctl:MessageArea>
+
+        <Grid Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                 <StackPanel>
                     <TextBlock x:Name="LogTitle" Text="{Binding RecordingTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="LogReadout" Classes="muted" FontSize="12" Text="Mausrad: zoomen, ziehen: verschieben, Maus über das Diagramm: Werte ablesen" />
                 </StackPanel>
                 <Button x:Name="ShowAllButton" Grid.Column="1" Content="Alles zeigen" Command="{Binding ShowAllCommand}" IsVisible="{Binding HasRecording}" />
             </Grid>
-            <Border Grid.Row="2" Classes="card" Padding="8" MinHeight="280">
+            <Border Grid.Row="1" Classes="card" Padding="8" MinHeight="280">
                 <ContentControl x:Name="PlotHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" AutomationProperties.Name="Diagramm der Messfahrt" />
             </Border>
             <!-- Legende, Auswahl und Ablesung in einem -->
-            <Expander Grid.Row="3" Classes="card" Header="Messkurven" Padding="12,0,12,8" MaxHeight="290" IsVisible="{Binding HasRecording}">
+            <Expander Grid.Row="2" Classes="card" Header="Messkurven" Padding="12,0,12,8" MaxHeight="290" IsVisible="{Binding HasRecording}">
                 <ScrollViewer>
                     <ItemsControl x:Name="SeriesList" ItemsSource="{Binding Series}">
                         <ItemsControl.ItemsPanel>

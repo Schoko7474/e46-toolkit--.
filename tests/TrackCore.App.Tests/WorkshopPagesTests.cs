@@ -257,7 +257,7 @@ public sealed class WorkshopPagesTests
         Assert.Equal("%PDF-"u8.ToArray(), head);
     }
 
-    private static string SampleDrive()
+    internal static string SampleDrive()
     {
         var text = new System.Text.StringBuilder("Zeit [s];Drehzahl [1/min];Ladedruck Soll [hPa];Ladedruck Ist [hPa];Raildruck Soll [bar];Raildruck Ist [bar];Einspritzmenge [mg/Hub]\n");
         for (var i = 0; i <= 200; i++)

@@ -295,6 +295,7 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
 
     private async Task ScanCoreAsync(CancellationToken token)
     {
+        Simulator.FaultMessage = null; // Sein „Jetzt … starten“ ist damit erledigt.
         var bus = await BusAsync();
         var service = new VehicleScanService(bus, State.Knowledge);
         var plan = VehicleScanService.Plan(State.Vehicle, State.Profile);

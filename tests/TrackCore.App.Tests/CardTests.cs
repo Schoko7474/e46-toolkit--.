@@ -40,7 +40,7 @@ public sealed class CardTests
         Ui.Click(window, read);
         Assert.True(clicked);
         Assert.True(card.IsExpanded);
-        await Ui.WaitUntilAsync(() => vm.Service.HasMessage, TimeSpan.FromSeconds(10), "Meldung nach dem Lesen"); // sie schiebt die Seite nach unten
+        await Ui.WaitUntilAsync(() => vm.Service.HasMessage, TimeSpan.FromSeconds(10), "Meldung nach dem Lesen");
 
         var height = card.Bounds.Height;
         Ui.Click(window, heading);

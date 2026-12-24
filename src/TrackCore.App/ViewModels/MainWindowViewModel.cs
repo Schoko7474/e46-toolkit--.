@@ -272,7 +272,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Kurzer Hinweis unter der Kopfzeile (z. B. nach dem Fahrzeugwechsel).</summary>
+    /// <summary>Kurzer Hinweis am unteren Fensterrand (z. B. nach dem Fahrzeugwechsel).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNotice))]
     public partial string? Notice { get; set; }

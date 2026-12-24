@@ -108,7 +108,7 @@
             </Border>
         </StackPanel>
 
-        <Grid Grid.Row="2" x:Name="MainGrid">
+        <Grid Grid.Row="2" x:Name="MainGrid" RowDefinitions="*,Auto">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="8*" MinWidth="380" />
                 <ColumnDefinition Width="10" />
@@ -116,7 +116,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Links: Vorschau (Größe per Splitter oder +/−), darunter Bedienung -->
-            <Grid x:Name="LeftGrid">
+            <Grid Grid.RowSpan="2" x:Name="LeftGrid">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="430" MinHeight="200" />
                     <RowDefinition Height="10" />
@@ -173,7 +173,13 @@
                 <GridSplitter Grid.Row="1" x:Name="PreviewSplitter" Classes="preview" ResizeDirection="Rows"
                               ToolTip.Tip="Ziehen: Vorschau größer oder kleiner" />
 
-                <ScrollViewer Grid.Row="2">
+                <Grid Grid.Row="2" RowDefinitions="*,Auto">
+                <ctl:MessageArea Grid.Row="1" Scroll="{Binding #ControlScroll}">
+                    <Border Classes="notice" Margin="0,8,6,0" IsVisible="{Binding LightShow.Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{Binding LightShow.Message}" FontSize="12" TextWrapping="Wrap" />
+                    </Border>
+                </ctl:MessageArea>
+                <ScrollViewer x:Name="ControlScroll">
                     <StackPanel Spacing="12" Margin="0,0,6,0">
                         <Expander Classes="card" IsVisible="{Binding IsSimulation}" Header="Fahren &amp; Bedienen">
                             <StackPanel Spacing="10">
@@ -308,8 +314,6 @@
                                               PlaceholderText="Gespeicherte Lichtspiele" HorizontalAlignment="Stretch" />
                                     <Button Grid.Column="3" Content="Laden" Command="{Binding LoadSavedCommand}" />
                                 </Grid>
-                                <TextBlock Text="{Binding Message}" Classes="muted" FontSize="12" TextWrapping="Wrap"
-                                           IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>
                         </Expander>
 
@@ -359,13 +363,26 @@
                         </Expander>
                     </StackPanel>
                 </ScrollViewer>
+                </Grid>
             </Grid>
 
-            <GridSplitter Grid.Column="1" x:Name="ColumnSplitter" Classes="preview" ResizeDirection="Columns"
+            <GridSplitter Grid.RowSpan="2" Grid.Column="1" x:Name="ColumnSplitter" Classes="preview" ResizeDirection="Columns"
                           ToolTip.Tip="Ziehen: Codierspalte breiter oder schmaler" />
 
+        <ctl:MessageArea Grid.Row="1" Grid.Column="2" Scroll="{Binding #CodingScroll}">
+            <Border Classes="notice" Margin="4,8,0,0" IsVisible="{Binding NcsMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <TextBlock x:Name="NcsResult" Text="{Binding NcsMessage}" TextWrapping="Wrap" FontSize="12" />
+            </Border>
+            <Border Classes="notice" Margin="4,8,0,0" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource LineBrush}">
+                <Panel>
+                    <TextBlock x:Name="CodingMessage" Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" IsVisible="{Binding !MessageIsError}" />
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding MessageIsError}" />
+                </Panel>
+            </Border>
+        </ctl:MessageArea>
+
         <!-- Codierparameter -->
-        <ScrollViewer Grid.Column="2">
+        <ScrollViewer x:Name="CodingScroll" Grid.Column="2">
             <StackPanel Spacing="12" Margin="4,0,0,0">
                 <Expander Classes="card" Header="Codierung">
                     <StackPanel Spacing="10">
@@ -383,12 +400,6 @@
                                    Text="Ablauf je Steuergerät: lesen → Backup (JSON + SHA-256) → schreiben → zurücklesen → Byte für Byte vergleichen. Weicht etwas ab, wird das Backup automatisch zurückgeschrieben." />
                     </StackPanel>
                 </Expander>
-                <Border Classes="notice" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource LineBrush}">
-                    <Panel>
-                        <TextBlock x:Name="CodingMessage" Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" IsVisible="{Binding !MessageIsError}" />
-                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding MessageIsError}" />
-                    </Panel>
-                </Border>
 
                 <Expander x:Name="NcsBox" Classes="card" IsExpanded="False" Header="LED-Flackern am echten Auto abschalten" IsVisible="{Binding HasLampMonitoring}">
                     <StackPanel Spacing="8">
@@ -405,8 +416,6 @@
                         <Button x:Name="NcsTraceButton" Click="OnNcsTrace" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
                             <TextBlock Text="FSW_PSW.TRC wählen …" />
                         </Button>
-                        <TextBlock x:Name="NcsResult" Text="{Binding NcsMessage}" TextWrapping="Wrap" FontSize="12"
-                                   IsVisible="{Binding NcsMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
                 </Expander>
 

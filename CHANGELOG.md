@@ -1,5 +1,24 @@
 # Änderungen
 
+## 0.12.1 – 2026-12-24: Meldungen verschieben nichts mehr
+
+Aktualisieren: in TrackCore auf „Nach Updates suchen“ klicken. Neu installieren: `TrackCore-Setup.exe` unter *Releases*.
+
+### Behoben
+- **Knöpfe bleiben unter dem Mauszeiger:** Erschien oder verschwand eine Meldung, rutschte bisher die ganze Seite, und ein schneller Klick traf den falschen Knopf. Meldungen und Rückfragen stehen jetzt auf allen Seiten am unteren Rand, der Inhalt darüber bewegt sich nicht mehr. Bestätigen musst du dieselben Schritte wie vorher.
+- **Doppelklick bestätigt nichts:** Erscheint eine Rückfrage unter dem Mauszeiger, löst der zweite Klick eines Doppelklicks sie nicht aus.
+- **Kleines Fenster:** Meldungen im Log-Viewer waren dort vom Diagramm verdeckt.
+- Der Hinweis des Fehlersimulators verschwindet mit dem nächsten Scan, der Hinweis zum NCS-Auszug mit der nächsten Meldung der Codierung.
+
+### Geändert
+- Hinweise des Fensters, etwa zum Update, stehen jetzt unten über der Statuszeile statt unter der Kopfzeile.
+- Meldungen sind für Screenreader als Statusmeldung gekennzeichnet.
+
+### Grenzen
+- Die erste Meldung nach dem Öffnen einer Seite liest ein Screenreader unter Windows eventuell nicht von selbst vor. Erreichbar ist sie immer.
+
+Getestet: 541 Kern-Tests, 140 UI-Tests.
+
 ## 0.12.0 – 2026-12-23: Start mit Blitz, aufgeräumtes Menü und zuklappbare Karten
 
 Aktualisieren: in TrackCore auf „Nach Updates suchen“ klicken. Neu installieren: `TrackCore-Setup.exe` unter *Releases*.

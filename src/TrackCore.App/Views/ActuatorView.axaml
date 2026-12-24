@@ -5,8 +5,8 @@
              x:Class="TrackCore.App.Views.ActuatorView"
              x:DataType="vm:ActuatorViewModel">
 
-    <Grid RowDefinitions="Auto,*">
-        <!-- Feste Kopfzeile: Stopp, Live-Werte und Rückfrage sind immer zu sehen. -->
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Feste Kopfzeile: Stopp und Live-Werte sind immer zu sehen. -->
         <StackPanel Spacing="12" Margin="24,20,24,12">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                 <StackPanel Spacing="2">
@@ -37,10 +37,14 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </Grid>
-            <Border Classes="notice" Classes.danger="{Binding MessageIsError}" Classes.info="{Binding !MessageIsError}" IsVisible="{Binding HasMessage}">
+        </StackPanel>
+
+        <!-- Fester unterer Rand: Meldung und Rückfrage sind immer zu sehen und verschieben nichts. -->
+        <ctl:MessageArea Grid.Row="2" Scroll="{Binding #PageScroll}">
+            <Border Classes="notice" Margin="24,6" Classes.danger="{Binding MessageIsError}" Classes.info="{Binding !MessageIsError}" IsVisible="{Binding HasMessage}">
                 <TextBlock x:Name="ActuatorMessage" Text="{Binding Message}" TextWrapping="Wrap" />
             </Border>
-            <Border Classes="card" IsVisible="{Binding HasPendingConfirmation}" BorderBrush="{StaticResource WarnBrush}">
+            <Border Classes="card" Margin="24,6" IsVisible="{Binding HasPendingConfirmation}" BorderBrush="{StaticResource WarnBrush}">
                 <StackPanel Spacing="10">
                     <TextBlock Text="{Binding ConfirmText}" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -49,9 +53,9 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-        </StackPanel>
+        </ctl:MessageArea>
 
-        <ScrollViewer Grid.Row="1">
+        <ScrollViewer x:Name="PageScroll" Grid.Row="1">
             <StackPanel Spacing="16" Margin="24,0,24,24">
                 <Border Classes="notice warn" IsVisible="{Binding IsLiveVehicle}">
                     <TextBlock TextWrapping="Wrap" Text="Echtes Fahrzeug: nur bei stehendem Auto, Gang heraus und Handbremse fest. Hände weg von Lüfter und Riemen. Freigegeben ist nur, was für dieses Steuergerät dokumentiert ist." />

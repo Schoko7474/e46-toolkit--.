@@ -6,7 +6,7 @@ App-Name: **TrackCore** (markenneutral, bis Version 0.6 „Fluxbolt“). Das Log
 Auch Lösung, Projekte und Namespaces heißen seit 0.11 `TrackCore`. „E46“ steht nur noch für das Fahrzeug, etwa im
 Profil `e46_m47tu.json` und im 3D-Modell `E46CoupeModel`.
 
-Stand (Version 0.12.0): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
+Stand (Version 0.12.1): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
 Codierung, Service-Funktionen und Prüfstand laufen als digitaler Zwilling im Simulator, die
 Kennfeld-Werkstatt arbeitet mit echten .bin-Dateien, der Live Stage-Check wertet Testfahrten am Fahrzeug lesend aus. Der Katalog kennt 501 Modelle von BMW, VW, Audi, Seat und
 Škoda; Tuning ist für alle BMW E- und F-Baureihen und drei VW freigegeben.
@@ -98,7 +98,7 @@ Grundsätze:
 | `src/TrackCore.Cli` | Kommandozeile `trackcore-cli` |
 | `src/TrackCore.App` | Desktop-App `TrackCore.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
 | `tests/TrackCore.Tests` | 541 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt, Stage-Check |
-| `tests/TrackCore.App.Tests` | 129 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
+| `tests/TrackCore.App.Tests` | 140 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 
@@ -532,6 +532,9 @@ Richtwerte und nicht am Fahrzeug bestätigt.
 Karten und Bereiche sind `Expander`: Ein Klick auf die Überschrift klappt sie zu, `CollapseAllButton` oben rechts alle
 auf einmal. Springt eine Seite zu einem Eintrag (`Cards.Reveal`), klappt er samt Bereich auf. Zugeklappt bleiben Karten
 bis zum Beenden oder Fahrzeugwechsel. Warnungen, Hinweise und Messwert-Kacheln bleiben immer sichtbar.
+
+Meldungen und Rückfragen gehören in eine `MessageArea` am unteren Rand der Seite oder Spalte, nie über den
+Inhalt: So bleibt beim Ein- und Ausblenden jeder Knopf an seiner Stelle. `MessageTests` prüft das auf allen Seiten.
 
 - **Verbindung:** Simulator oder echtes Fahrzeug (Adapter automatisch, K+DCAN, CAN-Adapter, ENET),
   automatische Erkennung mit Ergebniskarte (Fahrgestellnummer, Protokoll, Steuergeräte, Begründung),
