@@ -298,7 +298,7 @@ public sealed class WorkshopTests
         await bus.ConnectAsync(Ct);
         var service = new ActuatorService(bus, vehicle);
         var boost = WorkshopCatalog.FindTest(vehicle, WorkshopCatalog.Boost)!;
-        Assert.Null((await service.RunAsync(boost, boost.Levels[0], Ct, Step)).ReturnError);
+        Assert.Null((await service.RunAsync(boost, boost.Levels[0], Ct, TimeSpan.FromMilliseconds(1))).ReturnError); // auch auf einem langsamen Rechner mehrere Stellwerte
         var controls = sent.Where(s => s.StartsWith("30", StringComparison.Ordinal)).ToList();
         Assert.Equal("30 C6 01", controls[0]);
         Assert.Equal("30 C6 07 07 D0", controls[1]);

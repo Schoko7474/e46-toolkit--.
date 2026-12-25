@@ -38,7 +38,7 @@ public sealed class ActuatorService(DiagnosticBus bus, VehicleSpec vehicle)
         ? (test.Lid == 0 ? ActuatorWire.Model : ActuatorWire.Kwp, null)
         : WorkshopCatalog.LiveWire(test, vehicle);
 
-    /// <param name="step">Zeit zwischen zwei Stellwerten beim Takten; Tests verkürzen sie.</param>
+    /// <param name="step">Zeit zwischen zwei Stellwerten beim Takten. Tests verkürzen sie, dann zählen drei Schritte statt der Prüfdauer.</param>
     public async Task<ActuatorRun> RunAsync(ActuatorTest test, ActuatorLevel level, CancellationToken stop, TimeSpan? step = null)
     {
         ArgumentNullException.ThrowIfNull(test);
@@ -68,7 +68,7 @@ public sealed class ActuatorService(DiagnosticBus bus, VehicleSpec vehicle)
             }
 
             var clock = Stopwatch.StartNew();
-            for (var i = 0; clock.Elapsed < (step is null ? test.Duration : pause * 3); i++)
+            for (var i = 0; step is null ? clock.Elapsed < test.Duration : i < 3; i++)
             {
                 if (i < level.Values.Count || level.Values.Count > 1)
                 {
