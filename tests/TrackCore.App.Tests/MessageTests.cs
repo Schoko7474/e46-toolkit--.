@@ -143,22 +143,34 @@ public sealed class MessageTests
         Assert.True(IsShown(window, Text));
     }
 
-    [AvaloniaFact]
-    public async Task Fortschritt_des_Scans_verschiebt_die_Steuergeraete_nicht()
+    /// <summary>Sonst läge nach dem Scan „Alle Fehler löschen …“ dort, wo eben noch „Abbrechen“ stand.</summary>
+    [AvaloniaTheory]
+    [InlineData(1440, 920)]
+    [InlineData(1000, 600)]
+    public async Task Scan_und_Bericht_verschieben_keinen_Knopf(double width, double height)
     {
         var (window, vm) = Ui.OpenMainWindow(Fast);
+        (window.Width, window.Height) = (width, height);
         await vm.State.EnsureSimulatorAsync();
+        vm.Scan.PdfPrint = (path, _) => Task.FromResult<string?>(path);
         Open(window, vm.Scan);
-        var tiles = Ui.FindView<VehicleScanView>(window).FindControl<ItemsControl>("ModuleTiles")!;
-        var before = tiles.TranslatePoint(default, window);
+        var before = Positions(window);
+        var stop = Ui.FindView<VehicleScanView>(window).FindControl<Button>("StopScanButton")!;
+        Assert.False(stop.IsEffectivelyEnabled);
 
         var scan = vm.Scan.ScanCommand.ExecuteAsync(null);
-        Ui.Pump();
-        Assert.True(vm.Scan.IsBusy);
-        Assert.Equal(before, tiles.TranslatePoint(default, window));
+        AssertUnmoved(window, before, "Scan läuft");
+        Assert.True(stop.IsEffectivelyEnabled);
         await scan;
-        Ui.Pump();
-        Assert.Equal(before, tiles.TranslatePoint(default, window));
+        AssertUnmoved(window, before, "Scan fertig");
+        Assert.False(stop.IsEffectivelyEnabled);
+
+        await vm.Scan.CreateReportCommand.ExecuteAsync(null);
+        Assert.True(vm.Scan.HasReport);
+        AssertUnmoved(window, before, "Bericht erstellt");
+
+        Set(vm.Scan, nameof(VehicleScanViewModel.Summary), "Scan läuft: 10 von 12 Steuergeräten abgefragt, 12 Fehler gespeichert, 2 Fehlerspeicher nicht lesbar.");
+        AssertUnmoved(window, before, "längste Zusammenfassung");
     }
 
     [AvaloniaFact]
@@ -220,20 +232,17 @@ public sealed class MessageTests
         Draw();
         var confirm = Ui.FindView<ServiceView>(window).FindControl<Button>("ConfirmButton")!;
         var spot = confirm.TranslatePoint(new Point(confirm.Bounds.Width / 2, confirm.Bounds.Height / 2), window)!.Value;
-        var clicks = 0;
-        confirm.Click += (_, e) =>
-        {
-            clicks++;
-            e.Handled = true; // Die Rückfrage bleibt stehen, sonst ginge der zweite Klick ins Leere.
-        };
+        Assert.False(Press(clickCount: 2));
+        Assert.True(Press(clickCount: 1));
 
-        for (var click = 0; click < 2; click++)
+        // Klickzahl vorgegeben statt zweimal geklickt: Unter Last vergeht dazwischen mehr Zeit, als ein Doppelklick dauern darf.
+        bool Press(int clickCount)
         {
-            window.MouseDown(spot, MouseButton.Left);
-            window.MouseUp(spot, MouseButton.Left);
+            confirm.RaiseEvent(new PointerPressedEventArgs(
+                confirm, new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true), window, spot, 0,
+                new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, clickCount));
+            return confirm.IsPressed;
         }
-
-        Assert.Equal(1, clicks); // nur der erste
     }
 
     [AvaloniaFact]

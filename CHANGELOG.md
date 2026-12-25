@@ -7,6 +7,7 @@ Aktualisieren: in TrackCore auf „Nach Updates suchen“ klicken. Neu installie
 ### Behoben
 - **Knöpfe bleiben unter dem Mauszeiger:** Erschien oder verschwand eine Meldung, rutschte bisher die ganze Seite, und ein schneller Klick traf den falschen Knopf. Meldungen und Rückfragen stehen jetzt auf allen Seiten am unteren Rand, der Inhalt darüber bewegt sich nicht mehr. Bestätigen musst du dieselben Schritte wie vorher.
 - **Doppelklick bestätigt nichts:** Erscheint eine Rückfrage unter dem Mauszeiger, löst der zweite Klick eines Doppelklicks sie nicht aus.
+- **Scan-Knöpfe stehen fest:** Nach einem Fahrzeugscan rückte „Alle Fehler löschen …“ genau an die Stelle von „Abbrechen“. Jetzt sind „Abbrechen“, „Bericht öffnen“ und „Ordner öffnen“ immer zu sehen und nur gesperrt, solange es nichts abzubrechen oder zu öffnen gibt. Auch die Kacheln der Steuergeräte wachsen beim Scan nicht mehr.
 - **Kleines Fenster:** Meldungen im Log-Viewer waren dort vom Diagramm verdeckt.
 - Der Hinweis des Fehlersimulators verschwindet mit dem nächsten Scan, der Hinweis zum NCS-Auszug mit der nächsten Meldung der Codierung.
 
@@ -17,7 +18,7 @@ Aktualisieren: in TrackCore auf „Nach Updates suchen“ klicken. Neu installie
 ### Grenzen
 - Die erste Meldung nach dem Öffnen einer Seite liest ein Screenreader unter Windows eventuell nicht von selbst vor. Erreichbar ist sie immer.
 
-Getestet: 541 Kern-Tests, 140 UI-Tests.
+Getestet: 541 Kern-Tests, 141 UI-Tests.
 
 ## 0.12.0 – 2026-12-23: Start mit Blitz, aufgeräumtes Menü und zuklappbare Karten
 

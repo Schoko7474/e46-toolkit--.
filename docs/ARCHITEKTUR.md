@@ -98,7 +98,7 @@ Grundsätze:
 | `src/TrackCore.Cli` | Kommandozeile `trackcore-cli` |
 | `src/TrackCore.App` | Desktop-App `TrackCore.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
 | `tests/TrackCore.Tests` | 541 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt, Stage-Check |
-| `tests/TrackCore.App.Tests` | 140 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
+| `tests/TrackCore.App.Tests` | 141 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 

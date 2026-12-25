@@ -20,7 +20,8 @@
             <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="MinHeight" Value="84" />
+            <!-- Platz für zwei Zeilen Zustand: „Nicht verbaut / keine Antwort“ soll nichts nach unten schieben. -->
+            <Setter Property="MinHeight" Value="92" />
         </Style>
         <!-- Kachel: ganze Fläche getönt, grün = kein Fehler, rot = Fehler vorhanden, gelb = nur gespeichert -->
         <Style Selector="Border.state">
@@ -69,13 +70,14 @@
                 <ctl:CollapseAllButton Grid.Column="1" VerticalAlignment="Top" />
             </Grid>
 
+            <!-- Gesperrt statt ausgeblendet: Sonst rückt „Alle Fehler löschen …“ nach dem Scan an die Stelle von „Abbrechen“. -->
             <WrapPanel ItemSpacing="8" LineSpacing="8">
                 <Button x:Name="ScanButton" Classes="accent" Content="Komplett-Fahrzeugscan starten" Command="{Binding ScanCommand}" IsEnabled="{Binding IsIdle}" />
-                <Button x:Name="StopScanButton" Content="Abbrechen" Command="{Binding StopCommand}" IsVisible="{Binding IsBusy}" />
+                <Button x:Name="StopScanButton" Content="Abbrechen" Command="{Binding StopCommand}" IsEnabled="{Binding IsBusy}" />
                 <Button x:Name="ClearAllButton" Classes="danger" Content="Alle Fehler löschen …" Command="{Binding ClearAllCommand}" IsEnabled="{Binding CanClear}" />
                 <Button x:Name="ReportButton" Content="Diagnosebericht erstellen" Command="{Binding CreateReportCommand}" IsEnabled="{Binding IsIdle}" />
-                <Button Content="Bericht öffnen" Command="{Binding OpenReportCommand}" IsVisible="{Binding HasReport}" />
-                <Button Content="Ordner öffnen" Command="{Binding OpenReportFolderCommand}" IsVisible="{Binding HasReport}" />
+                <Button Content="Bericht öffnen" Command="{Binding OpenReportCommand}" IsEnabled="{Binding HasReport}" />
+                <Button Content="Ordner öffnen" Command="{Binding OpenReportFolderCommand}" IsEnabled="{Binding HasReport}" />
             </WrapPanel>
 
             <StackPanel Spacing="6">
