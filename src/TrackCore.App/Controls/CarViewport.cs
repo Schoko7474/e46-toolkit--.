@@ -155,9 +155,6 @@ public sealed class CarViewport : Control
     internal (double Milliseconds, int Width, int Height, double Scale) RenderStats =>
         (_renderer.LastRenderMilliseconds, _renderer.Width, _renderer.Height, _motionScale);
 
-    /// <summary>Rendert gerade im Hintergrund (für Tests).</summary>
-    internal bool IsRendering => _rendering;
-
     internal Model3D EffectiveModel => Model ?? E46CoupeModel.Instance;
 
     /// <summary>Für Tests: Fahrstrecke/Radwinkel vorgeben.</summary>

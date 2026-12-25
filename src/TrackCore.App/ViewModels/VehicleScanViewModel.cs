@@ -70,7 +70,7 @@ public sealed partial class ModuleTileViewModel(EcuDefinition ecu) : ViewModelBa
 public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
 {
     private readonly Dictionary<string, LiveChipViewModel> _chips;
-    private readonly Dictionary<(string Ecu, int RawCode), FaultViewModel> _known = [];
+    private readonly Dictionary<(string Ecu, int RawCode, int Index), FaultViewModel> _known = [];
     private WorkshopJob _job;
     private IDisposable? _subscription;
     private bool _scanning;
@@ -250,7 +250,11 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
     protected override void OnActivated()
     {
         Simulator.Refresh();
-        ShowJob();
+        if (!_scanning)
+        {
+            ShowJob();
+        }
+
         Resubscribe();
         if (State.TakeArgument<string>() is { } ecuId && Modules.FirstOrDefault(m => m.EcuId == ecuId) is { } tile)
         {
@@ -340,12 +344,13 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
         // Erst sichern: Klappt das nicht, wird auch nichts gelöscht.
         var report = await SaveFaultsAsync($"vor dem Löschen ({string.Join(", ", tiles.Select(t => t.Label))})", token);
         SetMessage("Fehlerspeicher werden gelöscht …", false);
-        var cleared = await service.ClearAsync([.. tiles.Select(t => t.Scan)], token);
-        foreach (var result in cleared)
+        var results = await service.ClearAsync([.. tiles.Select(t => t.Scan)], token);
+        foreach (var result in results)
         {
             State.Job.AddCleared(result.Ecu, result.Before, result.Error);
         }
 
+        var cleared = results.Where(r => r.Error is null).ToList();
         try
         {
             // Kurz warten, damit die Eigendiagnose neu prüfen kann, dann kontrollieren.
@@ -364,32 +369,39 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
                 ShowResult();
             }
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or InvalidOperationException or TimeoutException or UnauthorizedAccessException)
         {
-            SetMessage("Gelöscht, aber die Kontrolle wurde abgebrochen. Die Anzeige zeigt noch den Stand vor dem Löschen, bitte neu scannen.", true);
+            var stopped = ex is OperationCanceledException;
+            SetMessage(
+                $"{(stopped ? "Abgebrochen." : ex.Message)} " +
+                (cleared.Count == 0
+                    ? "Kein Steuergerät hat das Löschen bestätigt."
+                    : $"Schon gelöscht: {string.Join(", ", cleared.Select(c => c.Ecu.Label))}. Die Anzeige ist noch von vorher, bitte neu scannen. Stand vor dem Löschen: {report}"),
+                !stopped || cleared.Count > 0);
             return;
         }
 
-        var before = cleared.Where(c => c.Error is null).SelectMany(c => c.Before.Select(e => (c.Ecu.Id, e.Code))).ToHashSet();
+        var before = cleared.SelectMany(c => c.Before.Select(e => (c.Ecu.Id, e.Code))).ToHashSet();
         var back = Modules.SelectMany(m => m.Scan.Entries.Where(e => before.Contains((m.EcuId, e.Code))).Select(e => $"{m.Label} {e.Code}")).ToList();
-        var refused = cleared.Where(c => c.Error is not null).Select(c => c.Ecu.Label).ToList();
-        var text = $"{before.Count} Fehler gelöscht.";
+        var silent = Modules.Where(m => m.Scan.State is ModuleState.Absent or ModuleState.Unreadable && cleared.Any(c => c.Ecu.Id == m.EcuId)).Select(m => m.Label).ToList();
+        var text = $"{cleared.Sum(c => c.Before.Count)} Fehler gelöscht.";
         if (back.Count > 0)
         {
             text += $" Sofort wieder da: {string.Join(", ", back)}. Dort besteht die Ursache noch, erst reparieren.";
         }
 
-        if (refused.Count > 0)
+        foreach (var failed in results.Where(r => r.Error is not null).GroupBy(r => r.Error))
         {
-            text += $" Nicht gelöscht: {string.Join(", ", refused)} (Steuergerät hat abgelehnt).";
+            text += $" {string.Join(", ", failed.Select(r => r.Ecu.Label))} nicht gelöscht: {failed.Key}";
         }
 
-        if (back.Count + refused.Count == 0)
+        if (silent.Count > 0)
         {
-            text += " Kontroll-Scan ohne diese Fehler.";
+            text += $" Kontrolle nicht möglich: {string.Join(", ", silent)}. Zündung und Kabel prüfen, dann neu scannen.";
         }
 
-        SetMessage($"{text} Stand vor dem Löschen: {report}", back.Count + refused.Count > 0);
+        var clean = back.Count + silent.Count == 0 && cleared.Count == results.Count;
+        SetMessage($"{text}{(clean ? " Kontroll-Scan ohne diese Fehler." : string.Empty)} Stand vor dem Löschen: {report}", !clean);
     }
 
     /// <summary>Hält alle gelesenen Fehler mit Umgebungsdaten in einer Textdatei fest.</summary>
@@ -439,7 +451,8 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
             _known.Clear();
         }
 
-        var faults = Modules.SelectMany(m => m.Scan.Entries).OrderBy(e => e.State == DtcState.Present ? 0 : 1).Select(FaultFor).ToList();
+        var faults = Modules.SelectMany(m => m.Scan.Entries).GroupBy(e => (e.Ecu.Id, e.RawCode)).SelectMany(g => g.Select(FaultFor))
+            .OrderBy(f => f.IsPresent ? 0 : 1).ToList();
         if (!faults.SequenceEqual(Faults))
         {
             Faults.Clear();
@@ -455,10 +468,11 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
         var read = Modules.Where(m => m.Scan.State is not (ModuleState.Pending or ModuleState.Scanning)).ToList();
         var reachable = read.Count(m => m.Scan.Reachable);
         var unreadable = read.Count(m => m.IsUnreadable);
-        var found = (HasFaults ? $"{Faults.Count} Fehler gespeichert" : "keine Fehler gespeichert") +
-                    (unreadable == 0 ? "." : $", {unreadable} Fehlerspeicher nicht lesbar.");
-        Summary = read.Count == Modules.Count ? $"{reachable} von {Modules.Count} Steuergeräten erreichbar, {found}"
-            : read.Count > 0 ? $"{(_scanning ? "Scan läuft: " : string.Empty)}{read.Count} von {Modules.Count} Steuergeräten abgefragt, {found}"
+        var found = reachable == 0 ? "." // Ohne eine einzige Antwort wäre „keine Fehler“ eine falsche Entwarnung.
+            : (HasFaults ? $", {Faults.Count} Fehler gespeichert" : ", keine Fehler gespeichert") +
+              (unreadable == 0 ? "." : $", {unreadable} Fehlerspeicher nicht lesbar.");
+        Summary = read.Count == Modules.Count ? $"{reachable} von {Modules.Count} Steuergeräten erreichbar{found}"
+            : read.Count > 0 ? $"{(_scanning ? "Scan läuft: " : string.Empty)}{read.Count} von {Modules.Count} Steuergeräten abgefragt{found}"
             : _scanning ? "Scan läuft …"
             : "Noch kein Scan. Zündung an, dann „Komplett-Fahrzeugscan starten“.";
         FaultsHint = HasFaults ? "Fehler anklicken: Der Prüfplan öffnet sich direkt darunter."
@@ -469,9 +483,10 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
     }
 
     /// <summary>Derselbe Fehler behält über mehrere Scans seine Bewertungen und bleibt auf- oder zugeklappt.</summary>
-    private FaultViewModel FaultFor(FaultEntry entry)
+    /// <param name="index">Manche VAG-Steuergeräte melden einen Code zweimal, mit verschiedenem Zustand: Jeder Eintrag bekommt seine Karte.</param>
+    private FaultViewModel FaultFor(FaultEntry entry, int index)
     {
-        if (_known.TryGetValue((entry.Ecu.Id, entry.RawCode), out var known))
+        if (_known.TryGetValue((entry.Ecu.Id, entry.RawCode, index), out var known))
         {
             known.Entry = entry;
             return known;
@@ -490,7 +505,7 @@ public sealed partial class VehicleScanViewModel : WorkshopPageViewModel
                     fault.EcuLabel, fault.Code, fault.Title, [.. fault.Steps.Select(s => new GuideStepRecord(s.Title, s.Verdict, s.Note.Trim()))]));
             }
         };
-        return _known[(entry.Ecu.Id, entry.RawCode)] = fault;
+        return _known[(entry.Ecu.Id, entry.RawCode, index)] = fault;
     }
 
     /// <summary>Live-Werte nur für die aufgeklappten Fehler abfragen.</summary>

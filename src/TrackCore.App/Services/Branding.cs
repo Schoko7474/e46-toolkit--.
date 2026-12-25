@@ -19,6 +19,4 @@ public static class Branding
 
     /// <summary>Frühere Datenordner, der jüngste zuerst (Fluxbolt bis 0.6, E46Toolkit bis 0.1).</summary>
     public static IReadOnlyList<string> LegacyDataFolders { get; } = [FormerName, "E46Toolkit"];
-
-    public static string WindowTitle => $"{Name} – {Tagline}";
 }

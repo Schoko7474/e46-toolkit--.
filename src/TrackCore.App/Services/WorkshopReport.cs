@@ -47,6 +47,8 @@ public static class WorkshopReport
         var vehicle = state.Vehicle;
         var open = job.Found.Count(f => job.StateOf(f) == FoundFaultState.Open);
         var cleared = job.Found.Count(f => job.StateOf(f) == FoundFaultState.Cleared);
+        var unknown = job.Found.Count - open - cleared;
+        var nothing = scan.Reachable == 0 ? "Nicht geprüft, kein Steuergerät hat geantwortet." : "Keine Fehler gefunden.";
         var vin = state.Detection?.Vin ?? vins.Values.Select(v => v.Vin).Where(v => v is not null).OrderByDescending(v => v!.Length).FirstOrDefault();
         var km = odometers.Values.FirstOrDefault(v => v.Km is not null)?.Km;
 
@@ -65,7 +67,8 @@ public static class WorkshopReport
         Fact("Fahrgestellnummer (FIN)", vin ?? "nicht lesbar");
         Fact("Kilometerstand", km is null ? "nicht lesbar" : string.Create(German, $"{km:N0} km"));
         Fact("Scan", string.Create(German, $"{scan.Started.LocalDateTime:dd.MM.yyyy HH:mm} Uhr, {scan.Reachable} von {scan.Modules.Count} Steuergeräten erreichbar"));
-        Fact("Ergebnis", $"{job.Found.Count} Fehler gefunden, {cleared} gelöscht, {open} noch gespeichert");
+        Fact("Ergebnis", job.Found.Count == 0 ? nothing
+            : $"{job.Found.Count} Fehler gefunden, {cleared} gelöscht, {open} noch gespeichert{(unknown == 0 ? string.Empty : $", {unknown} nicht mehr geprüft")}");
         html.Append("</tbody></table>");
 
         Table("Steuergeräte", ["Steuergerät", "Adresse", "Status", "Teilenummer / Stand"], scan.Modules.Select(m => new[]
@@ -88,7 +91,7 @@ public static class WorkshopReport
                 FoundFaultState.Cleared => Badge("ok", "gelöscht"),
                 _ => Badge("off", "nicht mehr geprüft"),
             },
-        }), "Keine Fehler gefunden.");
+        }), nothing);
 
         if (job.Work.Count > 0)
         {

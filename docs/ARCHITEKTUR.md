@@ -6,7 +6,7 @@ App-Name: **TrackCore** (markenneutral, bis Version 0.6 „Fluxbolt“). Das Log
 Auch Lösung, Projekte und Namespaces heißen seit 0.11 `TrackCore`. „E46“ steht nur noch für das Fahrzeug, etwa im
 Profil `e46_m47tu.json` und im 3D-Modell `E46CoupeModel`.
 
-Stand (Version 0.12.1): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
+Stand (Version 0.12.2): Diagnose am Fahrzeug liest über K-Line, D-CAN, ENET, TP2.0, UDS und KWP1281.
 Codierung, Service-Funktionen und Prüfstand laufen als digitaler Zwilling im Simulator, die
 Kennfeld-Werkstatt arbeitet mit echten .bin-Dateien, der Live Stage-Check wertet Testfahrten am Fahrzeug lesend aus. Der Katalog kennt 501 Modelle von BMW, VW, Audi, Seat und
 Škoda; Tuning ist für alle BMW E- und F-Baureihen und drei VW freigegeben.
@@ -98,7 +98,7 @@ Grundsätze:
 | `src/TrackCore.Cli` | Kommandozeile `trackcore-cli` |
 | `src/TrackCore.App` | Desktop-App `TrackCore.exe` (Avalonia), 3D-Software-Renderer, Import .glb/.gltf/.obj |
 | `tests/TrackCore.Tests` | 541 Tests: Rahmen (Golden-Telegramme), Gateways gegen nachgebildete Steuergeräte, automatische Erkennung, Fahrzeugkatalog, Echo/Policy, Simulator-Integration, Motormodelle aller Fahrzeuge, Hardware-Setup, Fehlerspeicher, Codierliste mit Wirkung, Lichtspiel, Service, Injektor-Abgleich, Performance-Timer, Bin-Prüfung, Prüfstand, Kennfeld-Werkstatt, Stage-Check |
-| `tests/TrackCore.App.Tests` | 141 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
+| `tests/TrackCore.App.Tests` | 152 UI-Tests (ohne Bildschirm), darunter Start mit jedem Fahrzeug und jeder Motorbauart; erzeugen Screenshots |
 
 ## 4. Fahrzeugseite und Kabel
 
@@ -546,7 +546,8 @@ Inhalt: So bleibt beim Ein- und Ausblenden jeder Knopf an seiner Stelle. `Messag
   Umweltbedingungen, Bedeutung, typische Ursachen (häufig/möglich/selten) und die geführte Fehlersuche
   (`GuidedDiagnosis` baut den Prüfplan aus der Wissensbasis und `WorkshopCatalog`) mit Sollzustand, Live-Werten,
   Bewertung und Notiz je Schritt. Einträge überstehen einen neuen Scan samt Bewertung. Löschen nach Rückfrage, vorher ein Bericht (`Berichte\`),
-  danach ein Kontroll-Scan. **Fehler einbauen (Simulator)** schreibt einen Fehler sofort ins Steuergerät (LMM P0101, Ladedruck
+  danach ein Kontroll-Scan. Ein Steuergerät, das dabei nicht antwortet, gilt nicht als fehlerfrei. Ein begonnenes Löschen
+  läuft auch nach „Abbrechen“ zu Ende, damit Meldung und Auftrag immer nennen, was gelöscht ist. **Fehler einbauen (Simulator)** schreibt einen Fehler sofort ins Steuergerät (LMM P0101, Ladedruck
   P0299, Glühkerze P0672, AGR P0402, Raildruck P0087, Abblendlicht LSZ 21, zufälliger Fehler) oder baut Defekte ein und aus.
 - **Live-Daten:** Messwert-Auswahl, Kacheln mit Min/Max, Diagramme je Größe (Ist
   durchgezogen, Soll gestrichelt), Zeitfenster 15–120 s, CSV-Aufzeichnung (Semikolon,

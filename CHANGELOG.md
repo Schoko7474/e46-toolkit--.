@@ -1,5 +1,24 @@
 # Änderungen
 
+## 0.12.2 – 2026-12-25: Fehler löschen ohne falsche Entwarnung
+
+Aktualisieren: in TrackCore auf „Nach Updates suchen“ klicken. Neu installieren: `TrackCore-Setup.exe` unter *Releases*.
+
+### Behoben
+- **Keine falsche Entwarnung:** War nach dem Löschen die Zündung aus oder das Kabel ab, meldete TrackCore trotzdem „Kontroll-Scan ohne diese Fehler“. Jetzt steht dort „Kontrolle nicht möglich“ mit dem Namen des Steuergeräts. Antwortet kein einziges Steuergerät, steht oben auch nicht mehr „keine Fehler gespeichert“. Der Diagnosebericht zählt Fehler, die sich nicht mehr prüfen ließen, jetzt eigens auf.
+- **Löschen unterbrochen:** Nach „Abbrechen“ oder einem gezogenen Kabel nennt TrackCore jedes Steuergerät, das schon gelöscht ist, und die Textdatei mit dem Stand davor. Auch im Diagnosebericht steht es. „Abbrechen“ lässt das laufende Steuergerät noch fertig werden und hält vor dem nächsten an.
+- **Der wahre Grund:** Antwortete ein Steuergerät beim Löschen gar nicht, hieß es bisher, es habe abgelehnt. Jetzt steht der wirkliche Grund dabei.
+- **Fehler aus dem Live Stage-Check:** Hatte beim Fahrzeugscan kein Steuergerät geantwortet, verschwand ein danach gelesener Motorfehler beim nächsten Seitenwechsel wieder. Er bleibt jetzt stehen.
+- **Ein Code, zwei Einträge:** Manche VW- und Audi-Steuergeräte melden denselben Code einmal als vorhanden und einmal als gespeichert. TrackCore zeigte dafür zweimal dieselbe Karte. Jetzt hat jeder Eintrag seine eigene, und im Bericht steht der vorhandene.
+- **Offene Löschfrage:** Ein neuer Scan schließt sie, denn sie nannte noch die Fehler von vorher.
+- **Seitenwechsel während des Scans:** Wer zurückkam, sah den vorigen Scan statt des laufenden.
+- Der Hinweis zum Nur-Lesen-Schutz verlangte noch „Erst Fehler sichern“. Das erledigt TrackCore seit 0.12.0 selbst vor jedem Löschen.
+
+### Grenzen
+- Nach „Abbrechen“ wartet TrackCore noch auf das laufende Steuergerät. Antwortet es nicht, dauert das einige Sekunden.
+
+Getestet: 541 Kern-Tests, 152 UI-Tests.
+
 ## 0.12.1 – 2026-12-25: Meldungen verschieben nichts mehr
 
 Aktualisieren: in TrackCore auf „Nach Updates suchen“ klicken. Neu installieren: `TrackCore-Setup.exe` unter *Releases*.

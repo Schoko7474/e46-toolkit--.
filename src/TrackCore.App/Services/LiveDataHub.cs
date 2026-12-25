@@ -34,15 +34,10 @@ public sealed class LiveDataHub
         _state.Disconnecting += StopLoopAsync;
     }
 
-    /// <summary>Letzte Werte je Messwert (auch von anderen Seiten angefordert).</summary>
-    public IReadOnlyDictionary<string, double> Latest => _latest;
-
     public bool IsRunning => _loopTask is { IsCompleted: false };
 
     /// <summary>Für Tests: Anzahl der Neustarts der Abfrageschleife.</summary>
     internal int Restarts { get; private set; }
-
-    private readonly Dictionary<string, double> _latest = new(StringComparer.Ordinal);
 
     /// <summary>Messwerte anfordern. Dispose beendet die Anforderung.</summary>
     public IDisposable Subscribe(IEnumerable<string> measurementIds, Action<LiveSample> onSample, TimeSpan? interval = null)
@@ -161,11 +156,6 @@ public sealed class LiveDataHub
 
     private void Dispatch(LiveSample sample)
     {
-        foreach (var (id, value) in sample.Values)
-        {
-            _latest[id] = value;
-        }
-
         foreach (var subscription in _subscriptions.ToList())
         {
             subscription.OnSample(sample);
@@ -176,7 +166,6 @@ public sealed class LiveDataHub
     {
         if (e.PropertyName == nameof(AppState.Mode))
         {
-            _latest.Clear();
             _ = ReconcileAsync();
         }
     }

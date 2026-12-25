@@ -71,7 +71,7 @@ public sealed class WorkshopTests
         Assert.Equal(["DDE", "DSC", "SRS"], cleared.Select(c => c.Ecu.Id));
         Assert.All(cleared, c => Assert.Null(c.Error));
         var control = await service.RunAsync(plan, null, Ct);
-        Assert.Equal(0, control.FaultCount);
+        Assert.Empty(control.Modules.SelectMany(m => m.Entries));
         Assert.All(control.Modules.Where(m => m.Ecu.Id != "EGS"), m => Assert.Equal(ModuleState.Ok, m.State));
     }
 

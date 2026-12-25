@@ -106,9 +106,6 @@ public sealed partial class DynoView : UserControl
     /// <summary>Text der Werteanzeige eines Diagramms (für Tests; 0 und 1 teilen sich das große Diagramm).</summary>
     internal string ReadoutOf(int index) => _charts[index].Readout.Text ?? string.Empty;
 
-    /// <summary>Großes Diagramm (für Tests und Screenshots).</summary>
-    internal AvaPlot PowerPlot => _charts[0].Control;
-
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);

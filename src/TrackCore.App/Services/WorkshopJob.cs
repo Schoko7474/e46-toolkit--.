@@ -1,3 +1,4 @@
+using TrackCore.Core.Faults;
 using TrackCore.Core.Profiles;
 using TrackCore.Diagnostics;
 
@@ -60,14 +61,14 @@ public sealed class WorkshopJob(bool isSimulated)
         {
             LastScan = scan with
             {
-                Modules = [.. scan.Modules.Select(m => m.Ecu.Id == result.Ecu.Id && m.Reachable
+                Modules = [.. scan.Modules.Select(m => m.Ecu.Id == result.Ecu.Id && (m.Reachable || result.Ok)
                     ? m with { State = VehicleScanService.StateOf(result), Entries = result.Entries, Note = result.Error }
                     : m)],
             };
         }
     }
 
-    /// <param name="error">Grund, wenn das Steuergerät das Löschen abgelehnt hat.</param>
+    /// <param name="error">Grund, wenn das Steuergerät das Löschen nicht bestätigt hat.</param>
     public void AddCleared(EcuDefinition ecu, IReadOnlyList<FaultEntry> entries, string? error = null)
     {
         ArgumentNullException.ThrowIfNull(ecu);
@@ -102,9 +103,10 @@ public sealed class WorkshopJob(bool isSimulated)
 
     private void AddFound(IEnumerable<FaultEntry> entries)
     {
-        foreach (var entry in entries)
+        foreach (var same in entries.GroupBy(e => (e.Ecu.Id, e.Code)))
         {
-            _found.TryAdd((entry.Ecu.Id, entry.Code), entry);
+            // Manche VAG-Steuergeräte melden einen Code zweimal: Im Bericht zählt der Eintrag, der gerade vorhanden ist.
+            _found.TryAdd(same.Key, same.MinBy(e => e.State == DtcState.Present ? 0 : 1)!);
         }
     }
 }

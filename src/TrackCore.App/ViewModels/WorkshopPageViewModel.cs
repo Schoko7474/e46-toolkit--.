@@ -105,7 +105,7 @@ public abstract partial class WorkshopPageViewModel : PageViewModel
         }
 
         ClearConfirmation();
-        SetMessage("Der Nur-Lesen-Schutz ist an. Erst Fehler sichern, dann den Schutz unter „Verbindung“ ausschalten.", true);
+        SetMessage("Der Nur-Lesen-Schutz ist an. Zuerst unter „Verbindung“ ausschalten.", true);
         return true;
     }
 
@@ -118,6 +118,7 @@ public abstract partial class WorkshopPageViewModel : PageViewModel
         }
 
         IsBusy = true;
+        ClearConfirmation(); // Eine offene Rückfrage nennt den Stand vor diesem Vorgang.
         SetMessage(null, false);
         var done = new TaskCompletionSource();
         _running = done.Task;

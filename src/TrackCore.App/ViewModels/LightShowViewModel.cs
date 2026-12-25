@@ -39,7 +39,7 @@ public sealed partial class LightStepViewModel : ViewModelBase
         Cells = cells;
     }
 
-    public int Index { get; set; }
+    public int Index { get; }
 
     public string Number => (Index + 1).ToString(CultureInfo.InvariantCulture);
 
@@ -49,12 +49,6 @@ public sealed partial class LightStepViewModel : ViewModelBase
     public partial bool IsCurrent { get; set; }
 
     public LightChannels Value => Cells.Where(c => c.IsOn).Aggregate(LightChannels.None, (acc, c) => acc | c.Channel.Channel);
-
-    public void Renumber(int index)
-    {
-        Index = index;
-        OnPropertyChanged(nameof(Number));
-    }
 }
 
 /// <summary>

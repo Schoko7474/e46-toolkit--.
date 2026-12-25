@@ -33,7 +33,6 @@ public sealed partial class LiveDataView : UserControl
     private static readonly ScottPlot.Color Surface = ScottPlot.Color.FromHex("#171A20");
     private static readonly ScottPlot.Color Grid = ScottPlot.Color.FromHex("#262B33");
     private static readonly ScottPlot.Color AxisInk = ScottPlot.Color.FromHex("#98A1AD");
-    private static readonly ScottPlot.Color TextInk = ScottPlot.Color.FromHex("#E7E9EC");
 
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 

@@ -40,8 +40,6 @@ public sealed record ModuleScan(EcuDefinition Ecu, ModuleState State, IReadOnlyL
 public sealed record VehicleScan(DateTimeOffset Started, TimeSpan Duration, IReadOnlyList<ModuleScan> Modules)
 {
     public int Reachable => Modules.Count(m => m.Reachable);
-
-    public int FaultCount => Modules.Sum(m => m.Entries.Count);
 }
 
 /// <summary>Löschversuch an einem Steuergerät (<paramref name="Error"/> null = gelöscht).</summary>
@@ -122,21 +120,23 @@ public sealed class VehicleScanService(DiagnosticBus bus, DtcKnowledgeBase knowl
     }
 
     /// <summary>
-    /// Löscht nacheinander die Fehlerspeicher (nach Bestätigung durch den Benutzer). Ein Steuergerät, das ablehnt,
-    /// hält die übrigen nicht auf.
+    /// Löscht nacheinander die Fehlerspeicher (nach Bestätigung durch den Benutzer). Ein Steuergerät, das ablehnt oder
+    /// nicht antwortet, hält die übrigen nicht auf. Ein Abbruch wirkt vor dem nächsten Steuergerät: Das Ergebnis nennt
+    /// immer alles, was schon gelöscht ist.
     /// </summary>
     public async Task<IReadOnlyList<ModuleClear>> ClearAsync(IEnumerable<ModuleScan> modules, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(modules);
         var results = new List<ModuleClear>();
-        foreach (var module in modules.Where(m => m.Entries.Count > 0))
+        foreach (var module in modules.Where(m => m.Entries.Count > 0).TakeWhile(_ => !cancellationToken.IsCancellationRequested))
         {
             try
             {
-                await _faults.ClearAsync(module.Ecu, cancellationToken).ConfigureAwait(false);
+                // Ein begonnenes Löschen läuft zu Ende, sonst bliebe offen, ob es gewirkt hat.
+                await _faults.ClearAsync(module.Ecu, CancellationToken.None).ConfigureAwait(false);
                 results.Add(new ModuleClear(module.Ecu, module.Entries, null));
             }
-            catch (DiagnosticException ex) when (ex is not RequestBlockedException)
+            catch (Exception ex) when (ex is DiagnosticException or IOException or InvalidOperationException or TimeoutException or UnauthorizedAccessException)
             {
                 results.Add(new ModuleClear(module.Ecu, module.Entries, ex.Message));
             }
