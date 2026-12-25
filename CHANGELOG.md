@@ -1,6 +1,6 @@
 # Änderungen
 
-## 0.12.1 – 2026-12-24: Meldungen verschieben nichts mehr
+## 0.12.1 – 2026-12-25: Meldungen verschieben nichts mehr
 
 Aktualisieren: in TrackCore auf „Nach Updates suchen“ klicken. Neu installieren: `TrackCore-Setup.exe` unter *Releases*.
 
